@@ -52,7 +52,6 @@ class _OwnerDashboardTabState extends State<OwnerDashboardTab> {
     final stage = int.tryParse('${o['current_stage']}') ?? 1;
     final prodMember = (o['assigned_production_user_name'] ?? '').toString().trim();
     final prodPlace = (o['production_place'] ?? '').toString().trim();
-    final custAddr = (o['customer_address'] ?? '').toString().trim();
     final custMobile = (o['customer_mobile'] ?? '').toString().trim();
     final orderDateText = UiKit.formatDate(o['created_at']);
     final lastProgressText = UiKit.formatDateTime(o['last_progress_at'] ?? o['updated_at']);
@@ -141,11 +140,6 @@ class _OwnerDashboardTabState extends State<OwnerDashboardTab> {
                       ),
                       if (custMobile.isNotEmpty)
                         UiKit.iconChip(Icons.phone_rounded, custMobile, color: AppTheme.info),
-                      UiKit.iconChip(
-                        Icons.location_on_rounded,
-                        'Address: ${custAddr.isNotEmpty ? custAddr : '-'}',
-                        color: AppTheme.woodDark,
-                      ),
                       UiKit.iconChip(Icons.update_rounded, 'Last Progress: $lastProgressText', color: AppTheme.woodAccent),
                       if (prodMember.isNotEmpty)
                         UiKit.iconChip(Icons.engineering_rounded, prodMember, color: AppTheme.woodPrimary),
