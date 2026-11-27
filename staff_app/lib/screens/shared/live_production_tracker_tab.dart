@@ -58,159 +58,134 @@ class _LiveProductionTrackerTabState extends State<LiveProductionTrackerTab> {
   Future<void> _openTimeline(int orderId) async {
     try {
       final res = await ApiService.instance.get('/orders/$orderId');
-      var order = Map<String, dynamic>.from(res['order'] as Map);
-      final role = ApiService.instance.role.toLowerCase();
-      final canEditProcess = role == 'owner' || role == 'admin';
+      final order = Map<String, dynamic>.from(res['order'] as Map);
       if (!mounted) return;
+      final history = (order['stage_history'] as List?) ?? [];
+      final photos = (order['progress_photos'] as List?) ?? [];
+      final processSteps = (order['process_steps'] as List?) ?? [];
       showModalBottomSheet(
         context: context,
         isScrollControlled: true,
         backgroundColor: Colors.white,
         shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
-        builder: (ctx) {
-          int? busySno;
-          return StatefulBuilder(
-            builder: (ctx, setModalState) {
-              final history = (order['stage_history'] as List?) ?? [];
-              final photos = (order['progress_photos'] as List?) ?? [];
-              final processSteps = (order['process_steps'] as List?) ?? [];
-              return DraggableScrollableSheet(
-                expand: false,
-                initialChildSize: 0.88,
-                builder: (_, scrollCtrl) => ListView(
-                  controller: scrollCtrl,
-                  padding: const EdgeInsets.all(20),
-                  children: [
-                    Center(
-                      child: Container(
-                        width: 44,
-                        height: 4,
-                        margin: const EdgeInsets.only(bottom: 16),
-                        decoration: BoxDecoration(color: Colors.black12, borderRadius: BorderRadius.circular(10)),
+        builder: (ctx) => DraggableScrollableSheet(
+          expand: false,
+          initialChildSize: 0.88,
+          builder: (_, scrollCtrl) => ListView(
+            controller: scrollCtrl,
+            padding: const EdgeInsets.all(20),
+            children: [
+              Center(
+                child: Container(
+                  width: 44,
+                  height: 4,
+                  margin: const EdgeInsets.only(bottom: 16),
+                  decoration: BoxDecoration(color: Colors.black12, borderRadius: BorderRadius.circular(10)),
+                ),
+              ),
+              UiKit.sectionHeader(Icons.playlist_add_check_rounded, '${order['job_id']} • Process Sheet (36 Steps)'),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  UiKit.iconChip(Icons.person_rounded, '${order['customer_name']}'),
+                  UiKit.iconChip(Icons.phone_rounded, '${order['customer_mobile']}', color: AppTheme.info),
+                  UiKit.iconChip(Icons.calendar_today_rounded, 'Order Date: ${UiKit.formatDate(order['created_at'])}',
+                      color: AppTheme.textMuted),
+                  UiKit.iconChip(Icons.event_available_rounded, 'Delivery: ${order['expected_delivery_date']}',
+                      color: AppTheme.warning),
+                ],
+              ),
+              const SizedBox(height: 14),
+              if (order['has_blocker'] == 1)
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  margin: const EdgeInsets.only(bottom: 14),
+                  decoration: BoxDecoration(
+                    color: AppTheme.danger.withValues(alpha: 0.08),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: AppTheme.danger.withValues(alpha: 0.3)),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.warning_amber_rounded, color: AppTheme.danger),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text('WORKSHOP BLOCKER: ${order['blocker_note']}',
+                            style: const TextStyle(color: AppTheme.danger, fontWeight: FontWeight.w700)),
                       ),
-                    ),
-                    UiKit.sectionHeader(Icons.playlist_add_check_rounded, '${order['job_id']} • Process Sheet (36 Steps)'),
-                    const SizedBox(height: 10),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        UiKit.iconChip(Icons.person_rounded, '${order['customer_name']}'),
-                        UiKit.iconChip(Icons.phone_rounded, '${order['customer_mobile']}', color: AppTheme.info),
-                        UiKit.iconChip(Icons.event_available_rounded, '${order['expected_delivery_date']}', color: AppTheme.warning),
-                      ],
-                    ),
-                    const SizedBox(height: 14),
-                    if (order['has_blocker'] == 1)
-                      Container(
-                        padding: const EdgeInsets.all(12),
-                        margin: const EdgeInsets.only(bottom: 14),
-                        decoration: BoxDecoration(
-                          color: AppTheme.danger.withValues(alpha: 0.08),
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: AppTheme.danger.withValues(alpha: 0.3)),
-                        ),
-                        child: Row(
-                          children: [
-                            const Icon(Icons.warning_amber_rounded, color: AppTheme.danger),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Text('WORKSHOP BLOCKER: ${order['blocker_note']}',
-                                  style: const TextStyle(color: AppTheme.danger, fontWeight: FontWeight.w700)),
-                            ),
-                          ],
+                    ],
+                  ),
+                ),
+              ProcessStepsTable(
+                steps: processSteps,
+                editable: false,
+              ),
+              if (history.isNotEmpty) ...[
+                const SizedBox(height: 14),
+                UiKit.sectionHeader(Icons.history_rounded, 'Timestamped Updates'),
+                const SizedBox(height: 8),
+                ...history.map((h) => ListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      leading: CircleAvatar(
+                        radius: 15,
+                        backgroundColor: (h['is_blocker'] == 1 ? AppTheme.danger : AppTheme.woodPrimary).withValues(alpha: 0.12),
+                        child: Icon(
+                          h['is_blocker'] == 1 ? Icons.report_problem_rounded : Icons.schedule_rounded,
+                          size: 16,
+                          color: h['is_blocker'] == 1 ? AppTheme.danger : AppTheme.woodPrimary,
                         ),
                       ),
-                    ProcessStepsTable(
-                      steps: processSteps,
-                      editable: canEditProcess,
-                      busySno: busySno,
-                      onUpdateStep: (sNo, {String? planningDate, String? actualDate}) async {
-                        setModalState(() => busySno = sNo);
-                        try {
-                          final body = <String, dynamic>{'s_no': sNo};
-                          if (planningDate != null) body['planning_date'] = planningDate;
-                          if (actualDate != null) body['actual_date'] = actualDate;
-                          await ApiService.instance.post('/production/jobs/$orderId/process', body);
-                          final refreshed = await ApiService.instance.get('/orders/$orderId');
-                          setModalState(() {
-                            order = Map<String, dynamic>.from(refreshed['order'] as Map);
-                            busySno = null;
-                          });
-                          _load();
-                        } catch (e) {
-                          setModalState(() => busySno = null);
-                          if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
-                        }
-                      },
-                    ),
-                    if (history.isNotEmpty) ...[
-                      const SizedBox(height: 14),
-                      UiKit.sectionHeader(Icons.history_rounded, 'Timestamped Updates'),
-                      const SizedBox(height: 8),
-                      ...history.map((h) => ListTile(
-                            dense: true,
-                            contentPadding: EdgeInsets.zero,
-                            leading: CircleAvatar(
-                              radius: 15,
-                              backgroundColor: (h['is_blocker'] == 1 ? AppTheme.danger : AppTheme.woodPrimary).withValues(alpha: 0.12),
-                              child: Icon(
-                                h['is_blocker'] == 1 ? Icons.report_problem_rounded : Icons.schedule_rounded,
-                                size: 16,
-                                color: h['is_blocker'] == 1 ? AppTheme.danger : AppTheme.woodPrimary,
+                      title: Text('${h['stage_name']} — ${h['notes'] ?? ''}',
+                          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                      subtitle: Text(
+                        '${h['created_at']} ${h['updated_by_name'] != null ? "• ${h['updated_by_name']}" : ""}',
+                        style: const TextStyle(fontSize: 11.5),
+                      ),
+                    )),
+              ],
+              if (photos.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                UiKit.sectionHeader(Icons.photo_camera_rounded, 'Workshop Progress Photos'),
+                const SizedBox(height: 10),
+                SizedBox(
+                  height: 130,
+                  child: ListView.separated(
+                    scrollDirection: Axis.horizontal,
+                    itemCount: photos.length,
+                    separatorBuilder: (_, __) => const SizedBox(width: 10),
+                    itemBuilder: (_, i) {
+                      final p = photos[i];
+                      return Column(
+                        children: [
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(12),
+                            child: Image.network(
+                              ApiService.instance.mediaUrl(p['photo_url']?.toString()),
+                              width: 120,
+                              height: 95,
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, __, ___) => Container(
+                                width: 120,
+                                height: 95,
+                                color: AppTheme.bg,
+                                child: const Icon(Icons.broken_image_rounded),
                               ),
                             ),
-                            title: Text('${h['stage_name']} — ${h['notes'] ?? ''}',
-                                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
-                            subtitle: Text(
-                              '${h['created_at']} ${h['updated_by_name'] != null ? "• ${h['updated_by_name']}" : ""}',
-                              style: const TextStyle(fontSize: 11.5),
-                            ),
-                          )),
-                    ],
-                    if (photos.isNotEmpty) ...[
-                      const SizedBox(height: 12),
-                      UiKit.sectionHeader(Icons.photo_camera_rounded, 'Workshop Progress Photos'),
-                      const SizedBox(height: 10),
-                      SizedBox(
-                        height: 130,
-                        child: ListView.separated(
-                          scrollDirection: Axis.horizontal,
-                          itemCount: photos.length,
-                          separatorBuilder: (_, __) => const SizedBox(width: 10),
-                          itemBuilder: (_, i) {
-                            final p = photos[i];
-                            return Column(
-                              children: [
-                                ClipRRect(
-                                  borderRadius: BorderRadius.circular(12),
-                                  child: Image.network(
-                                    ApiService.instance.mediaUrl(p['photo_url']?.toString()),
-                                    width: 120,
-                                    height: 95,
-                                    fit: BoxFit.cover,
-                                    errorBuilder: (_, __, ___) => Container(
-                                      width: 120,
-                                      height: 95,
-                                      color: AppTheme.bg,
-                                      child: const Icon(Icons.broken_image_rounded),
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(height: 4),
-                                Text('${p['stage_name']}', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600)),
-                              ],
-                            );
-                          },
-                        ),
-                      ),
-                    ],
-                  ],
+                          ),
+                          const SizedBox(height: 4),
+                          Text('${p['stage_name']}', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600)),
+                        ],
+                      );
+                    },
+                  ),
                 ),
-              );
-            },
-          );
-        },
+              ],
+            ],
+          ),
+        ),
       );
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));

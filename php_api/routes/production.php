@@ -212,7 +212,7 @@ function handleProductionRoutes(string $method, array $segments): void {
 
     // PATCH or POST /api/production/jobs/:id/process — Update Planning Date & Actual Date on rows 6..36
     if (($method === 'PATCH' || $method === 'POST') && $id !== null && ($segments[2] ?? '') === 'process') {
-        $authUser = requireRoles(['production', 'owner', 'admin']);
+        $authUser = requireRoles(['production', 'admin']);
         $body = getJsonBody();
 
         $stepsInput = [];
