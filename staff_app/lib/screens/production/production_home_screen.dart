@@ -263,113 +263,101 @@ class _ProductionHomeScreenState extends State<ProductionHomeScreen> with Single
                                 _refreshNotifications();
                               },
                               child: UiKit.cardContainer(
-                                child: Column(
+                                child: Row(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    Row(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
-                                      children: [
-                                        ClipRRect(
-                                          borderRadius: BorderRadius.circular(12),
-                                          child: Container(
-                                            width: 62,
-                                            height: 88,
-                                            padding: const EdgeInsets.all(3),
-                                            color: Colors.white,
-                                            child: (j['ai_output_image_url'] ?? '').toString().isNotEmpty
-                                                ? Image.network(
-                                                    ApiService.instance.mediaUrl(j['ai_output_image_url'].toString()),
-                                                    fit: BoxFit.contain,
-                                                    errorBuilder: (_, __, ___) =>
-                                                        const Icon(Icons.door_front_door_rounded, size: 32, color: AppTheme.woodPrimary),
-                                                  )
-                                                : const Icon(Icons.door_front_door_rounded, size: 32, color: AppTheme.woodPrimary),
-                                          ),
-                                        ),
-                                        const SizedBox(width: 12),
-                                        Expanded(
-                                          child: Column(
-                                            crossAxisAlignment: CrossAxisAlignment.start,
+                                    ClipRRect(
+                                      borderRadius: BorderRadius.circular(12),
+                                      child: Container(
+                                        width: 62,
+                                        height: 88,
+                                        padding: const EdgeInsets.all(3),
+                                        color: Colors.white,
+                                        child: (j['ai_output_image_url'] ?? '').toString().isNotEmpty
+                                            ? Image.network(
+                                                ApiService.instance.mediaUrl(j['ai_output_image_url'].toString()),
+                                                fit: BoxFit.contain,
+                                                errorBuilder: (_, __, ___) =>
+                                                    const Icon(Icons.door_front_door_rounded, size: 32, color: AppTheme.woodPrimary),
+                                              )
+                                            : const Icon(Icons.door_front_door_rounded, size: 32, color: AppTheme.woodPrimary),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          Row(
                                             children: [
-                                              Row(
-                                                children: [
-                                                  Container(
-                                                    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
-                                                    decoration: BoxDecoration(
-                                                      color: AppTheme.woodDark,
-                                                      borderRadius: BorderRadius.circular(7),
-                                                    ),
-                                                    child: Text('${j['job_id']}',
-                                                        style: const TextStyle(
-                                                            color: AppTheme.brass, fontWeight: FontWeight.w800, fontSize: 11.5)),
-                                                  ),
-                                                  const SizedBox(width: 6),
-                                                  UiKit.iconChip(Icons.flag_rounded, '${j['priority']}', color: pColor),
-                                                  const Spacer(),
-                                                  const Icon(Icons.arrow_forward_ios_rounded, size: 15, color: Colors.black38),
-                                                ],
+                                              Container(
+                                                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+                                                decoration: BoxDecoration(
+                                                  color: AppTheme.woodDark,
+                                                  borderRadius: BorderRadius.circular(7),
+                                                ),
+                                                child: Text('${j['job_id']}',
+                                                    style: const TextStyle(
+                                                        color: AppTheme.brass, fontWeight: FontWeight.w800, fontSize: 11.5)),
                                               ),
-                                              const SizedBox(height: 6),
-                                              Text('${j['woodwork_category']}',
-                                                  style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: AppTheme.textDark)),
-                                              const SizedBox(height: 6),
-                                              Wrap(
-                                                spacing: 6,
-                                                runSpacing: 6,
-                                                children: [
-                                                  UiKit.iconChip(Icons.forest_rounded, '${j['wood_species']}'),
-                                                  UiKit.iconChip(Icons.straighten_rounded, '${j['width_inches']}"×${j['height_inches']}"'),
-                                                  UiKit.iconChip(Icons.inventory_2_rounded, 'Qty ${j['quantity']}', color: AppTheme.info),
-                                                  UiKit.iconChip(
-                                                    Icons.calendar_today_rounded,
-                                                    'Order Date: $orderDateText',
-                                                    color: AppTheme.textMuted,
-                                                  ),
-                                                  UiKit.iconChip(
-                                                    Icons.event_available_rounded,
-                                                    'Delivery Date: ${j['expected_delivery_date'] ?? '-'}',
-                                                    color: isReached ? AppTheme.danger : (isDueSoon ? AppTheme.warning : AppTheme.woodPrimary),
-                                                  ),
-                                                  if (prodPlace.isNotEmpty)
-                                                    UiKit.iconChip(Icons.location_city_rounded, prodPlace, color: AppTheme.woodPrimary),
-                                                  if (isReached)
-                                                    UiKit.iconChip(
-                                                      Icons.warning_amber_rounded,
-                                                      daysLeft == 0 ? 'Due Today' : 'Overdue ${daysLeft.abs()}d',
-                                                      color: AppTheme.danger,
-                                                    )
-                                                  else if (isDueSoon)
-                                                    UiKit.iconChip(Icons.schedule_rounded, 'Due in ${daysLeft}d', color: AppTheme.warning),
-                                                ],
-                                              ),
+                                              const SizedBox(width: 6),
+                                              UiKit.iconChip(Icons.flag_rounded, '${j['priority']}', color: pColor),
+                                              const Spacer(),
+                                              const Icon(Icons.arrow_forward_ios_rounded, size: 15, color: Colors.black38),
                                             ],
                                           ),
-                                        ),
-                                      ],
-                                    ),
-                                    const SizedBox(height: 12),
-                                    Wrap(
-                                      spacing: 8,
-                                      runSpacing: 6,
-                                      children: [
-                                        UiKit.iconChip(
-                                          UiKit.stageIcon(stage),
-                                          'Steps $doneSteps/$totalSteps • ${j['current_stage_name']}',
-                                          color: stage == 8 ? AppTheme.success : AppTheme.woodPrimary,
-                                        ),
-                                        if (stage == 8)
-                                          UiKit.iconChip(
-                                            Icons.task_alt_rounded,
-                                            'Completed Date: $completedText',
-                                            color: AppTheme.success,
-                                          )
-                                        else
-                                          UiKit.iconChip(
-                                            Icons.update_rounded,
-                                            'Last Progress: $lastProgressText',
-                                            color: AppTheme.info,
+                                          const SizedBox(height: 6),
+                                          Text('${j['woodwork_category']}',
+                                              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: AppTheme.textDark)),
+                                          const SizedBox(height: 6),
+                                          Wrap(
+                                            spacing: 6,
+                                            runSpacing: 6,
+                                            children: [
+                                              UiKit.iconChip(Icons.forest_rounded, '${j['wood_species']}'),
+                                              UiKit.iconChip(Icons.straighten_rounded, '${j['width_inches']}"×${j['height_inches']}"'),
+                                              UiKit.iconChip(Icons.inventory_2_rounded, 'Qty ${j['quantity']}', color: AppTheme.info),
+                                              UiKit.iconChip(
+                                                Icons.calendar_today_rounded,
+                                                'Order Date: $orderDateText',
+                                                color: AppTheme.textMuted,
+                                              ),
+                                              UiKit.iconChip(
+                                                Icons.event_available_rounded,
+                                                'Delivery Date: ${j['expected_delivery_date'] ?? '-'}',
+                                                color: isReached ? AppTheme.danger : (isDueSoon ? AppTheme.warning : AppTheme.woodPrimary),
+                                              ),
+                                              if (prodPlace.isNotEmpty)
+                                                UiKit.iconChip(Icons.location_city_rounded, prodPlace, color: AppTheme.woodPrimary),
+                                              if (isReached)
+                                                UiKit.iconChip(
+                                                  Icons.warning_amber_rounded,
+                                                  daysLeft == 0 ? 'Due Today' : 'Overdue ${daysLeft.abs()}d',
+                                                  color: AppTheme.danger,
+                                                )
+                                              else if (isDueSoon)
+                                                UiKit.iconChip(Icons.schedule_rounded, 'Due in ${daysLeft}d', color: AppTheme.warning),
+                                              UiKit.iconChip(
+                                                UiKit.stageIcon(stage),
+                                                'Steps $doneSteps/$totalSteps • ${j['current_stage_name']}',
+                                                color: stage == 8 ? AppTheme.success : AppTheme.woodPrimary,
+                                              ),
+                                              if (stage == 8)
+                                                UiKit.iconChip(
+                                                  Icons.task_alt_rounded,
+                                                  'Completed Date: $completedText',
+                                                  color: AppTheme.success,
+                                                )
+                                              else
+                                                UiKit.iconChip(
+                                                  Icons.update_rounded,
+                                                  'Last Progress: $lastProgressText',
+                                                  color: AppTheme.info,
+                                                ),
+                                            ],
                                           ),
-                                      ],
+                                        ],
+                                      ),
                                     ),
                                   ],
                                 ),
