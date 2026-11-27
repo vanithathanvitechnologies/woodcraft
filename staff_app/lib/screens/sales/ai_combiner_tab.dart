@@ -1039,7 +1039,7 @@ class _AiCombinerTabState extends State<AiCombinerTab> {
                             child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
                           )
                         : const Icon(Icons.auto_awesome),
-                    label: Text(_aiImageUrl == null ? 'Generate Unified AI $_category Design' : 'Regenerate AI Preview'),
+                    label: Text(_aiImageUrl == null ? 'Generate Unified $_category Design' : 'Regenerate Preview'),
                   ),
                 ),
               ],

@@ -54,7 +54,6 @@ class _OwnerDashboardTabState extends State<OwnerDashboardTab> {
     final prodPlace = (o['production_place'] ?? '').toString().trim();
     final custAddr = (o['customer_address'] ?? '').toString().trim();
     final custMobile = (o['customer_mobile'] ?? '').toString().trim();
-    final areaText = UiKit.formatAreaSqFt(o['width_inches'], o['height_inches']);
     final lastProgressText = UiKit.formatDateTime(o['last_progress_at'] ?? o['updated_at']);
     final daysLeft = int.tryParse('${o['days_left']}') ?? 0;
 
@@ -137,12 +136,10 @@ class _OwnerDashboardTabState extends State<OwnerDashboardTab> {
                       if (custMobile.isNotEmpty)
                         UiKit.iconChip(Icons.phone_rounded, custMobile, color: AppTheme.info),
                       UiKit.iconChip(
-                        Icons.straighten_rounded,
-                        'Area: ${o['width_inches']}"×${o['height_inches']}" ($areaText)',
+                        Icons.location_on_rounded,
+                        'Address: ${custAddr.isNotEmpty ? custAddr : '-'}',
                         color: AppTheme.woodDark,
                       ),
-                      if (custAddr.isNotEmpty)
-                        UiKit.iconChip(Icons.location_on_rounded, 'Location: $custAddr', color: AppTheme.textMuted),
                       UiKit.iconChip(Icons.update_rounded, 'Last Progress: $lastProgressText', color: AppTheme.woodAccent),
                       if (prodMember.isNotEmpty)
                         UiKit.iconChip(Icons.engineering_rounded, prodMember, color: AppTheme.woodPrimary),

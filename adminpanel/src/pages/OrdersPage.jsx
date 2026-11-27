@@ -217,15 +217,14 @@ export default function OrdersPage() {
                       <td>
                         <div style={{ fontWeight: 600 }}>{o.customer_name}</div>
                         <div style={{ fontSize: 12, color: '#6f6256' }}>{o.customer_mobile}</div>
-                        {o.customer_address && (
-                          <div style={{ fontSize: 11.5, color: '#6f6256' }}>Area: {o.customer_address}</div>
-                        )}
+                        <div style={{ fontSize: 11.5, color: '#6f6256' }}>
+                          Address: {o.customer_address || '—'}
+                        </div>
                       </td>
                       <td>
                         <div style={{ fontWeight: 600 }}>{o.woodwork_category}</div>
                         <div style={{ fontSize: 12, color: '#6f6256' }}>
-                          {o.wood_species} • {o.width_inches}&quot;×{o.height_inches}&quot; (
-                          {((Number(o.width_inches) * Number(o.height_inches)) / 144).toFixed(1)} sq.ft) • {o.leaf_type}
+                          {o.wood_species} • {o.width_inches}&quot;×{o.height_inches}&quot; • {o.leaf_type}
                         </div>
                       </td>
                       <td>
