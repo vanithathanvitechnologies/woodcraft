@@ -111,7 +111,7 @@ export default function OrdersPage() {
     setError('');
     try {
       await apiRequest(`/production/jobs/${selectedOrder.id}/process`, {
-        method: 'PATCH',
+        method: 'POST',
         body: JSON.stringify({ s_no: sNo, ...patch }),
       });
       await openOrderDetail(selectedOrder.id);
@@ -391,6 +391,7 @@ export default function OrdersPage() {
                                   ''
                                 ) : (
                                   <input
+                                    key={`plan-${step.s_no}-${step.planning_date || ''}`}
                                     className="input"
                                     style={{ padding: '4px 8px', fontSize: 12 }}
                                     placeholder="dd.mm.yy or -"
@@ -411,6 +412,7 @@ export default function OrdersPage() {
                                 ) : (
                                   <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
                                     <input
+                                      key={`act-${step.s_no}-${step.actual_date || ''}`}
                                       className="input"
                                       style={{ padding: '4px 8px', fontSize: 12, flex: 1 }}
                                       placeholder="dd.mm.yy"

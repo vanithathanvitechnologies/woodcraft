@@ -28,77 +28,92 @@ class ProcessStepsTable extends StatelessWidget {
     if (sNo < 6) return;
 
     final currentVal = ((isActual ? row['actual_date'] : row['planning_date']) ?? '').toString().trim();
-    final ctrl = TextEditingController(text: currentVal);
+    final ctrl = TextEditingController(text: currentVal.isNotEmpty ? currentVal : _todayShort());
+    String? errorText;
 
     final result = await showDialog<String?>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(
-          '$sNo. ${row['process_name']}',
-          style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800),
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              isActual ? 'Set Actual Date / Completed Status' : 'Set Planning Date',
-              style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: AppTheme.woodPrimary),
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: ctrl,
-              decoration: InputDecoration(
-                labelText: isActual ? 'Actual Date (e.g. ${_todayShort()})' : 'Planning Date (e.g. ${_todayShort()})',
-                prefixIcon: const Icon(Icons.event_rounded),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: Text(
+            '$sNo. ${row['process_name']}',
+            style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800),
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                isActual ? 'Set Actual Date / Completed Status' : 'Set Planning Date',
+                style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: AppTheme.woodPrimary),
               ),
-            ),
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                ElevatedButton.icon(
-                  style: ElevatedButton.styleFrom(backgroundColor: AppTheme.success),
-                  onPressed: () => Navigator.pop(ctx, _todayShort()),
-                  icon: const Icon(Icons.today_rounded, size: 16),
-                  label: Text('Today (${_todayShort()})'),
+              const SizedBox(height: 10),
+              TextField(
+                controller: ctrl,
+                onChanged: (_) {
+                  if (errorText != null) setDialogState(() => errorText = null);
+                },
+                decoration: InputDecoration(
+                  labelText: isActual ? 'Actual Date (e.g. ${_todayShort()})' : 'Planning Date (e.g. ${_todayShort()})',
+                  prefixIcon: const Icon(Icons.event_rounded),
+                  errorText: errorText,
                 ),
-                OutlinedButton.icon(
-                  onPressed: () async {
-                    final picked = await showDatePicker(
-                      context: ctx,
-                      initialDate: DateTime.now(),
-                      firstDate: DateTime(2024),
-                      lastDate: DateTime.now().add(const Duration(days: 730)),
-                    );
-                    if (picked != null && ctx.mounted) {
-                      Navigator.pop(ctx, DateFormat('dd.MM.yy').format(picked));
-                    }
-                  },
-                  icon: const Icon(Icons.calendar_month_rounded, size: 16),
-                  label: const Text('Pick Calendar'),
-                ),
-                if (!isActual)
-                  OutlinedButton(
-                    onPressed: () => Navigator.pop(ctx, '-'),
-                    child: const Text('Mark "-" (Skip)'),
+              ),
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  ElevatedButton.icon(
+                    style: ElevatedButton.styleFrom(backgroundColor: AppTheme.success),
+                    onPressed: () => Navigator.pop(ctx, _todayShort()),
+                    icon: const Icon(Icons.today_rounded, size: 16),
+                    label: Text('Today (${_todayShort()})'),
                   ),
-                TextButton(
-                  onPressed: () => Navigator.pop(ctx, ''),
-                  child: const Text('Clear', style: TextStyle(color: AppTheme.danger)),
-                ),
-              ],
+                  OutlinedButton.icon(
+                    onPressed: () async {
+                      final picked = await showDatePicker(
+                        context: ctx,
+                        initialDate: DateTime.now(),
+                        firstDate: DateTime(2024),
+                        lastDate: DateTime.now().add(const Duration(days: 730)),
+                      );
+                      if (picked != null && ctx.mounted) {
+                        Navigator.pop(ctx, DateFormat('dd.MM.yy').format(picked));
+                      }
+                    },
+                    icon: const Icon(Icons.calendar_month_rounded, size: 16),
+                    label: const Text('Pick Calendar'),
+                  ),
+                  if (!isActual)
+                    OutlinedButton(
+                      onPressed: () => Navigator.pop(ctx, '-'),
+                      child: const Text('Mark "-" (Skip)'),
+                    ),
+                  if (currentVal.isNotEmpty)
+                    TextButton(
+                      onPressed: () => Navigator.pop(ctx, ''),
+                      child: const Text('Clear', style: TextStyle(color: AppTheme.danger)),
+                    ),
+                ],
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, null), child: const Text('Cancel')),
+            ElevatedButton(
+              onPressed: () {
+                final val = ctrl.text.trim();
+                if (val.isEmpty) {
+                  setDialogState(() => errorText = 'Please enter or pick a date');
+                  return;
+                }
+                Navigator.pop(ctx, val);
+              },
+              child: const Text('Save'),
             ),
           ],
         ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, null), child: const Text('Cancel')),
-          ElevatedButton(
-            onPressed: () => Navigator.pop(ctx, ctrl.text.trim()),
-            child: const Text('Save'),
-          ),
-        ],
       ),
     );
 

@@ -46,13 +46,17 @@ class _ProductionJobDetailScreenState extends State<ProductionJobDetailScreen> {
       if (planningDate != null) body['planning_date'] = planningDate;
       if (actualDate != null) body['actual_date'] = actualDate;
 
-      final res = await ApiService.instance.patch('/production/jobs/${widget.jobId}/process', body);
+      final res = await ApiService.instance.post('/production/jobs/${widget.jobId}/process', body);
       setState(() => _job = Map<String, dynamic>.from(res['job'] as Map));
       if (mounted) {
+        final savedVal = (actualDate ?? planningDate ?? '').trim();
+        final msg = savedVal.isEmpty
+            ? 'Row $sNo cleared • Status: ${_job?['current_stage_name'] ?? ''}'
+            : 'Row $sNo saved ($savedVal) • Status: ${_job?['current_stage_name'] ?? ''}';
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             backgroundColor: AppTheme.success,
-            content: Text('Row $sNo updated! Status: ${_job?['current_stage_name'] ?? ''}'),
+            content: Text(msg),
           ),
         );
       }

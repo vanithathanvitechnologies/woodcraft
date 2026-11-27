@@ -131,7 +131,7 @@ class _LiveProductionTrackerTabState extends State<LiveProductionTrackerTab> {
                           final body = <String, dynamic>{'s_no': sNo};
                           if (planningDate != null) body['planning_date'] = planningDate;
                           if (actualDate != null) body['actual_date'] = actualDate;
-                          await ApiService.instance.patch('/production/jobs/$orderId/process', body);
+                          await ApiService.instance.post('/production/jobs/$orderId/process', body);
                           final refreshed = await ApiService.instance.get('/orders/$orderId');
                           setModalState(() {
                             order = Map<String, dynamic>.from(refreshed['order'] as Map);
