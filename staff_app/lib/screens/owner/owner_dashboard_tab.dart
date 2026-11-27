@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import '../../core/app_theme.dart';
 import '../../services/api_service.dart';
+import '../../services/pdf_service.dart';
+import '../../widgets/process_steps_table.dart';
 import '../../widgets/ui_kit.dart';
 
 class OwnerDashboardTab extends StatefulWidget {
@@ -48,6 +50,228 @@ class _OwnerDashboardTabState extends State<OwnerDashboardTab> {
     }
   }
 
+  Future<void> _openOrderDetails(int orderId) async {
+    try {
+      final res = await ApiService.instance.get('/orders/$orderId');
+      final order = Map<String, dynamic>.from(res['order'] as Map);
+      if (!mounted) return;
+
+      final prodMember = (order['assigned_production_user_name'] ?? '').toString().trim();
+      final prodPlace = (order['production_place'] ?? '').toString().trim();
+      final processSteps = (order['process_steps'] as List?) ?? [];
+      final summary = order['process_summary'] is Map ? Map<String, dynamic>.from(order['process_summary'] as Map) : null;
+      final doneSteps = int.tryParse('${summary?['done_count'] ?? order['process_done_count'] ?? 0}') ?? 0;
+      final totalSteps = int.tryParse('${summary?['total_steps'] ?? order['process_total_steps'] ?? 31}') ?? 31;
+      final stage = int.tryParse('${order['current_stage']}') ?? 1;
+
+      showModalBottomSheet(
+        context: context,
+        isScrollControlled: true,
+        backgroundColor: Colors.white,
+        shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+        builder: (ctx) => DraggableScrollableSheet(
+          expand: false,
+          initialChildSize: 0.85,
+          minChildSize: 0.5,
+          maxChildSize: 0.95,
+          builder: (_, scrollCtrl) => ListView(
+            controller: scrollCtrl,
+            padding: const EdgeInsets.all(20),
+            children: [
+              Center(
+                child: Container(
+                  width: 44,
+                  height: 4,
+                  margin: const EdgeInsets.only(bottom: 16),
+                  decoration: BoxDecoration(color: Colors.black12, borderRadius: BorderRadius.circular(10)),
+                ),
+              ),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  MouseRegion(
+                    cursor: (order['ai_output_image_url'] ?? '').toString().isNotEmpty
+                        ? SystemMouseCursors.click
+                        : MouseCursor.defer,
+                    child: GestureDetector(
+                      onTap: (order['ai_output_image_url'] ?? '').toString().isNotEmpty
+                          ? () => UiKit.showFullImagePopup(
+                                ctx,
+                                imageUrl: ApiService.instance.mediaUrl(order['ai_output_image_url'].toString()),
+                                title: '${order['job_id']} • ${order['woodwork_category']}',
+                                subtitle: '${order['wood_species']} • ${order['width_inches']}"×${order['height_inches']}"',
+                              )
+                          : null,
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(12),
+                        child: Container(
+                          width: 78,
+                          height: 112,
+                          padding: const EdgeInsets.all(3),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: AppTheme.border),
+                          ),
+                          child: (order['ai_output_image_url'] ?? '').toString().isNotEmpty
+                              ? Image.network(
+                                  ApiService.instance.mediaUrl(order['ai_output_image_url'].toString()),
+                                  fit: BoxFit.contain,
+                                  errorBuilder: (_, __, ___) => const Icon(Icons.door_front_door_rounded, size: 38),
+                                )
+                              : const Icon(Icons.door_front_door_rounded, size: 38),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+                          decoration: BoxDecoration(color: AppTheme.woodDark, borderRadius: BorderRadius.circular(8)),
+                          child: Text('${order['job_id']}',
+                              style: const TextStyle(color: AppTheme.brass, fontWeight: FontWeight.w800, fontSize: 12)),
+                        ),
+                        const SizedBox(height: 6),
+                        Row(
+                          children: [
+                            const Icon(Icons.person_rounded, size: 15, color: AppTheme.woodPrimary),
+                            const SizedBox(width: 5),
+                            Expanded(
+                              child: Text('${order['customer_name']}',
+                                  style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
+                            ),
+                          ],
+                        ),
+                        Row(
+                          children: [
+                            const Icon(Icons.phone_rounded, size: 14, color: AppTheme.info),
+                            const SizedBox(width: 5),
+                            Text('${order['customer_mobile']}', style: const TextStyle(fontSize: 12.5)),
+                          ],
+                        ),
+                        if ((order['customer_address'] ?? '').toString().isNotEmpty)
+                          Row(
+                            children: [
+                              const Icon(Icons.location_on_rounded, size: 14, color: AppTheme.textMuted),
+                              const SizedBox(width: 5),
+                              Expanded(
+                                child: Text('${order['customer_address']}',
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(fontSize: 12, color: AppTheme.textMuted)),
+                              ),
+                            ],
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  UiKit.iconChip(Icons.door_front_door_rounded, '${order['woodwork_category']}'),
+                  UiKit.iconChip(Icons.forest_rounded, '${order['wood_species']}', color: AppTheme.woodAccent),
+                  UiKit.iconChip(Icons.straighten_rounded, '${order['width_inches']}"×${order['height_inches']}"'),
+                  UiKit.iconChip(Icons.calendar_today_rounded, 'Order Date: ${UiKit.formatDate(order['created_at'])}',
+                      color: AppTheme.textMuted),
+                  UiKit.iconChip(Icons.event_available_rounded, 'Delivery: ${order['expected_delivery_date'] ?? '-'}',
+                      color: AppTheme.warning),
+                  UiKit.iconChip(
+                    UiKit.stageIcon(stage),
+                    'Steps $doneSteps/$totalSteps • ${order['current_stage_name']}',
+                    color: stage == 8 ? AppTheme.success : AppTheme.woodPrimary,
+                  ),
+                ],
+              ),
+              if (order['has_blocker'] == 1) ...[
+                const SizedBox(height: 14),
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: AppTheme.danger.withValues(alpha: 0.08),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: AppTheme.danger.withValues(alpha: 0.3)),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.warning_amber_rounded, color: AppTheme.danger),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text('WORKSHOP BLOCKER: ${order['blocker_note']}',
+                            style: const TextStyle(color: AppTheme.danger, fontWeight: FontWeight.w700)),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+              const SizedBox(height: 16),
+              UiKit.sectionHeader(Icons.engineering_rounded, 'Production Assignment & Place'),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(
+                    child: UiKit.specTile(
+                      Icons.person_pin_rounded,
+                      'Production Team Member',
+                      prodMember.isNotEmpty ? prodMember : 'Unassigned',
+                      iconColor: AppTheme.woodPrimary,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: UiKit.specTile(
+                      Icons.location_city_rounded,
+                      'Production Place',
+                      prodPlace.isNotEmpty ? prodPlace : '-',
+                      iconColor: AppTheme.info,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              UiKit.sectionHeader(Icons.picture_as_pdf_rounded, 'PDF Print'),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(
+                    child: ElevatedButton.icon(
+                      onPressed: () => PdfService.printCustomerCopy(order, context: context),
+                      icon: const Icon(Icons.picture_as_pdf_rounded, size: 18),
+                      label: const Text('Customer Copy'),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: () => PdfService.printWorkshopJobSheet(order, context: context),
+                      icon: const Icon(Icons.print_rounded, size: 18),
+                      label: const Text('Workshop Sheet'),
+                    ),
+                  ),
+                ],
+              ),
+              if (processSteps.isNotEmpty) ...[
+                const SizedBox(height: 16),
+                UiKit.sectionHeader(Icons.playlist_add_check_rounded, 'Production Process Sheet (36 Steps)'),
+                const SizedBox(height: 10),
+                ProcessStepsTable(steps: processSteps, editable: false),
+              ],
+            ],
+          ),
+        ),
+      );
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+    }
+  }
+
   Widget _orderPreviewCard(Map<String, dynamic> o, {required bool highlightDueReached}) {
     final stage = int.tryParse('${o['current_stage']}') ?? 1;
     final prodMember = (o['assigned_production_user_name'] ?? '').toString().trim();
@@ -59,7 +283,12 @@ class _OwnerDashboardTabState extends State<OwnerDashboardTab> {
 
     return InkWell(
       borderRadius: BorderRadius.circular(18),
-      onTap: () => widget.onNavigateTab(1, ordersFilter: highlightDueReached ? 'due_reached' : 'pending'),
+      onTap: () {
+        final orderId = int.tryParse('${o['id']}');
+        if (orderId != null) {
+          _openOrderDetails(orderId);
+        }
+      },
       child: Container(
         margin: const EdgeInsets.only(bottom: 10),
         padding: const EdgeInsets.all(12),
