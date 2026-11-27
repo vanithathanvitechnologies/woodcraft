@@ -23,6 +23,7 @@ class _CustomerDashboardScreenState extends State<CustomerDashboardScreen> {
   Map<String, dynamic>? _dashboard;
   bool _loading = true;
   String? _error;
+  String _filter = 'all'; // 'all' | 'in_craft' | 'ready'
 
   @override
   void initState() {
@@ -85,6 +86,16 @@ class _CustomerDashboardScreenState extends State<CustomerDashboardScreen> {
     final customer = (_dashboard?['customer'] as Map?) ?? CustomerApiService.instance.customer ?? {};
     final summary = (_dashboard?['summary'] as Map?) ?? {};
     final orders = (_dashboard?['orders'] as List?) ?? [];
+    final filteredOrders = orders.where((raw) {
+      if (raw is! Map) return false;
+      final stage = int.tryParse('${raw['current_stage']}') ?? 1;
+      if (_filter == 'in_craft') return stage < 8;
+      if (_filter == 'ready') return stage == 8;
+      return true;
+    }).toList();
+    final filterTitle = _filter == 'in_craft'
+        ? 'In Craft'
+        : (_filter == 'ready' ? 'Ready' : 'All Orders');
 
     return Scaffold(
       backgroundColor: _bg,
@@ -197,11 +208,29 @@ class _CustomerDashboardScreenState extends State<CustomerDashboardScreen> {
                   const SizedBox(height: 14),
                   Row(
                     children: [
-                      _heroStat(Icons.inventory_2_rounded, 'Orders', '${summary['total_orders'] ?? 0}'),
+                      _heroStat(
+                        Icons.inventory_2_rounded,
+                        'Orders',
+                        '${summary['total_orders'] ?? orders.length}',
+                        selected: _filter == 'all',
+                        onTap: () => setState(() => _filter = 'all'),
+                      ),
                       const SizedBox(width: 8),
-                      _heroStat(Icons.handyman_rounded, 'In Craft', '${summary['in_progress'] ?? 0}'),
+                      _heroStat(
+                        Icons.handyman_rounded,
+                        'In Craft',
+                        '${summary['in_progress'] ?? 0}',
+                        selected: _filter == 'in_craft',
+                        onTap: () => setState(() => _filter = 'in_craft'),
+                      ),
                       const SizedBox(width: 8),
-                      _heroStat(Icons.verified_rounded, 'Ready', '${summary['completed'] ?? 0}'),
+                      _heroStat(
+                        Icons.verified_rounded,
+                        'Ready',
+                        '${summary['completed'] ?? 0}',
+                        selected: _filter == 'ready',
+                        onTap: () => setState(() => _filter = 'ready'),
+                      ),
                     ],
                   ),
                 ],
@@ -221,10 +250,23 @@ class _CustomerDashboardScreenState extends State<CustomerDashboardScreen> {
                   child: const Icon(Icons.local_shipping_rounded, size: 18, color: _woodPrimary),
                 ),
                 const SizedBox(width: 10),
-                const Text(
-                  'Live Order Tracking',
-                  style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w800, color: _woodDark),
+                Expanded(
+                  child: Text(
+                    _filter == 'all'
+                        ? 'Live Order Tracking (${filteredOrders.length})'
+                        : 'Live Order Tracking • $filterTitle (${filteredOrders.length})',
+                    style: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w800, color: _woodDark),
+                  ),
                 ),
+                if (_filter != 'all')
+                  TextButton(
+                    onPressed: () => setState(() => _filter = 'all'),
+                    style: TextButton.styleFrom(
+                      foregroundColor: _woodPrimary,
+                      visualDensity: VisualDensity.compact,
+                    ),
+                    child: const Text('Show All', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
+                  ),
               ],
             ),
             const SizedBox(height: 12),
@@ -256,7 +298,7 @@ class _CustomerDashboardScreenState extends State<CustomerDashboardScreen> {
                   ],
                 ),
               )
-            else if (orders.isEmpty)
+            else if (filteredOrders.isEmpty)
               Container(
                 padding: const EdgeInsets.all(24),
                 decoration: BoxDecoration(
@@ -264,16 +306,20 @@ class _CustomerDashboardScreenState extends State<CustomerDashboardScreen> {
                   borderRadius: BorderRadius.circular(18),
                   border: Border.all(color: _border),
                 ),
-                child: const Column(
+                child: Column(
                   children: [
-                    Icon(Icons.door_front_door_outlined, size: 42, color: Colors.black26),
-                    SizedBox(height: 8),
-                    Text('No orders found for your mobile number yet.'),
+                    const Icon(Icons.door_front_door_outlined, size: 42, color: Colors.black26),
+                    const SizedBox(height: 8),
+                    Text(
+                      orders.isEmpty
+                          ? 'No orders found for your mobile number yet.'
+                          : 'No $filterTitle orders right now.',
+                    ),
                   ],
                 ),
               )
             else
-              ...orders.map((raw) {
+              ...filteredOrders.map((raw) {
                           final o = Map<String, dynamic>.from(raw as Map);
                           final stage = int.tryParse('${o['current_stage']}') ?? 1;
                           final isDone = stage == 8;
@@ -471,27 +517,51 @@ class _CustomerDashboardScreenState extends State<CustomerDashboardScreen> {
     );
   }
 
-  Widget _heroStat(IconData icon, String label, String value) {
+  Widget _heroStat(
+    IconData icon,
+    String label,
+    String value, {
+    required bool selected,
+    required VoidCallback onTap,
+  }) {
     return Expanded(
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
-        decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: 0.12),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
           borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: Colors.white.withValues(alpha: 0.16)),
-        ),
-        child: Column(
-          children: [
-            Icon(icon, size: 17, color: _brass),
-            const SizedBox(height: 5),
-            Text(
-              value,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 13.5),
+          onTap: onTap,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 160),
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+            decoration: BoxDecoration(
+              color: selected ? Colors.white.withValues(alpha: 0.24) : Colors.white.withValues(alpha: 0.10),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color: selected ? _brass : Colors.white.withValues(alpha: 0.16),
+                width: selected ? 1.8 : 1,
+              ),
             ),
-            Text(label, style: const TextStyle(color: Colors.white70, fontSize: 10)),
-          ],
+            child: Column(
+              children: [
+                Icon(icon, size: 17, color: _brass),
+                const SizedBox(height: 5),
+                Text(
+                  value,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 13.5),
+                ),
+                Text(
+                  label,
+                  style: TextStyle(
+                    color: selected ? Colors.white : Colors.white70,
+                    fontSize: 10,
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
       ),
     );

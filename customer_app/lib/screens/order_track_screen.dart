@@ -40,6 +40,70 @@ class _OrderTrackScreenState extends State<OrderTrackScreen> {
     }
   }
 
+  DateTime? _parseTs(dynamic raw) {
+    final s = (raw ?? '').toString().trim();
+    if (s.isEmpty || s == 'null') return null;
+    return DateTime.tryParse(s.contains('T') ? s : s.replaceFirst(' ', 'T'));
+  }
+
+  Map<String, dynamic>? _pickLatestStep(List<Map<String, dynamic>> trackable) {
+    bool isVal(dynamic v) {
+      final s = (v ?? '').toString().trim();
+      return s.isNotEmpty && s != '-';
+    }
+
+    final completed = trackable.where((r) => isVal(r['actual_date'])).toList();
+    final candidates = completed.isNotEmpty
+        ? completed
+        : trackable.where((r) => isVal(r['planning_date'])).toList();
+    if (candidates.isEmpty) return null;
+
+    candidates.sort((a, b) {
+      final ta = _parseTs(a['updated_at']);
+      final tb = _parseTs(b['updated_at']);
+      if (ta != null && tb != null) {
+        final cmp = ta.compareTo(tb);
+        if (cmp != 0) return cmp;
+      }
+      final sa = int.tryParse('${a['s_no']}') ?? 0;
+      final sb = int.tryParse('${b['s_no']}') ?? 0;
+      return sa.compareTo(sb);
+    });
+    return candidates.last;
+  }
+
+  String _formatDateOnly(dynamic raw) {
+    final s = (raw ?? '').toString().trim();
+    if (s.isEmpty || s == 'null') return '-';
+    return s.length >= 10 ? s.substring(0, 10) : s;
+  }
+
+  Widget _statusChip(IconData icon, String text, Color color) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: color.withValues(alpha: 0.25)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 13.5, color: color),
+          const SizedBox(width: 5),
+          Flexible(
+            child: Text(
+              text,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: color),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   void _openFullImagePopup(String imageUrl, {String? title}) {
     if (imageUrl.isEmpty) return;
     final size = MediaQuery.sizeOf(context);
@@ -238,143 +302,135 @@ class _OrderTrackScreenState extends State<OrderTrackScreen> {
             ),
             const SizedBox(height: 14),
 
-            // 36-Row Live Process Status Table
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: _border),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _sectionTitle(Icons.playlist_add_check_rounded, 'Live Process Status (36 Steps)'),
-                  const SizedBox(height: 12),
-                  if (processSteps.isEmpty)
-                    const Text('Process steps will appear shortly.', style: TextStyle(color: Colors.black54))
-                  else
-                    Container(
-                      decoration: BoxDecoration(
-                        border: Border.all(color: _border),
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      clipBehavior: Clip.antiAlias,
-                      child: Column(
-                        children: [
-                          Container(
-                            color: _woodDark,
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-                            child: const Row(
+            // Latest Process Status Summary (Final updated step only)
+            Builder(
+              builder: (_) {
+                final parsed = processSteps.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+                final trackable = parsed.where((r) => (int.tryParse('${r['s_no']}') ?? 0) >= 6).toList();
+                final totalSteps = trackable.isNotEmpty ? trackable.length : 31;
+                final doneCount = trackable.where((r) {
+                  final a = (r['actual_date'] ?? '').toString().trim();
+                  return a.isNotEmpty && a != '-';
+                }).length;
+                final latest = _pickLatestStep(trackable);
+                final stage = int.tryParse('${o['current_stage']}') ?? 1;
+                final isComplete = stage == 8 || (doneCount >= totalSteps && totalSteps > 0);
+                final ratio = isComplete ? 1.0 : (doneCount / totalSteps).clamp(0.0, 1.0);
+                final pct = (ratio * 100).round();
+
+                final latestTitle = latest != null
+                    ? '${latest['s_no']}. ${latest['process_name'] ?? ''}'
+                    : (o['current_stage_name'] ?? 'Pending / New Job').toString();
+                final planDate = (latest?['planning_date'] ?? '').toString().trim();
+                final actualDate = (latest?['actual_date'] ?? '').toString().trim();
+                final updatedAt = (latest?['updated_at'] ?? o['updated_at'] ?? '').toString().trim();
+                final accent = isComplete
+                    ? _success
+                    : (actualDate.isNotEmpty && actualDate != '-' ? _woodPrimary : const Color(0xFF2563EB));
+
+                return Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: _border),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _sectionTitle(Icons.update_rounded, 'Latest Process Status'),
+                      const SizedBox(height: 12),
+                      Container(
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: accent.withValues(alpha: 0.06),
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: accent.withValues(alpha: 0.25)),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
                               children: [
-                                SizedBox(
-                                  width: 30,
-                                  child: Text('S.No',
-                                      textAlign: TextAlign.center,
-                                      style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w800)),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                  decoration: BoxDecoration(
+                                    color: accent.withValues(alpha: 0.14),
+                                    borderRadius: BorderRadius.circular(20),
+                                  ),
+                                  child: Text(
+                                    '$doneCount / $totalSteps Processes Done',
+                                    style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: accent),
+                                  ),
                                 ),
-                                SizedBox(width: 6),
-                                Expanded(
-                                  flex: 5,
-                                  child: Text('Process',
-                                      style: TextStyle(color: Colors.white, fontSize: 11.5, fontWeight: FontWeight.w800)),
-                                ),
-                                SizedBox(width: 4),
-                                Expanded(
-                                  flex: 2,
-                                  child: Text('Plan',
-                                      textAlign: TextAlign.center,
-                                      style: TextStyle(color: _brass, fontSize: 11, fontWeight: FontWeight.w800)),
-                                ),
-                                SizedBox(width: 4),
-                                Expanded(
-                                  flex: 2,
-                                  child: Text('Actual',
-                                      textAlign: TextAlign.center,
-                                      style: TextStyle(color: _brass, fontSize: 11, fontWeight: FontWeight.w800)),
+                                const Spacer(),
+                                Text(
+                                  '$pct%',
+                                  style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w900, color: accent),
                                 ),
                               ],
                             ),
-                          ),
-                          ...processSteps.whereType<Map>().map((row) {
-                            final sNo = int.tryParse('${row['s_no']}') ?? 0;
-                            final isHeaderRow = sNo <= 5 || row['is_readonly'] == 1;
-                            final plan = (row['planning_date'] ?? '').toString().trim();
-                            final actual = (row['actual_date'] ?? '').toString().trim();
-                            final isDone = !isHeaderRow && actual.isNotEmpty && actual != '-';
-                            return Container(
-                              decoration: BoxDecoration(
-                                color: isHeaderRow
-                                    ? const Color(0xFFFAF5EE)
-                                    : (isDone ? const Color(0xFFEAF7EF) : Colors.white),
-                                border: const Border(top: BorderSide(color: _border)),
+                            const SizedBox(height: 10),
+                            Row(
+                              children: [
+                                Icon(
+                                  isComplete
+                                      ? Icons.verified_rounded
+                                      : (actualDate.isNotEmpty && actualDate != '-'
+                                          ? Icons.check_circle_rounded
+                                          : Icons.schedule_rounded),
+                                  size: 20,
+                                  color: accent,
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    latestTitle,
+                                    style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800, color: _woodDark),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 8),
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(8),
+                              child: LinearProgressIndicator(
+                                value: ratio,
+                                minHeight: 7,
+                                color: accent,
+                                backgroundColor: Colors.white,
                               ),
-                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
-                              child: Row(
+                            ),
+                            const SizedBox(height: 10),
+                            if (latest == null)
+                              const Text(
+                                'Your order is queued. Workshop updates will appear here as crafting progresses.',
+                                style: TextStyle(fontSize: 12, color: Colors.black54),
+                              )
+                            else
+                              Wrap(
+                                spacing: 6,
+                                runSpacing: 6,
                                 children: [
-                                  SizedBox(
-                                    width: 30,
-                                    child: Text(
-                                      '$sNo',
-                                      textAlign: TextAlign.center,
-                                      style: TextStyle(
-                                        fontSize: 11.5,
-                                        fontWeight: FontWeight.w700,
-                                        color: isHeaderRow ? _woodDark : Colors.black87,
-                                      ),
+                                  if (planDate.isNotEmpty && planDate != '-')
+                                    _statusChip(Icons.event_note_rounded, 'Planned: $planDate', _woodPrimary),
+                                  if (actualDate.isNotEmpty && actualDate != '-')
+                                    _statusChip(Icons.task_alt_rounded, 'Actual: $actualDate', _success),
+                                  if (updatedAt.isNotEmpty && updatedAt != 'null')
+                                    _statusChip(
+                                      Icons.update_rounded,
+                                      'Updated: ${_formatDateOnly(updatedAt)}',
+                                      Colors.black54,
                                     ),
-                                  ),
-                                  const SizedBox(width: 6),
-                                  Expanded(
-                                    flex: 5,
-                                    child: Row(
-                                      children: [
-                                        Expanded(
-                                          child: Text(
-                                            '${row['process_name'] ?? ''}',
-                                            style: TextStyle(
-                                              fontSize: 12,
-                                              fontWeight: isHeaderRow || isDone ? FontWeight.w700 : FontWeight.w500,
-                                              color: isHeaderRow ? _woodDark : Colors.black87,
-                                            ),
-                                          ),
-                                        ),
-                                        if (isDone)
-                                          const Icon(Icons.check_circle_rounded, size: 14, color: _success),
-                                      ],
-                                    ),
-                                  ),
-                                  const SizedBox(width: 4),
-                                  Expanded(
-                                    flex: 2,
-                                    child: Text(
-                                      isHeaderRow ? '' : (plan.isNotEmpty ? plan : '-'),
-                                      textAlign: TextAlign.center,
-                                      style: const TextStyle(fontSize: 11, color: Colors.black54, fontWeight: FontWeight.w600),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 4),
-                                  Expanded(
-                                    flex: 2,
-                                    child: Text(
-                                      isHeaderRow ? '' : (actual.isNotEmpty ? actual : '-'),
-                                      textAlign: TextAlign.center,
-                                      style: TextStyle(
-                                        fontSize: 11,
-                                        color: isDone ? _success : Colors.black45,
-                                        fontWeight: isDone ? FontWeight.w800 : FontWeight.w500,
-                                      ),
-                                    ),
-                                  ),
                                 ],
                               ),
-                            );
-                          }),
-                        ],
+                          ],
+                        ),
                       ),
-                    ),
-                ],
-              ),
+                    ],
+                  ),
+                );
+              },
             ),
             const SizedBox(height: 14),
 
