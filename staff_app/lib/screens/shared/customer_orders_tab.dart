@@ -16,7 +16,6 @@ class _CustomerOrdersTabState extends State<CustomerOrdersTab> {
   final _searchCtrl = TextEditingController();
   late String _statusFilter;
   List<dynamic> _orders = [];
-  List<Map<String, dynamic>> _productionMembers = [];
   bool _loading = true;
 
   @override
@@ -52,17 +51,10 @@ class _CustomerOrdersTabState extends State<CustomerOrdersTab> {
       if (_statusFilter == 'completed') params.add('completed_only=true');
       final qs = params.isNotEmpty ? '?${params.join('&')}' : '';
 
-      final ordersFuture = ApiService.instance.get('/orders$qs');
-      final teamFuture = ApiService.instance
-          .get('/production/team')
-          .catchError((_) => <String, dynamic>{});
-
-      final results = await Future.wait([ordersFuture, teamFuture]);
+      final res = await ApiService.instance.get('/orders$qs');
       if (!mounted) return;
-      final rawTeam = (results[1]['members'] as List?) ?? [];
       setState(() {
-        _orders = (results[0]['orders'] as List?) ?? [];
-        _productionMembers = rawTeam.whereType<Map>().map((m) => Map<String, dynamic>.from(m)).toList();
+        _orders = (res['orders'] as List?) ?? [];
       });
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
@@ -77,20 +69,18 @@ class _CustomerOrdersTabState extends State<CustomerOrdersTab> {
       final order = Map<String, dynamic>.from(res['order'] as Map);
       if (!mounted) return;
 
-      int? selectedProdId = int.tryParse('${order['assigned_production_user_id']}');
-      final placeCtrl = TextEditingController(text: (order['production_place'] ?? '').toString());
-      bool savingAssign = false;
+      final prodMember = (order['assigned_production_user_name'] ?? '').toString().trim();
+      final prodPlace = (order['production_place'] ?? '').toString().trim();
 
       showModalBottomSheet(
         context: context,
         isScrollControlled: true,
         backgroundColor: Colors.white,
         shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
-        builder: (ctx) => StatefulBuilder(
-          builder: (ctx, setModalState) => Padding(
-            padding: EdgeInsets.fromLTRB(20, 20, 20, 20 + MediaQuery.of(ctx).viewInsets.bottom),
-            child: SingleChildScrollView(
-              child: Column(
+        builder: (ctx) => Padding(
+          padding: EdgeInsets.fromLTRB(20, 20, 20, 20 + MediaQuery.of(ctx).viewInsets.bottom),
+          child: SingleChildScrollView(
+            child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -208,67 +198,29 @@ class _CustomerOrdersTabState extends State<CustomerOrdersTab> {
                   ),
                   const SizedBox(height: 16),
 
-                  // Production Team Member & Place Assignment
+                  // Production Team Member & Place (Read-only display)
                   UiKit.sectionHeader(Icons.engineering_rounded, 'Production Assignment & Place'),
                   const SizedBox(height: 10),
-                  DropdownButtonFormField<int>(
-                    key: ValueKey('assign_prod_$selectedProdId'),
-                    initialValue: _productionMembers.any((m) => int.tryParse('${m['id']}') == selectedProdId)
-                        ? selectedProdId
-                        : null,
-                    decoration: const InputDecoration(
-                      labelText: 'Production Team Member',
-                      prefixIcon: Icon(Icons.person_pin_rounded),
-                    ),
-                    items: _productionMembers
-                        .map((m) => DropdownMenuItem<int>(
-                              value: int.tryParse('${m['id']}'),
-                              child: Text('${m['name']}'),
-                            ))
-                        .toList(),
-                    onChanged: (v) => setModalState(() => selectedProdId = v),
-                  ),
-                  const SizedBox(height: 8),
-                  TextField(
-                    controller: placeCtrl,
-                    decoration: const InputDecoration(
-                      labelText: 'Production Place (Optional)',
-                      prefixIcon: Icon(Icons.location_city_rounded),
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  SizedBox(
-                    width: double.infinity,
-                    child: OutlinedButton.icon(
-                      onPressed: savingAssign
-                          ? null
-                          : () async {
-                              setModalState(() => savingAssign = true);
-                              try {
-                                await ApiService.instance.patch('/production/jobs/${order['id']}/assign', {
-                                  'assigned_production_user_id': selectedProdId,
-                                  'production_place': placeCtrl.text.trim(),
-                                });
-                                if (ctx.mounted) Navigator.pop(ctx);
-                                if (mounted) {
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    SnackBar(
-                                      backgroundColor: AppTheme.success,
-                                      content: Text('Assignment saved for ${order['job_id']}'),
-                                    ),
-                                  );
-                                }
-                                _load();
-                              } catch (e) {
-                                setModalState(() => savingAssign = false);
-                                if (mounted) {
-                                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
-                                }
-                              }
-                            },
-                      icon: const Icon(Icons.save_rounded, size: 18),
-                      label: Text(savingAssign ? 'Saving...' : 'Save Production Assignment'),
-                    ),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: UiKit.specTile(
+                          Icons.person_pin_rounded,
+                          'Production Team Member',
+                          prodMember.isNotEmpty ? prodMember : 'Unassigned',
+                          iconColor: AppTheme.woodPrimary,
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: UiKit.specTile(
+                          Icons.location_city_rounded,
+                          'Production Place',
+                          prodPlace.isNotEmpty ? prodPlace : '-',
+                          iconColor: AppTheme.info,
+                        ),
+                      ),
+                    ],
                   ),
                   const SizedBox(height: 16),
 
@@ -300,10 +252,7 @@ class _CustomerOrdersTabState extends State<CustomerOrdersTab> {
                       child: ElevatedButton.icon(
                         style: ElevatedButton.styleFrom(backgroundColor: AppTheme.success),
                         onPressed: () async {
-                          await ApiService.instance.post('/orders/${order['id']}/dispatch', {
-                            'assigned_production_user_id': selectedProdId,
-                            'production_place': placeCtrl.text.trim(),
-                          });
+                          await ApiService.instance.post('/orders/${order['id']}/dispatch', {});
                           if (ctx.mounted) Navigator.pop(ctx);
                           _load();
                         },
@@ -316,7 +265,6 @@ class _CustomerOrdersTabState extends State<CustomerOrdersTab> {
               ),
             ),
           ),
-        ),
       );
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
