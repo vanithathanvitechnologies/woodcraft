@@ -5,6 +5,19 @@ export default function ReportsPage() {
   const [report, setReport] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [drillModal, setDrillModal] = useState(null); // { title, loading, orders, error }
+
+  async function openOrdersDrilldown(title, query, filterFn) {
+    setDrillModal({ title, loading: true, orders: [], error: '' });
+    try {
+      const data = await apiRequest(`/orders${query}`);
+      const all = data.orders || [];
+      const filtered = filterFn ? all.filter(filterFn) : all;
+      setDrillModal({ title, loading: false, orders: filtered, error: '' });
+    } catch (err) {
+      setDrillModal({ title, loading: false, orders: [], error: err.message || 'Failed to load orders' });
+    }
+  }
 
   async function loadReport() {
     setLoading(true);
@@ -109,15 +122,32 @@ export default function ReportsPage() {
           {(by_stage || []).length === 0 ? (
             <p style={{ color: '#6f6256' }}>No stage data yet.</p>
           ) : (
-            by_stage.map((s) => (
-              <div className="bar-row" key={s.stage_number}>
-                <div className="bar-label">{s.stage_number}. {s.stage_name}</div>
-                <div className="bar-track">
-                  <div className="bar-fill" style={{ width: `${(Number(s.count) / maxStageCount) * 100}%` }} />
+            by_stage.map((s) => {
+              const cnt = Number(s.count);
+              return (
+                <div
+                  className="bar-row"
+                  key={`${s.stage_number}-${s.stage_name}`}
+                  style={{ cursor: 'pointer' }}
+                  title="Click to view matching orders"
+                  onClick={() =>
+                    openOrdersDrilldown(
+                      `${s.stage_number}. ${s.stage_name}`,
+                      `?stage=${encodeURIComponent(s.stage_number)}`,
+                      (o) => String(o.current_stage_name || '').trim() === String(s.stage_name || '').trim(),
+                    )
+                  }
+                >
+                  <div className="bar-label">{s.stage_number}. {s.stage_name}</div>
+                  <div className="bar-track">
+                    <div className="bar-fill" style={{ width: `${(cnt / maxStageCount) * 100}%` }} />
+                  </div>
+                  <div className="bar-val" style={{ textDecoration: 'underline' }}>
+                    {cnt} {cnt === 1 ? 'job' : 'jobs'}
+                  </div>
                 </div>
-                <div className="bar-val">{s.count} jobs</div>
-              </div>
-            ))
+              );
+            })
           )}
         </div>
 
@@ -126,15 +156,32 @@ export default function ReportsPage() {
           {(by_wood || []).length === 0 ? (
             <p style={{ color: '#6f6256' }}>No wood species data yet.</p>
           ) : (
-            by_wood.map((w) => (
-              <div className="bar-row" key={w.wood_species}>
-                <div className="bar-label">{w.wood_species}</div>
-                <div className="bar-track">
-                  <div className="bar-fill" style={{ width: `${(Number(w.order_count) / maxWoodCount) * 100}%` }} />
+            by_wood.map((w) => {
+              const cnt = Number(w.order_count);
+              return (
+                <div
+                  className="bar-row"
+                  key={w.wood_species}
+                  style={{ cursor: 'pointer' }}
+                  title="Click to view matching orders"
+                  onClick={() =>
+                    openOrdersDrilldown(
+                      `${w.wood_species} Orders`,
+                      '',
+                      (o) => String(o.wood_species || '').trim() === String(w.wood_species || '').trim(),
+                    )
+                  }
+                >
+                  <div className="bar-label">{w.wood_species}</div>
+                  <div className="bar-track">
+                    <div className="bar-fill" style={{ width: `${(cnt / maxWoodCount) * 100}%` }} />
+                  </div>
+                  <div className="bar-val" style={{ textDecoration: 'underline' }}>
+                    {cnt} {cnt === 1 ? 'order' : 'orders'}
+                  </div>
                 </div>
-                <div className="bar-val">{w.order_count} orders</div>
-              </div>
-            ))
+              );
+            })
           )}
         </div>
 
@@ -174,6 +221,76 @@ export default function ReportsPage() {
           </table>
         </div>
       </div>
+
+      {drillModal && (
+        <div className="modal-backdrop" onClick={() => setDrillModal(null)}>
+          <div className="modal modal-lg" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <h3>
+                {drillModal.title} ({drillModal.orders.length}{' '}
+                {drillModal.orders.length === 1 ? 'job' : 'jobs'})
+              </h3>
+              <button className="btn btn-outline btn-sm" onClick={() => setDrillModal(null)}>
+                Close
+              </button>
+            </div>
+            {drillModal.loading ? (
+              <p>Loading matching orders...</p>
+            ) : drillModal.error ? (
+              <div className="alert-error">{drillModal.error}</div>
+            ) : drillModal.orders.length === 0 ? (
+              <p style={{ color: '#6f6256' }}>No matching orders found.</p>
+            ) : (
+              <div className="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Job ID</th>
+                      <th>Customer</th>
+                      <th>Woodwork</th>
+                      <th>Production / Place</th>
+                      <th>Order / Delivery</th>
+                      <th>Stage</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {drillModal.orders.map((o) => (
+                      <tr key={o.id}>
+                        <td style={{ fontWeight: 700, color: '#3b210e' }}>{o.job_id}</td>
+                        <td>
+                          <div style={{ fontWeight: 600 }}>{o.customer_name}</div>
+                          <div style={{ fontSize: 12, color: '#6f6256' }}>{o.customer_mobile}</div>
+                        </td>
+                        <td>
+                          <div style={{ fontWeight: 600 }}>{o.woodwork_category}</div>
+                          <div style={{ fontSize: 12, color: '#6f6256' }}>
+                            {o.wood_species} • {o.width_inches}&quot;×{o.height_inches}&quot;
+                          </div>
+                        </td>
+                        <td>
+                          <div style={{ fontWeight: 600 }}>{o.assigned_production_user_name || 'Unassigned'}</div>
+                          <div style={{ fontSize: 12, color: '#6f6256' }}>{o.production_place || '—'}</div>
+                        </td>
+                        <td>
+                          <div style={{ fontSize: 12, color: '#6f6256' }}>
+                            Order: {o.created_at ? String(o.created_at).slice(0, 10) : '—'}
+                          </div>
+                          <div style={{ fontWeight: 600 }}>Delivery: {o.expected_delivery_date}</div>
+                        </td>
+                        <td>
+                          <span className="badge badge-stage">
+                            {o.current_stage}/8 {o.current_stage_name}
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
