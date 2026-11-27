@@ -28,7 +28,6 @@ export default function OrdersPage() {
   const [assignPlace, setAssignPlace] = useState('');
   const [assignSaving, setAssignSaving] = useState(false);
   const [assignMsg, setAssignMsg] = useState('');
-  const [busyStepSno, setBusyStepSno] = useState(null);
   const [lightboxImage, setLightboxImage] = useState(null);
 
   async function loadProductionTeam() {
@@ -105,30 +104,23 @@ export default function OrdersPage() {
     }
   }
 
-  async function updateProcessStep(sNo, patch) {
-    if (!selectedOrder) return;
-    setBusyStepSno(sNo);
-    setError('');
-    try {
-      await apiRequest(`/production/jobs/${selectedOrder.id}/process`, {
-        method: 'POST',
-        body: JSON.stringify({ s_no: sNo, ...patch }),
+  function getLatestProcessInfo(order) {
+    const steps = (order?.process_steps || []).filter((s) => Number(s.s_no) >= 6);
+    const total = steps.length || 31;
+    const isVal = (v) => Boolean(v && String(v).trim() !== '' && String(v).trim() !== '-');
+    const completed = steps.filter((s) => isVal(s.actual_date));
+    const candidates = completed.length > 0 ? completed : steps.filter((s) => isVal(s.planning_date));
+    let latest = null;
+    if (candidates.length > 0) {
+      candidates.sort((a, b) => {
+        const ta = a.updated_at ? new Date(String(a.updated_at).replace(' ', 'T')).getTime() : 0;
+        const tb = b.updated_at ? new Date(String(b.updated_at).replace(' ', 'T')).getTime() : 0;
+        if (ta !== tb) return ta - tb;
+        return Number(a.s_no) - Number(b.s_no);
       });
-      await openOrderDetail(selectedOrder.id);
-      await loadOrders();
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setBusyStepSno(null);
+      latest = candidates[candidates.length - 1];
     }
-  }
-
-  function todayShort() {
-    const d = new Date();
-    const dd = String(d.getDate()).padStart(2, '0');
-    const mm = String(d.getMonth() + 1).padStart(2, '0');
-    const yy = String(d.getFullYear()).slice(-2);
-    return `${dd}.${mm}.${yy}`;
+    return { doneCount: completed.length, total, latest };
   }
 
   return (
@@ -359,95 +351,53 @@ export default function OrdersPage() {
                   </div>
                 )}
 
-                <div>
-                  <h4 style={{ marginBottom: 10, color: '#3b210e' }}>
-                    Production Process Sheet (Rows 1–5 Auto-filled, 6–36 Status)
-                  </h4>
-                  <div className="table-wrap" style={{ maxHeight: 360, overflowY: 'auto', border: '1px solid #e6dfd5', borderRadius: 10 }}>
-                    <table>
-                      <thead>
-                        <tr>
-                          <th style={{ width: 52 }}>S.No</th>
-                          <th>Process</th>
-                          <th style={{ width: 150 }}>Planning Date</th>
-                          <th style={{ width: 190 }}>Actual Date</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {(selectedOrder.process_steps || []).map((step) => {
-                          const isHeaderRow = Number(step.s_no) <= 5 || Boolean(Number(step.is_readonly));
-                          const busy = busyStepSno === step.s_no;
-                          return (
-                            <tr
-                              key={step.s_no}
-                              style={{
-                                background: isHeaderRow
-                                  ? '#faf6f0'
-                                  : step.actual_date && step.actual_date !== '-'
-                                    ? '#eef9f2'
-                                    : '#fff',
-                              }}
-                            >
-                              <td style={{ fontWeight: 700 }}>{step.s_no}</td>
-                              <td style={{ fontWeight: isHeaderRow ? 700 : 500 }}>{step.process_name}</td>
-                              <td>
-                                {isHeaderRow ? (
-                                  ''
-                                ) : (
-                                  <input
-                                    key={`plan-${step.s_no}-${step.planning_date || ''}`}
-                                    className="input"
-                                    style={{ padding: '4px 8px', fontSize: 12 }}
-                                    placeholder="dd.mm.yy or -"
-                                    defaultValue={step.planning_date || ''}
-                                    disabled={busy}
-                                    onBlur={(e) => {
-                                      const val = e.target.value.trim();
-                                      if (val !== (step.planning_date || '')) {
-                                        updateProcessStep(step.s_no, { planning_date: val });
-                                      }
-                                    }}
-                                  />
-                                )}
-                              </td>
-                              <td>
-                                {isHeaderRow ? (
-                                  ''
-                                ) : (
-                                  <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-                                    <input
-                                      key={`act-${step.s_no}-${step.actual_date || ''}`}
-                                      className="input"
-                                      style={{ padding: '4px 8px', fontSize: 12, flex: 1 }}
-                                      placeholder="dd.mm.yy"
-                                      defaultValue={step.actual_date || ''}
-                                      disabled={busy}
-                                      onBlur={(e) => {
-                                        const val = e.target.value.trim();
-                                        if (val !== (step.actual_date || '')) {
-                                          updateProcessStep(step.s_no, { actual_date: val });
-                                        }
-                                      }}
-                                    />
-                                    <button
-                                      type="button"
-                                      className="btn btn-outline btn-sm"
-                                      disabled={busy}
-                                      title="Mark done today"
-                                      onClick={() => updateProcessStep(step.s_no, { actual_date: todayShort() })}
-                                    >
-                                      Done
-                                    </button>
-                                  </div>
-                                )}
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
+                {(() => {
+                  const { doneCount, total, latest } = getLatestProcessInfo(selectedOrder);
+                  const pct = Math.round((doneCount / Math.max(1, total)) * 100);
+                  const title = latest
+                    ? `${latest.s_no}. ${latest.process_name}`
+                    : selectedOrder.current_stage_name || 'Pending / New Job';
+                  return (
+                    <div
+                      style={{
+                        padding: 14,
+                        borderRadius: 10,
+                        background: '#faf6f0',
+                        border: '1px solid #e6dfd5',
+                      }}
+                    >
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                        <h4 style={{ margin: 0, color: '#3b210e' }}>Latest Production Status</h4>
+                        <span className="badge badge-stage">
+                          {doneCount} / {total} Processes Done ({pct}%)
+                        </span>
+                      </div>
+                      <div style={{ fontSize: 15, fontWeight: 700, color: '#2d180a', marginBottom: 8 }}>
+                        {title}
+                      </div>
+                      {latest ? (
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, fontSize: 12.5, color: '#6f6256' }}>
+                          {latest.planning_date && latest.planning_date !== '-' && (
+                            <span><strong>Planned:</strong> {latest.planning_date}</span>
+                          )}
+                          {latest.actual_date && latest.actual_date !== '-' && (
+                            <span><strong>Actual:</strong> {latest.actual_date}</span>
+                          )}
+                          {latest.updated_at && (
+                            <span><strong>Updated:</strong> {String(latest.updated_at).slice(0, 16)}</span>
+                          )}
+                          {latest.updated_by_name && (
+                            <span><strong>By:</strong> {latest.updated_by_name}</span>
+                          )}
+                        </div>
+                      ) : (
+                        <div style={{ fontSize: 12.5, color: '#6f6256' }}>
+                          No production steps updated yet by workshop.
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
 
                 {(selectedOrder.stage_history || []).length > 0 && (
                   <div>

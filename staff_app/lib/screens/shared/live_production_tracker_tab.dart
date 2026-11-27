@@ -83,7 +83,7 @@ class _LiveProductionTrackerTabState extends State<LiveProductionTrackerTab> {
                   decoration: BoxDecoration(color: Colors.black12, borderRadius: BorderRadius.circular(10)),
                 ),
               ),
-              UiKit.sectionHeader(Icons.playlist_add_check_rounded, '${order['job_id']} • Process Sheet (36 Steps)'),
+              UiKit.sectionHeader(Icons.update_rounded, '${order['job_id']} • Latest Production Status'),
               const SizedBox(height: 10),
               Wrap(
                 spacing: 8,
@@ -118,9 +118,9 @@ class _LiveProductionTrackerTabState extends State<LiveProductionTrackerTab> {
                     ],
                   ),
                 ),
-              ProcessStepsTable(
+              LatestProcessStatusCard(
+                order: order,
                 steps: processSteps,
-                editable: false,
               ),
               if (history.isNotEmpty) ...[
                 const SizedBox(height: 14),
