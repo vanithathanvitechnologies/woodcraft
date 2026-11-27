@@ -55,7 +55,7 @@ function initOrSyncOrderProcessStepsPhp(PDO $pdo, int $orderId, array $orderRow 
                     c.name AS customer_name,
                     pu.name AS assigned_production_user_name
              FROM orders o
-             JOIN customers c ON c.id = o.customer_id
+             LEFT JOIN customers c ON c.id = o.customer_id
              LEFT JOIN users pu ON pu.id = o.assigned_production_user_id
              WHERE o.id = ? LIMIT 1'
         );

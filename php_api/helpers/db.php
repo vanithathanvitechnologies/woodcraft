@@ -19,11 +19,17 @@ function ensureAppSchemaPhp(PDO $pdo): void {
     static $checked = false;
     if ($checked) return;
     $checked = true;
+
     try {
         $col = $pdo->query("SHOW COLUMNS FROM orders LIKE 'production_place'")->fetch();
         if (!$col) {
             $pdo->exec('ALTER TABLE orders ADD COLUMN production_place VARCHAR(180) NULL AFTER assigned_production_user_id');
         }
+    } catch (Throwable $e) {
+        // Ignore if orders table doesn't exist yet
+    }
+
+    try {
         $pdo->exec(
             'CREATE TABLE IF NOT EXISTS notifications (
               id INT AUTO_INCREMENT PRIMARY KEY,
@@ -42,6 +48,11 @@ function ensureAppSchemaPhp(PDO $pdo): void {
               CONSTRAINT fk_notif_order FOREIGN KEY (order_id) REFERENCES orders(id) ON DELETE CASCADE
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
         );
+    } catch (Throwable $e) {
+        // Ignore if already exists or during initial seed
+    }
+
+    try {
         $pdo->exec(
             'CREATE TABLE IF NOT EXISTS order_process_steps (
               id INT AUTO_INCREMENT PRIMARY KEY,
@@ -61,7 +72,27 @@ function ensureAppSchemaPhp(PDO $pdo): void {
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
         );
     } catch (Throwable $e) {
-        // Ignore if schema doesn't exist yet (e.g. during initial seed)
+        // Fallback without foreign keys if host MySQL engine/types differ
+        try {
+            $pdo->exec(
+                'CREATE TABLE IF NOT EXISTS order_process_steps (
+                  id INT AUTO_INCREMENT PRIMARY KEY,
+                  order_id INT NOT NULL,
+                  s_no TINYINT NOT NULL,
+                  process_name VARCHAR(150) NOT NULL,
+                  planning_date VARCHAR(40) NULL,
+                  actual_date VARCHAR(40) NULL,
+                  is_readonly TINYINT(1) NOT NULL DEFAULT 0,
+                  updated_by INT NULL,
+                  notes VARCHAR(255) NULL,
+                  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                  UNIQUE KEY uniq_order_sno (order_id, s_no),
+                  INDEX idx_process_order (order_id)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
+            );
+        } catch (Throwable $ignored) {
+            // Ignore during initial seed before DB tables exist
+        }
     }
 }
 

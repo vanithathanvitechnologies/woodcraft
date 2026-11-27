@@ -279,7 +279,7 @@ function handleProductionRoutes(string $method, array $segments): void {
                 ->execute([$id, $row['current_stage'], $row['current_stage_name'], $authUser['id'], "HOLD / BLOCKER: $note"]);
         }
 
-        $stmt = $pdo->prepare('SELECT ' . RESTRICTED_JOB_COLS . ' FROM orders o WHERE o.id = ?');
+        $stmt = $pdo->prepare('SELECT ' . RESTRICTED_JOB_COLS . ' FROM orders o LEFT JOIN users pu ON pu.id = o.assigned_production_user_id WHERE o.id = ?');
         $stmt->execute([$id]);
         jsonResponse(['success' => true, 'job' => enrichRestrictedJobPhp($pdo, $stmt->fetch())]);
     }
