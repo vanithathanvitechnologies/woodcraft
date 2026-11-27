@@ -51,6 +51,12 @@ class _CustomerDashboardScreenState extends State<CustomerDashboardScreen> {
     Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => const MobileLoginScreen()));
   }
 
+  String _formatOrderDate(dynamic raw) {
+    final s = (raw ?? '').toString().trim();
+    if (s.isEmpty || s == 'null') return '-';
+    return s.length >= 10 ? s.substring(0, 10) : s;
+  }
+
   IconData _stageIcon(int stage) {
     switch (stage) {
       case 1:
@@ -358,7 +364,8 @@ class _CustomerDashboardScreenState extends State<CustomerDashboardScreen> {
                                                 children: [
                                                   _miniChip(Icons.forest_rounded, '${o['wood_species']}'),
                                                   _miniChip(Icons.straighten_rounded, '${o['width_inches']}"×${o['height_inches']}"'),
-                                                  _miniChip(Icons.event_available_rounded, '${o['expected_delivery_date']}'),
+                                                  _miniChip(Icons.calendar_today_rounded, 'Order Date: ${_formatOrderDate(o['created_at'])}'),
+                                                  _miniChip(Icons.event_available_rounded, 'Delivery: ${o['expected_delivery_date']}'),
                                                 ],
                                               ),
                                             ],

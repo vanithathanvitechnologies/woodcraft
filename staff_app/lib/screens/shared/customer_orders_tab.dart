@@ -195,7 +195,10 @@ class _CustomerOrdersTabState extends State<CustomerOrdersTab> {
                       UiKit.iconChip(Icons.door_front_door_rounded, '${order['woodwork_category']}'),
                       UiKit.iconChip(Icons.forest_rounded, '${order['wood_species']}', color: AppTheme.woodAccent),
                       UiKit.iconChip(Icons.straighten_rounded, '${order['width_inches']}"×${order['height_inches']}"'),
-                      UiKit.iconChip(Icons.event_available_rounded, '${order['expected_delivery_date']}', color: AppTheme.warning),
+                      UiKit.iconChip(Icons.calendar_today_rounded, 'Order Date: ${UiKit.formatDate(order['created_at'])}',
+                          color: AppTheme.textMuted),
+                      UiKit.iconChip(Icons.event_available_rounded, 'Delivery: ${order['expected_delivery_date']}',
+                          color: AppTheme.warning),
                       UiKit.iconChip(
                         UiKit.stageIcon(int.tryParse('${order['current_stage']}') ?? 1),
                         'Stage ${order['current_stage']}/8 • ${order['current_stage_name']}',
@@ -402,6 +405,7 @@ class _CustomerOrdersTabState extends State<CustomerOrdersTab> {
                           final isDueSoon = o['is_due_soon'] == true;
                           final prodMember = (o['assigned_production_user_name'] ?? '').toString().trim();
                           final prodPlace = (o['production_place'] ?? '').toString().trim();
+                          final orderDateText = UiKit.formatDate(o['created_at']);
                           final lastProgressText = UiKit.formatDateTime(o['last_progress_at'] ?? o['updated_at']);
                           final daysLeft = int.tryParse('${o['days_left']}') ?? 0;
 
@@ -493,6 +497,11 @@ class _CustomerOrdersTabState extends State<CustomerOrdersTab> {
                                       ),
                                       if (prodPlace.isNotEmpty)
                                         UiKit.iconChip(Icons.location_city_rounded, prodPlace, color: AppTheme.info),
+                                      UiKit.iconChip(
+                                        Icons.calendar_today_rounded,
+                                        'Order Date: $orderDateText',
+                                        color: AppTheme.textMuted,
+                                      ),
                                       UiKit.iconChip(
                                         Icons.event_available_rounded,
                                         'Delivery: ${o['expected_delivery_date']}',

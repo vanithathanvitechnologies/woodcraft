@@ -54,6 +54,7 @@ class _OwnerDashboardTabState extends State<OwnerDashboardTab> {
     final prodPlace = (o['production_place'] ?? '').toString().trim();
     final custAddr = (o['customer_address'] ?? '').toString().trim();
     final custMobile = (o['customer_mobile'] ?? '').toString().trim();
+    final orderDateText = UiKit.formatDate(o['created_at']);
     final lastProgressText = UiKit.formatDateTime(o['last_progress_at'] ?? o['updated_at']);
     final daysLeft = int.tryParse('${o['days_left']}') ?? 0;
 
@@ -127,6 +128,11 @@ class _OwnerDashboardTabState extends State<OwnerDashboardTab> {
                         UiKit.stageIcon(stage),
                         'Steps ${o['process_done_count'] ?? 0}/${o['process_total_steps'] ?? 31} • ${o['current_stage_name']}',
                         color: stage >= 4 ? AppTheme.warning : AppTheme.info,
+                      ),
+                      UiKit.iconChip(
+                        Icons.calendar_today_rounded,
+                        'Order Date: $orderDateText',
+                        color: AppTheme.textMuted,
                       ),
                       UiKit.iconChip(
                         Icons.event_available_rounded,

@@ -198,7 +198,12 @@ export default function NotificationsPage() {
                           <span className="badge badge-stage">{o.current_stage}/8 {o.current_stage_name}</span>
                         </td>
                         <td>
-                          <div style={{ fontWeight: 600 }}>{o.expected_delivery_date}</div>
+                          {o.created_at && (
+                            <div style={{ fontSize: 11.5, color: '#6f6256' }}>
+                              Order: {String(o.created_at).slice(0, 10)}
+                            </div>
+                          )}
+                          <div style={{ fontWeight: 600 }}>Delivery: {o.expected_delivery_date}</div>
                           {reached ? (
                             <span className="badge badge-danger">
                               {daysLeft === 0 ? 'Reached Today' : `Overdue ${Math.abs(daysLeft)}d`}

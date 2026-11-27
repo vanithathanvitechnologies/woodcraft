@@ -248,6 +248,7 @@ class _ProductionHomeScreenState extends State<ProductionHomeScreen> with Single
                             final isReached = j['is_delivery_reached'] == true;
                             final isDueSoon = j['is_due_soon'] == true;
                             final daysLeft = int.tryParse('${j['days_left']}') ?? 0;
+                            final orderDateText = UiKit.formatDate(j['created_at']);
                             final lastProgressText = UiKit.formatDateTime(j['last_progress_at'] ?? j['updated_at']);
                             final completedText = UiKit.formatDateTime(j['completed_at'] ?? j['last_progress_at'] ?? j['updated_at']);
 
@@ -319,6 +320,11 @@ class _ProductionHomeScreenState extends State<ProductionHomeScreen> with Single
                                                   UiKit.iconChip(Icons.forest_rounded, '${j['wood_species']}'),
                                                   UiKit.iconChip(Icons.straighten_rounded, '${j['width_inches']}"×${j['height_inches']}"'),
                                                   UiKit.iconChip(Icons.inventory_2_rounded, 'Qty ${j['quantity']}', color: AppTheme.info),
+                                                  UiKit.iconChip(
+                                                    Icons.calendar_today_rounded,
+                                                    'Order Date: $orderDateText',
+                                                    color: AppTheme.textMuted,
+                                                  ),
                                                   UiKit.iconChip(
                                                     Icons.event_available_rounded,
                                                     'Delivery Date: ${j['expected_delivery_date'] ?? '-'}',

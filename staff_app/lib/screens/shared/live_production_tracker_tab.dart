@@ -288,6 +288,7 @@ class _LiveProductionTrackerTabState extends State<LiveProductionTrackerTab> {
                           final isDone = stage == 8;
                           final prodMember = (o['assigned_production_user_name'] ?? '').toString().trim();
                           final prodPlace = (o['production_place'] ?? '').toString().trim();
+                          final orderDateText = UiKit.formatDate(o['created_at']);
 
                           return InkWell(
                             borderRadius: BorderRadius.circular(18),
@@ -316,7 +317,7 @@ class _LiveProductionTrackerTabState extends State<LiveProductionTrackerTab> {
                                           child: UiKit.iconChip(Icons.warning_rounded, 'Blocker', color: AppTheme.warning),
                                         ),
                                       const Spacer(),
-                                      UiKit.iconChip(Icons.event_rounded, '${o['expected_delivery_date']}',
+                                      UiKit.iconChip(Icons.event_rounded, 'Delivery: ${o['expected_delivery_date']}',
                                           color: isDelayed ? AppTheme.danger : AppTheme.textMuted),
                                     ],
                                   ),
@@ -328,6 +329,8 @@ class _LiveProductionTrackerTabState extends State<LiveProductionTrackerTab> {
                                       UiKit.iconChip(Icons.person_rounded, '${o['customer_name']}', color: AppTheme.woodDark),
                                       UiKit.iconChip(Icons.door_front_door_rounded, '${o['woodwork_category']}'),
                                       UiKit.iconChip(Icons.forest_rounded, '${o['wood_species']}', color: AppTheme.woodAccent),
+                                      UiKit.iconChip(Icons.calendar_today_rounded, 'Order Date: $orderDateText',
+                                          color: AppTheme.textMuted),
                                       if (prodMember.isNotEmpty)
                                         UiKit.iconChip(Icons.engineering_rounded, prodMember, color: AppTheme.woodPrimary),
                                       if (prodPlace.isNotEmpty)

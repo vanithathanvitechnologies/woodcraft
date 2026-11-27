@@ -37,7 +37,7 @@ function handleNotificationsRoutes(string $method, array $segments): void {
         // Incomplete orders to watch for local 2-day-prior device alarm scheduling
         $watchOrders = [];
         if (in_array($role, ['owner', 'admin', 'production'], true)) {
-            $wSql = 'SELECT o.id, o.job_id, o.woodwork_category, o.wood_species, o.expected_delivery_date,
+            $wSql = 'SELECT o.id, o.job_id, o.woodwork_category, o.wood_species, o.created_at, o.expected_delivery_date,
                             o.current_stage, o.current_stage_name, o.production_place, o.assigned_production_user_id,
                             DATEDIFF(o.expected_delivery_date, CURDATE()) AS days_left'
                 . ($isProduction ? '' : ', c.name AS customer_name')

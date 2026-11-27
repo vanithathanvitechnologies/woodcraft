@@ -3,6 +3,15 @@ import 'package:intl/intl.dart';
 import '../core/app_theme.dart';
 
 class UiKit {
+  static String formatDate(dynamic raw) {
+    final s = (raw ?? '').toString().trim();
+    if (s.isEmpty || s == 'null') return '-';
+    final normalized = s.contains('T') ? s : s.replaceFirst(' ', 'T');
+    final dt = DateTime.tryParse(normalized);
+    if (dt != null) return DateFormat('yyyy-MM-dd').format(dt.toLocal());
+    return s.length >= 10 ? s.substring(0, 10) : s;
+  }
+
   static String formatDateTime(dynamic raw) {
     final s = (raw ?? '').toString().trim();
     if (s.isEmpty || s == 'null') return '-';

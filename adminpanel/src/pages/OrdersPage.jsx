@@ -176,7 +176,7 @@ export default function OrdersPage() {
                 <th>Customer</th>
                 <th>Woodwork Specs</th>
                 <th>Production / Place</th>
-                <th>Delivery Date</th>
+                <th>Order / Delivery Date</th>
                 <th>Live Stage</th>
                 <th>Action</th>
               </tr>
@@ -234,7 +234,10 @@ export default function OrdersPage() {
                         </div>
                       </td>
                       <td>
-                        <div style={{ fontWeight: 600 }}>{o.expected_delivery_date}</div>
+                        <div style={{ fontSize: 11.5, color: '#6f6256' }}>
+                          Order: {o.created_at ? String(o.created_at).slice(0, 10) : '—'}
+                        </div>
+                        <div style={{ fontWeight: 600 }}>Delivery: {o.expected_delivery_date}</div>
                         {o.last_progress_at && (
                           <div style={{ fontSize: 11.5, color: '#6f6256' }}>
                             Progress: {String(o.last_progress_at).slice(0, 16)}
@@ -306,6 +309,7 @@ export default function OrdersPage() {
                     <div><strong>Frame / Thick:</strong> {selectedOrder.frame_section} / {selectedOrder.door_thickness}</div>
                     <div><strong>Leaf / Qty:</strong> {selectedOrder.leaf_type} (Qty {selectedOrder.quantity})</div>
                     <div><strong>Polish:</strong> {selectedOrder.polish_shade}</div>
+                    <div><strong>Order Date:</strong> {selectedOrder.created_at ? String(selectedOrder.created_at).slice(0, 10) : '—'}</div>
                     <div><strong>Delivery Date:</strong> {selectedOrder.expected_delivery_date}</div>
                     <div><strong>Stage:</strong> {selectedOrder.current_stage}/8 {selectedOrder.current_stage_name}</div>
                   </div>

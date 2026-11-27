@@ -202,6 +202,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                                           const SizedBox(height: 2),
                                           Text(
                                             'Stage ${o['current_stage']}/8 (${o['current_stage_name']})'
+                                            '${(o['created_at'] ?? '').toString().isNotEmpty ? ' • Order: ${UiKit.formatDate(o['created_at'])}' : ''}'
                                             '${(o['production_place'] ?? '').toString().isNotEmpty ? ' • Place: ${o['production_place']}' : ''}',
                                             style: const TextStyle(fontSize: 11.5, color: AppTheme.textMuted),
                                           ),
