@@ -9,6 +9,7 @@ import CatalogPage from './pages/CatalogPage';
 import UsersPage from './pages/UsersPage';
 import CustomersPage from './pages/CustomersPage';
 import OrdersPage from './pages/OrdersPage';
+import PricingSettingsPage from './pages/PricingSettingsPage';
 import NotificationsPage from './pages/NotificationsPage';
 
 export default function App() {
@@ -32,6 +33,7 @@ export default function App() {
         <Route path="/users" element={<UsersPage />} />
         <Route path="/customers" element={<CustomersPage />} />
         <Route path="/orders" element={<OrdersPage />} />
+        <Route path="/pricing-settings" element={<PricingSettingsPage />} />
         <Route path="/notifications" element={<NotificationsPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

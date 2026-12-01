@@ -54,6 +54,9 @@ export default function Layout({ user, onLogout, children }) {
           <NavLink to="/orders" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
             <span>🚪</span> Orders & Tracking
           </NavLink>
+          <NavLink to="/pricing-settings" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
+            <span>⚙️</span> Pricing Settings
+          </NavLink>
           <NavLink to="/notifications" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
             <span>🔔</span> Notifications
             {unreadCount > 0 && (

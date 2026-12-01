@@ -39,6 +39,7 @@ require_once __DIR__ . '/routes/production.php';
 require_once __DIR__ . '/routes/notifications.php';
 require_once __DIR__ . '/routes/customer_portal.php';
 require_once __DIR__ . '/routes/reports.php';
+require_once __DIR__ . '/routes/pricing.php';
 
 try {
     $method = $_SERVER['REQUEST_METHOD'];
@@ -112,6 +113,9 @@ try {
             break;
         case 'reports':
             handleReportsRoutes($method, $rest);
+            break;
+        case 'pricing':
+            handlePricingRoutes($method, $rest);
             break;
         default:
             jsonResponse(['success' => false, 'message' => "Route not found: /$uriPath"], 404);

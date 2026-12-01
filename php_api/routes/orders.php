@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/../helpers/notifications.php';
 require_once __DIR__ . '/../helpers/process_steps.php';
+require_once __DIR__ . '/pricing.php';
 
 function attachOrderRelationsPhp(PDO $pdo, array $order): array {
     $refIds = parseJsonField($order['reference_design_ids'] ?? null, []);
@@ -93,6 +94,37 @@ function handleOrdersRoutes(string $method, array $segments): void {
     }
 
     $id = isset($segments[0]) && is_numeric($segments[0]) ? (int)$segments[0] : null;
+
+    // GET /api/orders/:id/pricing — Admin / Owner fetches saved order pricing breakdown + master rate card
+    if ($method === 'GET' && $id !== null && ($segments[1] ?? '') === 'pricing' && !isset($segments[2])) {
+        if (!in_array((string)($authUser['role'] ?? ''), ['admin', 'owner'], true)) {
+            jsonResponse(['success' => false, 'message' => 'Only Admin or Owner can view order pricing'], 403);
+        }
+        $chk = $pdo->prepare('SELECT id FROM orders WHERE id = ? LIMIT 1');
+        $chk->execute([$id]);
+        if (!$chk->fetch()) {
+            jsonResponse(['success' => false, 'message' => 'Order not found'], 404);
+        }
+        jsonResponse([
+            'success' => true,
+            'estimate' => getOrderPricingEstimatePhp($pdo, $id),
+            'settings' => getPricingSettingsPhp($pdo),
+        ]);
+    }
+
+    // PUT / POST / PATCH /api/orders/:id/pricing — Admin / Owner saves multi-size estimate & syncs order totals
+    if (in_array($method, ['PUT', 'POST', 'PATCH'], true) && $id !== null && ($segments[1] ?? '') === 'pricing' && !isset($segments[2])) {
+        if (!in_array((string)($authUser['role'] ?? ''), ['admin', 'owner'], true)) {
+            jsonResponse(['success' => false, 'message' => 'Only Admin or Owner can save order pricing'], 403);
+        }
+        $body = getJsonBody();
+        $saved = saveOrderPricingEstimatePhp($pdo, $id, $body, (int)$authUser['id']);
+        jsonResponse([
+            'success' => true,
+            'message' => 'Order pricing & quotation saved successfully',
+            'estimate' => $saved,
+        ]);
+    }
 
     // POST / PUT / PATCH /api/orders/:id/process-schedule — Sales/Admin sets dates & notification preferences for processes 6..36
     if (in_array($method, ['POST', 'PUT', 'PATCH'], true) && $id !== null && ($segments[1] ?? '') === 'process-schedule') {
