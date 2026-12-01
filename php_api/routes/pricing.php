@@ -52,6 +52,7 @@ function getDefaultChargeItemsPhp(): array {
         ['id' => 'gajamugam', 'group' => 'Pillars', 'name' => 'கஜமுகம் (Gajamugam)', 'unit' => 'Per Nos', 'price' => 20000],
         ['id' => 'yali_35', 'group' => 'Pillars', 'name' => "Yali Design (3½')", 'unit' => 'Per Nos', 'price' => 50000],
         ['id' => 'labour_door', 'group' => 'Labour', 'name' => 'Door / Arch Labour', 'unit' => 'Fixed', 'price' => 50400],
+        ['id' => 'labour_mandapa', 'group' => 'Labour', 'name' => 'Mandapa Main Entrance Labour', 'unit' => 'Fixed', 'price' => 60000],
         ['id' => 'labour_heavy', 'group' => 'Labour', 'name' => 'Heavy Carved Door Labour', 'unit' => 'Fixed', 'price' => 67200],
         ['id' => 'labour_elevation', 'group' => 'Labour', 'name' => "Full 14' Elevation Labour", 'unit' => 'Fixed', 'price' => 280000],
         ['id' => 'paste_small', 'group' => 'Labour', 'name' => 'Paste + கிளாம்பு (Standard Door)', 'unit' => 'Fixed', 'price' => 3500],

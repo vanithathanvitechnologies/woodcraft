@@ -7,6 +7,7 @@ import {
   buildInitialOrderPricingState,
   computeOrderPricing,
   formatINR,
+  matchWoodRate,
   openPrintableQuotationPdf,
 } from '../utils/pricingCalculator';
 
@@ -71,10 +72,44 @@ export default function OrderPriceCalculator({ order, onSaved }) {
     setSuccessMsg('');
   }
 
+  function handlePrimaryWoodChange(woodName) {
+    const w = matchWoodRate(woodName, woodOptions);
+    const tier = state.plank_tier || 'plank_heavy_rate';
+    patch({
+      wood_species: w.name,
+      primary_regular_rate: Number(w.regular_rate) || 0,
+      primary_plank_rate: Number(w[tier] ?? w.plank_heavy_rate) || 0,
+    });
+  }
+
+  function handlePlankTierChange(newTier) {
+    const w1 = matchWoodRate(state.wood_species, woodOptions);
+    const w2 = matchWoodRate(state.compare_wood_species, woodOptions);
+    patch({
+      plank_tier: newTier,
+      primary_plank_rate: Number(w1[newTier] ?? w1.plank_heavy_rate) || 0,
+      compare_plank_rate: Number(w2[newTier] ?? w2.plank_heavy_rate) || 0,
+    });
+  }
+
+  function handleCompareWoodChange(woodName) {
+    const w = matchWoodRate(woodName, woodOptions);
+    const tier = state.plank_tier || 'plank_heavy_rate';
+    patch({
+      compare_wood_species: w.name,
+      compare_regular_rate: Number(w.regular_rate) || 0,
+      compare_plank_rate: Number(w[tier] ?? w.plank_heavy_rate) || 0,
+    });
+  }
+
   function updateSizeRow(idx, key, val) {
     setState((prev) => {
       const next = [...prev.size_rows];
-      next[idx] = { ...next[idx], [key]: val };
+      const updated = { ...next[idx], [key]: val };
+      if (['width_in', 'thick_in', 'length_ft', 'qty'].includes(key)) {
+        delete updated.cft_override;
+      }
+      next[idx] = updated;
       return { ...prev, size_rows: next };
     });
     setSuccessMsg('');
@@ -179,6 +214,10 @@ export default function OrderPriceCalculator({ order, onSaved }) {
         compare_wood_species: state.compare_enabled ? state.compare_wood_species : '',
         size_rows: state.size_rows,
         addons: {
+          primary_regular_rate: Number(state.primary_regular_rate) || 0,
+          primary_plank_rate: Number(state.primary_plank_rate) || 0,
+          compare_regular_rate: Number(state.compare_regular_rate) || 0,
+          compare_plank_rate: Number(state.compare_plank_rate) || 0,
           carving_id: state.carving_id,
           carving_label: state.carving_label,
           carving_amount: Number(state.carving_amount) || 0,
@@ -244,19 +283,19 @@ export default function OrderPriceCalculator({ order, onSaved }) {
   const compareDiff = calc.compare ? calc.primary.estimated_total - calc.compare.estimated_total : 0;
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 14, minWidth: 0 }}>
       {error && <div className="alert-error" style={{ marginBottom: 0 }}>{error}</div>}
       {successMsg && <div className="alert-success" style={{ marginBottom: 0 }}>{successMsg}</div>}
 
       <div className="order-calc-split">
         {/* LEFT COLUMN: TIMBER SIZES + CARVINGS/POLISH/PROCESSING */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-          {/* PANEL 1: TIMBER SIZES */}
-          <div className="card">
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 16, minWidth: 0 }}>
+          {/* PANEL 1: TIMBER SIZES (Responsive Card Rows — Zero Squished Inputs!) */}
+          <div className="card" style={{ minWidth: 0 }}>
             <div className="pricing-card-head" style={{ marginBottom: 12 }}>
               <div>
                 <h3>1. Timber Sizes (Auto-Loaded from Order + Add More)</h3>
-                <p>Edit W&quot; × T&quot; × Len&apos; or add arch/window/pillar pieces — CFT &amp; tier update live</p>
+                <p>Edit W&quot; × T&quot; × Len&apos; × Qty or add arch/window/pillar pieces — CFT &amp; tier update live</p>
               </div>
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                 <button type="button" className="btn btn-outline btn-sm" onClick={resetRowsFromOrder}>
@@ -268,14 +307,15 @@ export default function OrderPriceCalculator({ order, onSaved }) {
               </div>
             </div>
 
-            {/* Wood Species & Plank Slab Pickers */}
+            {/* Wood Species, Plank Slab & Per-Order Rate Overrides */}
             <div className="calc-wood-pickers">
-              <div className="form-field">
+              <div className="form-field" style={{ minWidth: 0 }}>
                 <label>Primary Wood Species</label>
                 <select
                   className="select"
+                  style={{ width: '100%' }}
                   value={state.wood_species}
-                  onChange={(e) => patch({ wood_species: e.target.value })}
+                  onChange={(e) => handlePrimaryWoodChange(e.target.value)}
                 >
                   {woodOptions.map((w) => (
                     <option key={w.id || w.name} value={w.name}>
@@ -284,12 +324,13 @@ export default function OrderPriceCalculator({ order, onSaved }) {
                   ))}
                 </select>
               </div>
-              <div className="form-field">
+              <div className="form-field" style={{ minWidth: 0 }}>
                 <label>பலகை (Plank) Rate Slab</label>
                 <select
                   className="select"
+                  style={{ width: '100%' }}
                   value={state.plank_tier}
-                  onChange={(e) => patch({ plank_tier: e.target.value })}
+                  onChange={(e) => handlePlankTierChange(e.target.value)}
                 >
                   {PLANK_TIERS.map((t) => (
                     <option key={t.key} value={t.key}>
@@ -298,107 +339,121 @@ export default function OrderPriceCalculator({ order, onSaved }) {
                   ))}
                 </select>
               </div>
+              <div className="form-field" style={{ minWidth: 0 }}>
+                <label>Regular Rate (₹ / CFT)</label>
+                <div className="rupee-input-wrap">
+                  <span>₹</span>
+                  <input
+                    type="number"
+                    min="0"
+                    className="input pricing-num-input"
+                    value={state.primary_regular_rate}
+                    onChange={(e) => patch({ primary_regular_rate: e.target.value })}
+                  />
+                </div>
+              </div>
+              <div className="form-field" style={{ minWidth: 0 }}>
+                <label>பலகை Rate (₹ / CFT)</label>
+                <div className="rupee-input-wrap">
+                  <span>₹</span>
+                  <input
+                    type="number"
+                    min="0"
+                    className="input pricing-num-input"
+                    value={state.primary_plank_rate}
+                    onChange={(e) => patch({ primary_plank_rate: e.target.value })}
+                  />
+                </div>
+              </div>
             </div>
 
-            <div className="table-wrap">
-              <table className="calc-size-table">
-                <thead>
-                  <tr>
-                    <th style={{ minWidth: 160 }}>Timber Part</th>
-                    <th style={{ width: 68 }}>W&quot;</th>
-                    <th style={{ width: 68 }}>T&quot;</th>
-                    <th style={{ width: 74 }}>Len&apos;</th>
-                    <th style={{ width: 58 }}>Qty</th>
-                    <th style={{ width: 50, textAlign: 'center' }}>Joint</th>
-                    <th style={{ width: 62, textAlign: 'right' }}>CFT</th>
-                    <th style={{ width: 76 }}>Auto Tier</th>
-                    <th style={{ width: 38 }}></th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {calc.rows.map((row, idx) => (
-                    <tr key={row.id || idx}>
-                      <td>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                          {row.is_auto && <span className="badge-auto-mini">AUTO</span>}
-                          <input
-                            className="input calc-mini-input"
-                            style={{ width: '100%' }}
-                            value={row.label}
-                            onChange={(e) => updateSizeRow(idx, 'label', e.target.value)}
-                          />
-                        </div>
-                      </td>
-                      <td>
-                        <input
-                          type="number"
-                          step="0.25"
-                          min="0"
-                          className="input calc-mini-num"
-                          value={row.width_in}
-                          onChange={(e) => updateSizeRow(idx, 'width_in', e.target.value)}
-                        />
-                      </td>
-                      <td>
-                        <input
-                          type="number"
-                          step="0.25"
-                          min="0"
-                          className="input calc-mini-num"
-                          value={row.thick_in}
-                          onChange={(e) => updateSizeRow(idx, 'thick_in', e.target.value)}
-                        />
-                      </td>
-                      <td>
-                        <input
-                          type="number"
-                          step="0.5"
-                          min="0"
-                          className="input calc-mini-num"
-                          value={row.length_ft}
-                          onChange={(e) => updateSizeRow(idx, 'length_ft', e.target.value)}
-                        />
-                      </td>
-                      <td>
-                        <input
-                          type="number"
-                          step="1"
-                          min="1"
-                          className="input calc-mini-num"
-                          value={row.qty}
-                          onChange={(e) => updateSizeRow(idx, 'qty', e.target.value)}
-                        />
-                      </td>
-                      <td style={{ textAlign: 'center' }}>
-                        <input
-                          type="checkbox"
-                          title="Mark as Joint board (uses பலகை rate)"
-                          checked={Boolean(row.is_joint)}
-                          onChange={(e) => updateSizeRow(idx, 'is_joint', e.target.checked)}
-                        />
-                      </td>
-                      <td style={{ textAlign: 'right', fontFamily: 'Consolas, monospace', fontWeight: 700 }}>
-                        {row.cft.toFixed(2)}
-                      </td>
-                      <td>
-                        <span className={row.is_plank ? 'tier-badge-plank' : 'tier-badge-reg'}>
-                          {row.is_plank ? 'பலகை' : 'Regular'}
-                        </span>
-                      </td>
-                      <td>
-                        <button
-                          type="button"
-                          className="btn-icon-del"
-                          title="Remove size row"
-                          onClick={() => removeSizeRow(idx)}
-                        >
-                          ✕
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+            {/* Responsive Timber Row Cards (Every number clearly visible!) */}
+            <div className="size-row-list">
+              {calc.rows.map((row, idx) => (
+                <div key={row.id || idx} className="size-row-card">
+                  <div className="size-row-top">
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flex: 1, minWidth: 160 }}>
+                      {row.is_auto && <span className="badge-auto-mini">AUTO</span>}
+                      <input
+                        className="input calc-mini-input"
+                        style={{ width: '100%' }}
+                        value={row.label}
+                        onChange={(e) => updateSizeRow(idx, 'label', e.target.value)}
+                        placeholder="Timber part name"
+                      />
+                    </div>
+                    <div className="size-row-badges">
+                      <span className="size-cft-pill">{row.cft.toFixed(2)} CFT</span>
+                      <span className={row.is_plank ? 'tier-badge-plank' : 'tier-badge-reg'}>
+                        {row.is_plank ? 'பலகை' : 'Regular'}
+                      </span>
+                      <button
+                        type="button"
+                        className="btn-icon-del"
+                        title="Remove size row"
+                        onClick={() => removeSizeRow(idx)}
+                      >
+                        ✕
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="size-row-dims">
+                    <label className="dim-field">
+                      <span>Width (in)</span>
+                      <input
+                        type="number"
+                        step="0.25"
+                        min="0"
+                        className="input dim-input"
+                        value={row.width_in}
+                        onChange={(e) => updateSizeRow(idx, 'width_in', e.target.value)}
+                      />
+                    </label>
+                    <label className="dim-field">
+                      <span>Thick (in)</span>
+                      <input
+                        type="number"
+                        step="0.25"
+                        min="0"
+                        className="input dim-input"
+                        value={row.thick_in}
+                        onChange={(e) => updateSizeRow(idx, 'thick_in', e.target.value)}
+                      />
+                    </label>
+                    <label className="dim-field">
+                      <span>Length (ft)</span>
+                      <input
+                        type="number"
+                        step="0.25"
+                        min="0"
+                        className="input dim-input"
+                        value={row.length_ft}
+                        onChange={(e) => updateSizeRow(idx, 'length_ft', e.target.value)}
+                      />
+                    </label>
+                    <label className="dim-field">
+                      <span>Qty</span>
+                      <input
+                        type="number"
+                        step="1"
+                        min="1"
+                        className="input dim-input"
+                        value={row.qty}
+                        onChange={(e) => updateSizeRow(idx, 'qty', e.target.value)}
+                      />
+                    </label>
+                    <label className="dim-joint-check" title="Mark as Joint board (uses பலகை rate)">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(row.is_joint)}
+                        onChange={(e) => updateSizeRow(idx, 'is_joint', e.target.checked)}
+                      />
+                      <span>Joint</span>
+                    </label>
+                  </div>
+                </div>
+              ))}
             </div>
 
             <div className="calc-cft-strip">
@@ -409,7 +464,7 @@ export default function OrderPriceCalculator({ order, onSaved }) {
           </div>
 
           {/* PANEL 2: CARVINGS, POLISH & PROCESSING */}
-          <div className="card">
+          <div className="card" style={{ minWidth: 0 }}>
             <div className="pricing-card-head" style={{ marginBottom: 12 }}>
               <div>
                 <h3>2. Carvings, Polish &amp; Processing (From Admin Settings — Editable)</h3>
@@ -593,6 +648,17 @@ export default function OrderPriceCalculator({ order, onSaved }) {
               </div>
             </div>
 
+            <div style={{ marginTop: 10, display: 'flex', flexWrap: 'wrap', gap: 14, fontSize: 12.5 }}>
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 7, cursor: 'pointer', fontWeight: 600, color: '#5c4b3b' }}>
+                <input
+                  type="checkbox"
+                  checked={Boolean(state.round_up_cft)}
+                  onChange={(e) => patch({ round_up_cft: e.target.checked })}
+                />
+                <span>Round-Up Processing CFT (e.g. 96.62 → 97 CFT)</span>
+              </label>
+            </div>
+
             {/* Optional Extra Section: Pillars, Gajamugam, Yali, CNC, MS Grill */}
             {showExtras && (
               <div className="calc-extras-panel">
@@ -638,7 +704,7 @@ export default function OrderPriceCalculator({ order, onSaved }) {
                         type="number"
                         min="0"
                         className="input"
-                        style={{ flex: 1 }}
+                        style={{ flex: 1, minWidth: 70 }}
                         placeholder="Weight in kg"
                         value={state.grill_kg}
                         onChange={(e) => patch({ grill_kg: e.target.value })}
@@ -658,12 +724,12 @@ export default function OrderPriceCalculator({ order, onSaved }) {
                 </div>
 
                 {(state.extra_items || []).length > 0 && (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                     {(state.extra_items || []).map((ex, idx) => (
                       <div key={ex.id || idx} className="calc-extra-line">
                         <input
                           className="input calc-mini-input"
-                          style={{ flex: 2 }}
+                          style={{ flex: '2 1 160px' }}
                           value={ex.name}
                           onChange={(e) => updateExtraItem(idx, 'name', e.target.value)}
                           placeholder="Item name (e.g. Pillar 7', கஜமுகம்)"
@@ -671,8 +737,8 @@ export default function OrderPriceCalculator({ order, onSaved }) {
                         <input
                           type="number"
                           min="0"
-                          className="input calc-mini-num"
-                          style={{ width: 66 }}
+                          className="input dim-input"
+                          style={{ width: 70 }}
                           value={ex.qty}
                           onChange={(e) => updateExtraItem(idx, 'qty', e.target.value)}
                           title="Quantity"
@@ -702,14 +768,14 @@ export default function OrderPriceCalculator({ order, onSaved }) {
 
             {/* Compare 2nd Wood Option Strip */}
             <div className="calc-compare-strip">
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-                <span>🪵 Compare 2nd Wood Option:</span>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', flex: 1, minWidth: 200 }}>
+                <span>🪵 Compare 2nd Wood:</span>
                 <select
                   className="select"
-                  style={{ padding: '5px 10px', fontSize: 13 }}
+                  style={{ padding: '5px 10px', fontSize: 13, maxWidth: '100%' }}
                   disabled={!state.compare_enabled}
                   value={state.compare_wood_species}
-                  onChange={(e) => patch({ compare_wood_species: e.target.value })}
+                  onChange={(e) => handleCompareWoodChange(e.target.value)}
                 >
                   {woodOptions.map((w) => (
                     <option key={w.id || w.name} value={w.name}>
@@ -731,7 +797,7 @@ export default function OrderPriceCalculator({ order, onSaved }) {
         </div>
 
         {/* RIGHT COLUMN: STICKY LIVE ORDER PRICE SUMMARY */}
-        <div>
+        <div style={{ minWidth: 0 }}>
           <div className="order-quote-card">
             <div>
               <div className="pricing-card-head" style={{ borderBottom: '1.5px solid #ece4da', paddingBottom: 12, marginBottom: 10 }}>
@@ -850,28 +916,30 @@ export default function OrderPriceCalculator({ order, onSaved }) {
             <div>
               {/* Final Agreed / Advance / Balance */}
               <div className="calc-payment-grid">
-                <div className="form-field">
+                <div className="form-field" style={{ minWidth: 0 }}>
                   <label>Final Agreed Price (₹)</label>
                   <input
                     type="number"
                     min="0"
                     className="input calc-pay-input"
+                    style={{ width: '100%' }}
                     placeholder={String(calc.primary.estimated_total)}
                     value={state.final_agreed_price}
                     onChange={(e) => patch({ final_agreed_price: e.target.value })}
                   />
                 </div>
-                <div className="form-field">
+                <div className="form-field" style={{ minWidth: 0 }}>
                   <label>Advance Paid (₹)</label>
                   <input
                     type="number"
                     min="0"
                     className="input calc-pay-input"
+                    style={{ width: '100%' }}
                     value={state.advance_amount}
                     onChange={(e) => patch({ advance_amount: e.target.value })}
                   />
                 </div>
-                <div className="form-field">
+                <div className="form-field" style={{ minWidth: 0 }}>
                   <label>Balance Due</label>
                   <div className="calc-balance-display">{formatINR(calc.balance_amount)}</div>
                 </div>
@@ -881,7 +949,7 @@ export default function OrderPriceCalculator({ order, onSaved }) {
                 <label>Quotation / Negotiation Note (Optional)</label>
                 <input
                   className="input"
-                  style={{ fontSize: 13 }}
+                  style={{ fontSize: 13, width: '100%' }}
                   placeholder="e.g. Customer negotiated ₹2,50,000, hardware & glass separate"
                   value={state.notes}
                   onChange={(e) => patch({ notes: e.target.value })}

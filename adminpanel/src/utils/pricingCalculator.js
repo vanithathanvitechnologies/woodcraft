@@ -47,6 +47,7 @@ export const DEFAULT_PRICING_SETTINGS = {
     { id: 'gajamugam', group: 'Pillars', name: 'கஜமுகம் (Gajamugam)', unit: 'Per Nos', price: 20000 },
     { id: 'yali_35', group: 'Pillars', name: "Yali Design (3½')", unit: 'Per Nos', price: 50000 },
     { id: 'labour_door', group: 'Labour', name: 'Door / Arch Labour', unit: 'Fixed', price: 50400 },
+    { id: 'labour_mandapa', group: 'Labour', name: 'Mandapa Main Entrance Labour', unit: 'Fixed', price: 60000 },
     { id: 'labour_heavy', group: 'Labour', name: 'Heavy Carved Door Labour', unit: 'Fixed', price: 67200 },
     { id: 'labour_elevation', group: 'Labour', name: "Full 14' Elevation Labour", unit: 'Fixed', price: 280000 },
     { id: 'paste_small', group: 'Labour', name: 'Paste + கிளாம்பு (Standard Door)', unit: 'Fixed', price: 3500 },
@@ -108,7 +109,6 @@ export function matchWoodRate(woodName, woodRates = []) {
   const exact = list.find((w) => String(w.name || '').trim().toLowerCase() === q);
   if (exact) return exact;
 
-  // Distinguish Mini Burma vs Burma cleanly
   if (q.includes('mini')) {
     const mini = list.find((w) => String(w.name || '').toLowerCase().includes('mini'));
     if (mini) return mini;
@@ -168,6 +168,9 @@ export function buildDefaultSizeRowsFromOrder(order) {
 }
 
 export function calculateRowCft(row) {
+  if (row?.cft_override !== undefined && row?.cft_override !== '' && row?.cft_override !== null) {
+    return Math.round(Math.max(0, Number(row.cft_override) || 0) * 100) / 100;
+  }
   const w = Math.max(0, Number(row?.width_in) || 0);
   const t = Math.max(0, Number(row?.thick_in) || 0);
   const len = Math.max(0, Number(row?.length_ft) || 0);
@@ -196,11 +199,30 @@ export function buildInitialOrderPricingState(order, settingsInput, savedEstimat
 
   if (savedEstimate && Array.isArray(savedEstimate.size_rows) && savedEstimate.size_rows.length > 0) {
     const a = savedEstimate.addons || {};
+    const tier = savedEstimate.plank_tier || 'plank_heavy_rate';
+    const cmpWoodObj = matchWoodRate(savedEstimate.compare_wood_species || fallbackCompareObj.name, woods);
+
     return {
       wood_species: primaryWoodObj.name,
-      plank_tier: savedEstimate.plank_tier || 'plank_heavy_rate',
+      plank_tier: tier,
+      primary_regular_rate:
+        a.primary_regular_rate !== undefined && a.primary_regular_rate !== ''
+          ? Number(a.primary_regular_rate)
+          : Number(primaryWoodObj.regular_rate) || 0,
+      primary_plank_rate:
+        a.primary_plank_rate !== undefined && a.primary_plank_rate !== ''
+          ? Number(a.primary_plank_rate)
+          : Number(primaryWoodObj[tier] ?? primaryWoodObj.plank_heavy_rate) || 0,
       compare_enabled: Boolean(savedEstimate.compare_enabled),
-      compare_wood_species: savedEstimate.compare_wood_species || fallbackCompareObj.name,
+      compare_wood_species: cmpWoodObj.name,
+      compare_regular_rate:
+        a.compare_regular_rate !== undefined && a.compare_regular_rate !== ''
+          ? Number(a.compare_regular_rate)
+          : Number(cmpWoodObj.regular_rate) || 0,
+      compare_plank_rate:
+        a.compare_plank_rate !== undefined && a.compare_plank_rate !== ''
+          ? Number(a.compare_plank_rate)
+          : Number(cmpWoodObj[tier] ?? cmpWoodObj.plank_heavy_rate) || 0,
       size_rows: savedEstimate.size_rows.map((r, idx) => ({
         id: r.id || `row_${idx + 1}`,
         label: String(r.label || 'Timber Piece'),
@@ -210,6 +232,9 @@ export function buildInitialOrderPricingState(order, settingsInput, savedEstimat
         qty: Math.max(1, Number(r.qty) || 1),
         is_joint: Boolean(r.is_joint),
         is_auto: Boolean(r.is_auto),
+        ...(r.cft_override !== undefined && r.cft_override !== null && r.cft_override !== ''
+          ? { cft_override: Number(r.cft_override) }
+          : {}),
       })),
       carving_id: a.carving_id ?? '',
       carving_label: a.carving_label ?? 'Hand Carving',
@@ -243,7 +268,6 @@ export function buildInitialOrderPricingState(order, settingsInput, savedEstimat
     };
   }
 
-  // Fresh auto-populated state from Order specs + Master Settings
   const defCarving = carvingItems[0] || { id: '', name: 'Hand Carving', price: 35000 };
   const polishHint = String(order?.polish_shade || '').toLowerCase();
   const defPolish =
@@ -256,8 +280,12 @@ export function buildInitialOrderPricingState(order, settingsInput, savedEstimat
   return {
     wood_species: primaryWoodObj.name,
     plank_tier: 'plank_heavy_rate',
+    primary_regular_rate: Number(primaryWoodObj.regular_rate) || 0,
+    primary_plank_rate: Number(primaryWoodObj.plank_heavy_rate) || 0,
     compare_enabled: Boolean(settings.enable_wood_compare) && woods.length > 1,
     compare_wood_species: fallbackCompareObj.name,
+    compare_regular_rate: Number(fallbackCompareObj.regular_rate) || 0,
+    compare_plank_rate: Number(fallbackCompareObj.plank_heavy_rate) || 0,
     size_rows: buildDefaultSizeRowsFromOrder(order),
     carving_id: defCarving.id || '',
     carving_label: defCarving.name || 'Hand Carving',
@@ -337,15 +365,22 @@ export function computeOrderPricing(state, settingsInput) {
   const gstWoodOnly = Boolean(state.gst_wood_only);
   const tierKey = state.plank_tier || 'plank_heavy_rate';
 
-  function computeForWood(woodName) {
+  function computeForWood(woodName, regOverride, plankOverride) {
     const woodObj = matchWoodRate(woodName, woods);
-    const regularRate = Number(woodObj.regular_rate) || 0;
-    const plankRate = Number(woodObj[tierKey]) || Number(woodObj.plank_heavy_rate) || 0;
+    const regularRate =
+      regOverride !== undefined && regOverride !== '' && regOverride !== null
+        ? Math.max(0, Number(regOverride) || 0)
+        : Number(woodObj.regular_rate) || 0;
+    const plankRate =
+      plankOverride !== undefined && plankOverride !== '' && plankOverride !== null
+        ? Math.max(0, Number(plankOverride) || 0)
+        : Number(woodObj[tierKey]) || Number(woodObj.plank_heavy_rate) || 0;
+
     const regularAmount = Math.round(regularCft * regularRate);
     const plankAmount = Math.round(plankCft * plankRate);
     const woodBase = regularAmount + plankAmount;
     const gstBase = gstWoodOnly ? woodBase : woodBase + sharedNonWoodTotal;
-    const gstAmount = Math.floor(gstBase * (gstPct / 100));
+    const gstAmount = Math.round(gstBase * (gstPct / 100));
     const woodSubtotal = woodBase + (gstWoodOnly ? gstAmount : 0);
     const estimatedTotal = woodBase + sharedNonWoodTotal + gstAmount;
     return {
@@ -361,8 +396,10 @@ export function computeOrderPricing(state, settingsInput) {
     };
   }
 
-  const primary = computeForWood(state.wood_species);
-  const compare = state.compare_enabled ? computeForWood(state.compare_wood_species) : null;
+  const primary = computeForWood(state.wood_species, state.primary_regular_rate, state.primary_plank_rate);
+  const compare = state.compare_enabled
+    ? computeForWood(state.compare_wood_species, state.compare_regular_rate, state.compare_plank_rate)
+    : null;
 
   const agreedNum =
     state.final_agreed_price !== '' && state.final_agreed_price !== null && state.final_agreed_price !== undefined
