@@ -307,7 +307,14 @@ function ensurePricingTablesPhp(PDO $pdo): void {
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
     ");
 
-    ensureColumnExistsPhp($pdo, 'pricing_settings', 'cutlist_templates_json', 'LONGTEXT NULL AFTER charge_items_json');
+    try {
+        $col = $pdo->query("SHOW COLUMNS FROM `pricing_settings` LIKE 'cutlist_templates_json'")->fetch();
+        if (!$col) {
+            $pdo->exec("ALTER TABLE `pricing_settings` ADD COLUMN `cutlist_templates_json` LONGTEXT NULL AFTER `charge_items_json`");
+        }
+    } catch (Throwable $e) {
+        // Ignore if column already exists or restricted
+    }
 
     try {
         $pdo->exec("
