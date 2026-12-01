@@ -1,14 +1,17 @@
 import { useEffect, useMemo, useState } from 'react';
 import { apiRequest } from '../api';
 import {
+  DEFAULT_CUTLIST_TEMPLATES,
   DEFAULT_PRICING_SETTINGS,
   PLANK_TIERS,
+  applyCutlistTemplateToState,
   buildDefaultSizeRowsFromOrder,
   buildInitialOrderPricingState,
   computeOrderPricing,
   formatINR,
   matchWoodRate,
   openPrintableQuotationPdf,
+  summarizeTemplateCft,
 } from '../utils/pricingCalculator';
 
 export default function OrderPriceCalculator({ order, onSaved }) {
@@ -20,6 +23,7 @@ export default function OrderPriceCalculator({ order, onSaved }) {
   const [error, setError] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
   const [showExtras, setShowExtras] = useState(false);
+  const [selectedTemplateId, setSelectedTemplateId] = useState('');
 
   useEffect(() => {
     let active = true;
@@ -60,6 +64,10 @@ export default function OrderPriceCalculator({ order, onSaved }) {
   const calc = useMemo(() => computeOrderPricing(state, settings), [state, settings]);
 
   const woodOptions = settings.wood_rates?.length ? settings.wood_rates : DEFAULT_PRICING_SETTINGS.wood_rates;
+  const cutlistTemplates =
+    Array.isArray(settings.cutlist_templates) && settings.cutlist_templates.length > 0
+      ? settings.cutlist_templates
+      : DEFAULT_CUTLIST_TEMPLATES;
   const chargeItems = settings.charge_items || [];
   const carvingPresets = chargeItems.filter((c) => c.group === 'Carving' && !c.name.toLowerCase().includes('cnc'));
   const polishPresets = chargeItems.filter((c) => c.group === 'Polish');
@@ -145,6 +153,16 @@ export default function OrderPriceCalculator({ order, onSaved }) {
 
   function resetRowsFromOrder() {
     patch({ size_rows: buildDefaultSizeRowsFromOrder(order) });
+  }
+
+  function handleApplyTemplate() {
+    const tpl = cutlistTemplates.find((t) => t.id === selectedTemplateId);
+    if (!tpl) return;
+    setState((prev) => applyCutlistTemplateToState(prev, tpl, settings));
+    if ((tpl.extra_items && tpl.extra_items.length > 0) || Number(tpl.cnc_amount) > 0 || Number(tpl.grill_kg) > 0) {
+      setShowExtras(true);
+    }
+    setSuccessMsg(`Applied Cut-List Template: "${tpl.name}" — edit any length/qty & click Save Price to Order.`);
   }
 
   function handlePresetSelect(fieldPrefix, selectedId, list) {
@@ -305,6 +323,39 @@ export default function OrderPriceCalculator({ order, onSaved }) {
                   + Add Extra Size Row
                 </button>
               </div>
+            </div>
+
+            {/* 1-Click Apply Cut-List Template Bar */}
+            <div className="calc-template-bar">
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flex: 1, minWidth: 200 }}>
+                <span style={{ fontWeight: 800, fontSize: 12.5, color: '#3b210e', whiteSpace: 'nowrap' }}>
+                  📐 Cut-List Template:
+                </span>
+                <select
+                  className="select"
+                  style={{ flex: 1, minWidth: 0, padding: '6px 10px', fontSize: 13 }}
+                  value={selectedTemplateId}
+                  onChange={(e) => setSelectedTemplateId(e.target.value)}
+                >
+                  <option value="">-- Select Template (Mandapa / Arch / 14&apos; Elev.) --</option>
+                  {cutlistTemplates.map((tpl) => {
+                    const c = summarizeTemplateCft(tpl, settings.plank_width_threshold);
+                    return (
+                      <option key={tpl.id} value={tpl.id}>
+                        {tpl.name} ({(tpl.size_rows || []).length} pcs • {c.total_cft.toFixed(2)} CFT)
+                      </option>
+                    );
+                  })}
+                </select>
+              </div>
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                disabled={!selectedTemplateId}
+                onClick={handleApplyTemplate}
+              >
+                Apply Template
+              </button>
             </div>
 
             {/* Wood Species, Plank Slab & Per-Order Rate Overrides */}

@@ -218,6 +218,7 @@ CREATE TABLE IF NOT EXISTS pricing_settings (
   id INT PRIMARY KEY,
   wood_rates_json LONGTEXT NOT NULL,
   charge_items_json LONGTEXT NOT NULL,
+  cutlist_templates_json LONGTEXT NULL,
   plank_width_threshold DECIMAL(6, 2) NOT NULL DEFAULT 6.00,
   planing_rate_per_cft DECIMAL(10, 2) NOT NULL DEFAULT 300.00,
   seasoning_rate_per_cft DECIMAL(10, 2) NOT NULL DEFAULT 350.00,

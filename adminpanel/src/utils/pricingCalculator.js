@@ -1,3 +1,202 @@
+export const DEFAULT_CUTLIST_TEMPLATES = [
+  {
+    id: 'tpl_mandapa',
+    name: 'மண்டப மெயின் வாசல் (Mandapa Main Entrance)',
+    description: 'Full carved temple mandapa entrance frame + joint arch boards (52.57 CFT)',
+    plank_tier: 'plank_heavy_rate',
+    regular_rate_override: 6500,
+    planing_enabled: true,
+    planing_rate: 350,
+    seasoning_enabled: true,
+    seasoning_rate: 350,
+    round_up_cft: false,
+    compare_enabled: false,
+    carving_id: 'carving_mandapa',
+    carving_label: 'Hand Carving — Mandapa Full Frame',
+    carving_amount: 375000,
+    polish_id: 'polish_matt',
+    polish_label: 'Sealer + Polish (Door + நிலை)',
+    polish_amount: 150000,
+    labour_id: 'labour_mandapa',
+    labour_label: 'Mandapa Main Entrance Labour',
+    labour_amount: 60000,
+    paste_id: 'paste_mandapa',
+    paste_label: 'Paste + கிளாம்பு (Mandapa)',
+    paste_amount: 6500,
+    cnc_amount: 0,
+    grill_kg: 0,
+    extra_items: [],
+    size_rows: [
+      { id: 'm1', label: 'Heavy Mandapa Beam (12×5)', width_in: 12, thick_in: 5, length_ft: 40, qty: 1, is_joint: false },
+      { id: 'm2', label: 'Joint Arch Board (45×2.5)', width_in: 45, thick_in: 2.5, length_ft: 8, qty: 2, is_joint: true },
+      { id: 'm3', label: 'Joint Shutter (36×2.5)', width_in: 36, thick_in: 2.5, length_ft: 12, qty: 1, is_joint: true },
+      { id: 'm4', label: 'Side Board (8×2.5)', width_in: 8, thick_in: 2.5, length_ft: 42, qty: 1, is_joint: false },
+      { id: 'm5', label: 'Border Plank (10×2.5)', width_in: 10, thick_in: 2.5, length_ft: 5, qty: 2, is_joint: false },
+      { id: 'm6', label: 'Regular Frame (5×2.5)', width_in: 5, thick_in: 2.5, length_ft: 96, qty: 1, is_joint: false },
+    ],
+  },
+  {
+    id: 'tpl_karaikudi',
+    name: 'Karaikudi Carved Main Arch Door',
+    description: 'Traditional heavy carved nilai & crown arch frame (32.15 CFT)',
+    plank_tier: 'plank_heavy_rate',
+    regular_rate_override: 7000,
+    planing_enabled: true,
+    planing_rate: 200,
+    seasoning_enabled: true,
+    seasoning_rate: 350,
+    round_up_cft: false,
+    compare_enabled: false,
+    carving_id: 'carving_karaikudi',
+    carving_label: 'Hand Carving — Heavy Carved Arch',
+    carving_amount: 170000,
+    polish_id: 'polish_primer_sealer_lab',
+    polish_label: 'Primer + Sealer + Polish + Labour',
+    polish_amount: 50000,
+    labour_id: 'labour_door',
+    labour_label: 'Door / Arch Labour',
+    labour_amount: 50400,
+    paste_id: 'paste_small',
+    paste_label: 'Paste + கிளாம்பு (Standard Door)',
+    paste_amount: 3500,
+    cnc_amount: 0,
+    grill_kg: 0,
+    extra_items: [],
+    size_rows: [
+      { id: 'k1', label: 'Heavy Nilai (9×6)', width_in: 9, thick_in: 6, length_ft: 22, qty: 1, is_joint: false },
+      { id: 'k2', label: 'Arch Crown (18×4)', width_in: 18, thick_in: 4, length_ft: 8, qty: 1, is_joint: false },
+      { id: 'k3', label: 'Joint Shutter (22×2.5)', width_in: 22, thick_in: 2.5, length_ft: 7, qty: 2, is_joint: true },
+      { id: 'k4', label: 'Top Arch Plank (24×2.5)', width_in: 24, thick_in: 2.5, length_ft: 8.5, qty: 1, is_joint: false },
+      { id: 'k5', label: 'Side Carved Plank (12×2.5)', width_in: 12, thick_in: 2.5, length_ft: 8.5, qty: 2, is_joint: false },
+      { id: 'k6', label: 'Regular Frame A (5×2.5)', width_in: 5, thick_in: 2.5, length_ft: 45, qty: 1, is_joint: false },
+      { id: 'k7', label: 'Regular Frame B (5×2.5)', width_in: 5, thick_in: 2.5, length_ft: 7, qty: 4, is_joint: false },
+      { id: 'k8', label: 'Regular Frame C (6×2.5)', width_in: 6, thick_in: 2.5, length_ft: 2.5, qty: 4, is_joint: false },
+    ],
+  },
+  {
+    id: 'tpl_deity_pillars',
+    name: 'Triple-Deity + Lion Pillars Door (2-Wood Compare)',
+    description: 'Ganesha-Lakshmi-Murugan top panel + 2 Pillars + 2 கஜமுகம் (37.70 CFT)',
+    plank_tier: 'plank_std_rate',
+    regular_rate_override: 6500,
+    planing_enabled: true,
+    planing_rate: 200,
+    seasoning_enabled: false,
+    seasoning_rate: 0,
+    round_up_cft: false,
+    compare_enabled: true,
+    carving_id: 'carving_arch',
+    carving_label: 'Hand Carving — Full Arch / Deity',
+    carving_amount: 150000,
+    polish_id: 'polish_sealer_primer',
+    polish_label: 'Sealer + Primer + Polish',
+    polish_amount: 60000,
+    labour_id: 'labour_heavy',
+    labour_label: 'Heavy Carved Door Labour',
+    labour_amount: 67200,
+    paste_id: 'paste_small',
+    paste_label: 'Paste + கிளாம்பு (Standard Door)',
+    paste_amount: 3500,
+    cnc_amount: 0,
+    grill_kg: 0,
+    extra_items: [
+      { id: 'ex_p', name: 'Pillar Design (Standard)', qty: 2, rate: 50000 },
+      { id: 'ex_g', name: 'கஜமுகம் (Gajamugam)', qty: 2, rate: 20000 },
+    ],
+    size_rows: [
+      { id: 'c1', label: 'Main Frame (9×5)', width_in: 9, thick_in: 5, length_ft: 23, qty: 1, is_joint: false },
+      { id: 'c2', label: 'Top Carving Panel (24×4)', width_in: 24, thick_in: 4, length_ft: 9, qty: 1, is_joint: false },
+      { id: 'c3', label: 'Top Backing (24×2)', width_in: 24, thick_in: 2, length_ft: 9, qty: 1, is_joint: false },
+      { id: 'c4', label: 'Side Planks (12×2)', width_in: 12, thick_in: 2, length_ft: 31, qty: 1, is_joint: false },
+      { id: 'c5', label: 'Door Shutter (30×2.5)', width_in: 30, thick_in: 2.5, length_ft: 14, qty: 1, is_joint: false },
+      { id: 'c6', label: 'Side Board (8×2.5)', width_in: 8, thick_in: 2.5, length_ft: 2.5, qty: 2, is_joint: false },
+      { id: 'c7', label: 'Frame A (6×2.5)', width_in: 6, thick_in: 2.5, length_ft: 33, qty: 1, is_joint: false },
+      { id: 'c8', label: 'Frame B (5×2)', width_in: 5, thick_in: 2, length_ft: 13, qty: 1, is_joint: false },
+      { id: 'c9', label: 'Frame C (6×3)', width_in: 6, thick_in: 3, length_ft: 13, qty: 1, is_joint: false },
+      { id: 'c10', label: 'Frame D (5×2.5)', width_in: 5, thick_in: 2.5, length_ft: 8, qty: 2, is_joint: false },
+      { id: 'c11', label: 'Frame E (5×2)', width_in: 5, thick_in: 2, length_ft: 7, qty: 2, is_joint: false },
+    ],
+  },
+  {
+    id: 'tpl_elevation_14ft',
+    name: "14' Full Gajalakshmi Elevation (With Side Windows)",
+    description: 'Full 14ft elevation cladding, double door, 2 side windows, 7ft pillars, Yali & MS grill (96.62 CFT)',
+    plank_tier: 'plank_jumbo_rate',
+    regular_rate_override: 7000,
+    planing_enabled: true,
+    planing_rate: 300,
+    seasoning_enabled: true,
+    seasoning_rate: 300,
+    round_up_cft: true,
+    compare_enabled: false,
+    carving_id: 'carving_lakshmi',
+    carving_label: 'Hand Carving — Centre Lakshmi',
+    carving_amount: 35000,
+    polish_id: 'polish_matt',
+    polish_label: 'Matt Polish',
+    polish_amount: 150000,
+    labour_id: 'labour_elevation',
+    labour_label: "Full 14' Elevation Labour",
+    labour_amount: 280000,
+    paste_id: 'paste_elevation',
+    paste_label: 'Paste + கிளாம்பு (Full Elevation)',
+    paste_amount: 7500,
+    cnc_amount: 6000,
+    grill_kg: 110,
+    extra_items: [
+      { id: 'ex_y', name: "Yali Design (3½')", qty: 2, rate: 50000 },
+      { id: 'ex_p7', name: "Pillar Design (7' Heavy)", qty: 2, rate: 65000 },
+    ],
+    size_rows: [
+      { id: 'l1', label: 'Main Heavy Beam (12×5)', width_in: 12, thick_in: 5, length_ft: 78.5, qty: 1, is_joint: false },
+      { id: 'l2', label: 'Side Strip (13×2)', width_in: 13, thick_in: 2, length_ft: 10, qty: 2, is_joint: false },
+      { id: 'l3', label: 'Top Header (30×2)', width_in: 30, thick_in: 2, length_ft: 16, qty: 1, is_joint: false },
+      { id: 'l4', label: 'Window Frame A (4×2.5)', width_in: 4, thick_in: 2.5, length_ft: 42, qty: 1, is_joint: false },
+      { id: 'l5', label: 'Window Frame B (4×2.5)', width_in: 4, thick_in: 2.5, length_ft: 68, qty: 1, is_joint: false },
+      { id: 'l6', label: 'Cornice Plank (12×1.5)', width_in: 12, thick_in: 1.5, length_ft: 14, qty: 1, is_joint: false },
+      { id: 'l7', label: 'Joint Board 1 (33×2)', width_in: 33, thick_in: 2, length_ft: 2.5, qty: 1, is_joint: true },
+      { id: 'l8', label: 'Joint Board 2 (63×2)', width_in: 63, thick_in: 2, length_ft: 4.5, qty: 1, is_joint: true },
+      { id: 'l9', label: 'Heavy Shutter (38×4)', width_in: 38, thick_in: 4, length_ft: 16, qty: 1, is_joint: false },
+      { id: 'l10', label: 'Side Frame (6×2.5)', width_in: 6, thick_in: 2.5, length_ft: 9, qty: 4, is_joint: false },
+      { id: 'l11', label: 'Wide Plank (36×2)', width_in: 36, thick_in: 2, length_ft: 16, qty: 1, is_joint: false },
+      { id: 'l12', label: 'Support Plank (8×2.5)', width_in: 8, thick_in: 2.5, length_ft: 3, qty: 4, is_joint: false },
+      { id: 'l13', label: 'Cladding Plank (10×2.5)', width_in: 10, thick_in: 2.5, length_ft: 8.5, qty: 6, is_joint: false },
+    ],
+  },
+  {
+    id: 'tpl_std_door',
+    name: 'Standard Main Door (Frame + Shutter)',
+    description: 'Basic 2-row main entrance door template (Nilai Frame + Door Shutter)',
+    plank_tier: 'plank_heavy_rate',
+    regular_rate_override: null,
+    planing_enabled: true,
+    planing_rate: 300,
+    seasoning_enabled: true,
+    seasoning_rate: 350,
+    round_up_cft: false,
+    compare_enabled: false,
+    carving_id: 'carving_lakshmi',
+    carving_label: 'Hand Carving — Centre Lakshmi',
+    carving_amount: 35000,
+    polish_id: 'polish_sealer_primer',
+    polish_label: 'Sealer + Primer + Polish',
+    polish_amount: 60000,
+    labour_id: 'labour_door',
+    labour_label: 'Door / Arch Labour',
+    labour_amount: 50400,
+    paste_id: 'paste_small',
+    paste_label: 'Paste + கிளாம்பு (Standard Door)',
+    paste_amount: 3500,
+    cnc_amount: 0,
+    grill_kg: 0,
+    extra_items: [],
+    size_rows: [
+      { id: 's1', label: 'Main Frame (5×3)', width_in: 5, thick_in: 3, length_ft: 17.5, qty: 1, is_joint: false },
+      { id: 's2', label: 'Door Shutter (42×1.75)', width_in: 42, thick_in: 1.75, length_ft: 7, qty: 1, is_joint: false },
+    ],
+  },
+];
+
 export const DEFAULT_PRICING_SETTINGS = {
   wood_rates: [
     {
@@ -54,6 +253,7 @@ export const DEFAULT_PRICING_SETTINGS = {
     { id: 'paste_mandapa', group: 'Labour', name: 'Paste + கிளாம்பு (Mandapa)', unit: 'Fixed', price: 6500 },
     { id: 'paste_elevation', group: 'Labour', name: 'Paste + கிளாம்பு (Full Elevation)', unit: 'Fixed', price: 7500 },
   ],
+  cutlist_templates: DEFAULT_CUTLIST_TEMPLATES,
   plank_width_threshold: 6,
   planing_rate_per_cft: 300,
   seasoning_rate_per_cft: 350,
@@ -182,6 +382,85 @@ export function calculateRowCft(row) {
 export function isPlankRow(row, threshold = 6) {
   if (row?.is_joint) return true;
   return (Number(row?.width_in) || 0) > (Number(threshold) || 6);
+}
+
+export function summarizeTemplateCft(template, threshold = 6) {
+  let reg = 0;
+  let plank = 0;
+  for (const r of template?.size_rows || []) {
+    const cft = calculateRowCft(r);
+    if (isPlankRow(r, threshold)) plank += cft;
+    else reg += cft;
+  }
+  reg = Math.round(reg * 100) / 100;
+  plank = Math.round(plank * 100) / 100;
+  return {
+    regular_cft: reg,
+    plank_cft: plank,
+    total_cft: Math.round((reg + plank) * 100) / 100,
+  };
+}
+
+export function applyCutlistTemplateToState(prevState, template, settingsInput) {
+  if (!template) return prevState;
+  const settings = { ...DEFAULT_PRICING_SETTINGS, ...(settingsInput || {}) };
+  const woods = settings.wood_rates?.length ? settings.wood_rates : DEFAULT_PRICING_SETTINGS.wood_rates;
+  const tier = template.plank_tier || prevState.plank_tier || 'plank_heavy_rate';
+  const w1 = matchWoodRate(prevState.wood_species, woods);
+  const w2 = matchWoodRate(prevState.compare_wood_species, woods);
+
+  const regRate =
+    template.regular_rate_override !== undefined &&
+    template.regular_rate_override !== null &&
+    template.regular_rate_override !== ''
+      ? Number(template.regular_rate_override)
+      : Number(w1.regular_rate) || 0;
+
+  return {
+    ...prevState,
+    plank_tier: tier,
+    primary_regular_rate: regRate,
+    primary_plank_rate: Number(w1[tier] ?? w1.plank_heavy_rate) || 0,
+    compare_enabled: template.compare_enabled !== undefined ? Boolean(template.compare_enabled) : prevState.compare_enabled,
+    compare_regular_rate: Number(w2.regular_rate) || 0,
+    compare_plank_rate: Number(w2[tier] ?? w2.plank_heavy_rate) || 0,
+    size_rows: (template.size_rows || []).map((r, i) => ({
+      id: `tpl_${Date.now()}_${i}`,
+      label: String(r.label || 'Timber Piece'),
+      width_in: Number(r.width_in) || 0,
+      thick_in: Number(r.thick_in) || 0,
+      length_ft: Number(r.length_ft) || 0,
+      qty: Math.max(1, Number(r.qty) || 1),
+      is_joint: Boolean(r.is_joint),
+      is_auto: false,
+    })),
+    carving_id: template.carving_id ?? '',
+    carving_label: template.carving_label ?? 'Hand Carving',
+    carving_amount: Number(template.carving_amount) || 0,
+    polish_id: template.polish_id ?? '',
+    polish_label: template.polish_label ?? 'Polish',
+    polish_amount: Number(template.polish_amount) || 0,
+    labour_id: template.labour_id ?? '',
+    labour_label: template.labour_label ?? 'Labour Charge',
+    labour_amount: Number(template.labour_amount) || 0,
+    paste_id: template.paste_id ?? '',
+    paste_label: template.paste_label ?? 'Paste + கிளாம்பு (Clamp)',
+    paste_amount: Number(template.paste_amount) || 0,
+    planing_enabled: template.planing_enabled !== undefined ? Boolean(template.planing_enabled) : true,
+    planing_rate: Number(template.planing_rate ?? settings.planing_rate_per_cft) || 0,
+    seasoning_enabled: template.seasoning_enabled !== undefined ? Boolean(template.seasoning_enabled) : true,
+    seasoning_rate: Number(template.seasoning_rate ?? settings.seasoning_rate_per_cft) || 0,
+    round_up_cft: Boolean(template.round_up_cft),
+    cnc_amount: Number(template.cnc_amount) || 0,
+    grill_kg: Number(template.grill_kg) || 0,
+    extra_items: (template.extra_items || []).map((ex, i) => ({
+      id: `tplex_${Date.now()}_${i}`,
+      name: String(ex.name || 'Add-on'),
+      qty: Number(ex.qty) || 1,
+      rate: Number(ex.rate) || 0,
+    })),
+    final_agreed_price: '',
+  };
 }
 
 export function buildInitialOrderPricingState(order, settingsInput, savedEstimate) {

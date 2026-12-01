@@ -860,6 +860,53 @@ tr:hover td {
   font-weight: 600;
 }
 
+.cutlist-manager-grid {
+  display: grid;
+  grid-template-columns: 300px minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+
+.cutlist-tpl-item {
+  padding: 11px 13px;
+  border-radius: 10px;
+  border: 1.5px solid var(--border);
+  background: #fcfaf7;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.cutlist-tpl-item:hover {
+  border-color: #c8b6a0;
+  background: #fff;
+}
+
+.cutlist-tpl-item.active {
+  border-color: var(--wood-primary);
+  background: #fef8ee;
+  box-shadow: 0 2px 10px rgba(107, 62, 29, 0.1);
+}
+
+.tpl-defaults-box {
+  background: #faf7f2;
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  padding: 12px 14px;
+}
+
+.calc-template-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 10px 12px;
+  margin-bottom: 14px;
+  border-radius: 10px;
+  background: #f5efe6;
+  border: 1.5px solid #dfd2c0;
+}
+
 /* Order Detail Full-Width View & Price Calculator */
 .order-detail-header {
   display: flex;
@@ -1303,7 +1350,8 @@ tr:hover td {
 }
 
 @media (max-width: 1240px) {
-  .order-calc-split {
+  .order-calc-split,
+  .cutlist-manager-grid {
     grid-template-columns: 1fr;
   }
   .order-quote-card {
