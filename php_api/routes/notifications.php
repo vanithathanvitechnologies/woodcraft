@@ -2,8 +2,24 @@
 require_once __DIR__ . '/../helpers/notifications.php';
 
 function handleNotificationsRoutes(string $method, array $segments): void {
-    $authUser = requireRoles(['admin', 'owner', 'sales', 'production']);
     $pdo = getDb();
+
+    // Optional cron/trigger sync endpoint: GET/POST /api/notifications/sync
+    if (($method === 'GET' || $method === 'POST') && ($segments[0] ?? '') === 'sync') {
+        $authUser = requireRoles(['admin', 'owner', 'sales', 'production']);
+        syncDeliveryNotificationsPhp($pdo);
+        $alerts = getActiveProcessAlertsForUserPhp($pdo, $authUser);
+        jsonResponse([
+            'success' => true,
+            'message' => 'Notifications & 5 PM process red alerts synced',
+            'server_time' => date('Y-m-d H:i:s'),
+            'red_alert_count' => $alerts['red_alert_count'],
+            'red_alert_order_count' => $alerts['red_alert_order_count'],
+            'due_today_count' => $alerts['due_today_count'],
+        ]);
+    }
+
+    $authUser = requireRoles(['admin', 'owner', 'sales', 'production']);
     $userId = (int)$authUser['id'];
     $role = (string)($authUser['role'] ?? '');
 
@@ -16,7 +32,7 @@ function handleNotificationsRoutes(string $method, array $segments): void {
         $custJoin = $isProduction ? '' : 'LEFT JOIN customers c ON c.id = o.customer_id';
 
         $stmt = $pdo->prepare(
-            "SELECT n.id, n.order_id, n.type, n.title, n.message, n.notify_for_date, n.is_read, n.created_at,
+            "SELECT n.id, n.order_id, n.process_s_no, n.type, n.title, n.message, n.notify_for_date, n.is_read, n.created_at,
                     o.job_id, o.woodwork_category, o.wood_species, o.current_stage, o.current_stage_name,
                     o.expected_delivery_date, o.production_place, o.assigned_production_user_id
                     $custCol
@@ -25,16 +41,29 @@ function handleNotificationsRoutes(string $method, array $segments): void {
              $custJoin
              WHERE n.user_id = ?
              ORDER BY n.is_read ASC, n.created_at DESC
-             LIMIT 60"
+             LIMIT 80"
         );
         $stmt->execute([$userId]);
         $rows = $stmt->fetchAll();
+
+        foreach ($rows as &$r) {
+            $t = (string)($r['type'] ?? '');
+            if (strpos($t, 'process_red_alert:') === 0) {
+                $r['base_type'] = 'process_red_alert';
+            } elseif (strpos($t, 'process_due:') === 0) {
+                $r['base_type'] = 'process_due';
+            } elseif (strpos($t, 'custom_reminder:') === 0) {
+                $r['base_type'] = 'custom_reminder';
+            } else {
+                $r['base_type'] = $t;
+            }
+        }
 
         $unreadStmt = $pdo->prepare('SELECT COUNT(*) FROM notifications WHERE user_id = ? AND is_read = 0');
         $unreadStmt->execute([$userId]);
         $unreadCount = (int)$unreadStmt->fetchColumn();
 
-        // Incomplete orders to watch for local 2-day-prior device alarm scheduling
+        // Incomplete orders to watch for 2-day-prior delivery reminders
         $watchOrders = [];
         if (in_array($role, ['owner', 'admin', 'production'], true)) {
             $wSql = 'SELECT o.id, o.job_id, o.woodwork_category, o.wood_species, o.created_at, o.expected_delivery_date,
@@ -55,11 +84,19 @@ function handleNotificationsRoutes(string $method, array $segments): void {
             $watchOrders = $wStmt->fetchAll();
         }
 
+        $liveAlerts = getActiveProcessAlertsForUserPhp($pdo, $authUser);
+
         jsonResponse([
             'success' => true,
             'unread_count' => $unreadCount,
             'notifications' => $rows,
             'scheduled_watch_orders' => $watchOrders,
+            'red_alerts' => $liveAlerts['red_alerts'],
+            'red_alert_count' => $liveAlerts['red_alert_count'],
+            'red_alert_order_count' => $liveAlerts['red_alert_order_count'],
+            'due_today_steps' => $liveAlerts['due_today_steps'],
+            'due_today_count' => $liveAlerts['due_today_count'],
+            'server_time' => date('Y-m-d H:i:s'),
         ]);
     }
 

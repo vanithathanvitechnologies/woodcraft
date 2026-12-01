@@ -51,6 +51,11 @@ function enrichRestrictedJobPhp(PDO $pdo, array $job): array {
     $job['progress_photos'] = $pStmt->fetchAll();
     $job['process_steps'] = getOrderProcessStepsPhp($pdo, (int)$job['id'], true, $job);
     $job['process_summary'] = summarizeProcessProgressPhp($job['process_steps']);
+    $job['process_planned_count'] = $job['process_summary']['planned_count'];
+    $job['red_alert_count'] = $job['process_summary']['red_alert_count'];
+    $job['red_alert_steps'] = $job['process_summary']['red_alert_steps'];
+    $job['due_today_count'] = $job['process_summary']['due_today_count'];
+    $job['due_today_steps'] = $job['process_summary']['due_today_steps'];
     return attachAiStyleGuideMetaPhp($job);
 }
 
@@ -107,8 +112,13 @@ function handleProductionRoutes(string $method, array $segments): void {
         $stmt = $pdo->prepare($sql);
         $stmt->execute($params);
         $rows = $stmt->fetchAll();
+
+        syncDeliveryNotificationsPhp($pdo);
+        $alertMap = getOrderRedAlertMapPhp($pdo, array_column($rows, 'id'));
+
         $today = date('Y-m-d');
-        foreach ($rows as &$r) {
+        $filtered = [];
+        foreach ($rows as $r) {
             $r['reference_design_ids'] = parseJsonField($r['reference_design_ids'] ?? null, []);
             $r['reference_elements'] = parseJsonField($r['reference_elements'] ?? null, []);
             $stageNum = (int)$r['current_stage'];
@@ -116,8 +126,20 @@ function handleProductionRoutes(string $method, array $segments): void {
             $r['is_delivery_reached'] = ($stageNum < 8 && $r['expected_delivery_date'] <= $today);
             $r['is_due_soon'] = ($stageNum < 8 && $r['expected_delivery_date'] > $today && $daysLeft <= 2);
             $r['process_total_steps'] = count(TRACKABLE_PROCESS_STEPS);
+
+            $am = $alertMap[(int)$r['id']] ?? null;
+            $r['process_planned_count'] = $am ? $am['process_planned_count'] : 0;
+            $r['red_alert_count'] = $am ? $am['red_alert_count'] : 0;
+            $r['red_alert_steps'] = $am ? $am['red_alert_steps'] : [];
+            $r['due_today_count'] = $am ? $am['due_today_count'] : 0;
+            $r['due_today_steps'] = $am ? $am['due_today_steps'] : [];
+
+            if ($filter === 'red_alert' && $r['red_alert_count'] <= 0) {
+                continue;
+            }
+            $filtered[] = $r;
         }
-        jsonResponse(['success' => true, 'stages' => PRODUCTION_STAGES, 'jobs' => $rows]);
+        jsonResponse(['success' => true, 'stages' => PRODUCTION_STAGES, 'jobs' => $filtered]);
     }
 
     // GET /api/production/jobs/by-job-id/:jobId
@@ -233,6 +255,10 @@ function handleProductionRoutes(string $method, array $segments): void {
             $hasActual = array_key_exists('actual_date', $item);
             $planDate = $hasPlan ? (string)($item['planning_date'] ?? '') : null;
             $actualDate = $hasActual ? (string)($item['actual_date'] ?? '') : null;
+            if (!$hasActual && array_key_exists('mark_done', $item)) {
+                $hasActual = true;
+                $actualDate = !empty($item['mark_done']) ? date('d.m.y') : '';
+            }
             $notes = array_key_exists('notes', $item) ? (string)($item['notes'] ?? '') : null;
             $summary = updateOrderProcessStepPhp(
                 $pdo,

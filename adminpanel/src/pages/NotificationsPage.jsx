@@ -3,15 +3,28 @@ import { useNavigate } from 'react-router-dom';
 import { apiRequest } from '../api';
 
 const TYPE_META = {
+  process_red_alert: { label: 'RED ALERT (5 PM Missed)', badgeClass: 'badge-danger', icon: '🔴' },
+  process_due: { label: 'Process Scheduled', badgeClass: 'badge-warning', icon: '📅' },
+  custom_reminder: { label: 'Scheduled Reminder', badgeClass: 'badge-stage', icon: '🔔' },
   pre_delivery_2d: { label: '2-Day Pre-Delivery Alert', badgeClass: 'badge-warning', icon: '⏰' },
   delivery_reached: { label: 'Delivery Reached (Incomplete)', badgeClass: 'badge-danger', icon: '🚨' },
   order_assigned: { label: 'Production Assigned', badgeClass: 'badge-stage', icon: '🛠️' },
 };
 
+function normalizeNotifType(n) {
+  if (n?.base_type) return n.base_type;
+  const t = String(n?.type || '');
+  if (t.startsWith('process_red_alert')) return 'process_red_alert';
+  if (t.startsWith('process_due')) return 'process_due';
+  if (t.startsWith('custom_reminder')) return 'custom_reminder';
+  return t;
+}
+
 export default function NotificationsPage() {
   const navigate = useNavigate();
   const [notifications, setNotifications] = useState([]);
   const [watchOrders, setWatchOrders] = useState([]);
+  const [redAlerts, setRedAlerts] = useState([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -24,6 +37,7 @@ export default function NotificationsPage() {
       const data = await apiRequest('/notifications');
       setNotifications(data.notifications || []);
       setWatchOrders(data.scheduled_watch_orders || []);
+      setRedAlerts(data.red_alerts || []);
       setUnreadCount(Number(data.unread_count || 0));
     } catch (err) {
       setError(err.message);
@@ -85,6 +99,10 @@ export default function NotificationsPage() {
 
       <div className="kpi-grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))' }}>
         <div className="kpi-card">
+          <div className="label">Active Process Red Alerts (&gt;5 PM)</div>
+          <div className="value" style={{ color: '#d13b34' }}>{redAlerts.length}</div>
+        </div>
+        <div className="kpi-card">
           <div className="label">Unread Notifications</div>
           <div className="value" style={{ color: '#6b3e1d' }}>{unreadCount}</div>
         </div>
@@ -97,6 +115,62 @@ export default function NotificationsPage() {
           <div className="value" style={{ color: '#c87a12' }}>{dueSoonCount}</div>
         </div>
       </div>
+
+      {redAlerts.length > 0 && (
+        <div
+          className="card"
+          style={{
+            marginTop: 16,
+            border: '1.5px solid #d13b34',
+            background: '#fff5f5',
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+            <h3 style={{ color: '#b83227', margin: 0 }}>
+              🔴 Active Process Red Alerts — Not Completed Before 5:00 PM ({redAlerts.length})
+            </h3>
+            <span style={{ fontSize: 12, color: '#991b1b', fontWeight: 600 }}>
+              Clears automatically when marked Done in Production App
+            </span>
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            {redAlerts.map((ra, idx) => (
+              <div
+                key={`${ra.order_id}-${ra.s_no}-${idx}`}
+                style={{
+                  background: '#ffffff',
+                  border: '1px solid rgba(209,59,52,0.35)',
+                  borderRadius: 10,
+                  padding: '10px 12px',
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  gap: 10,
+                  flexWrap: 'wrap',
+                }}
+              >
+                <div>
+                  <div style={{ fontWeight: 700, color: '#991b1b' }}>
+                    {ra.job_id} • #{ra.s_no} {ra.process_name}
+                  </div>
+                  <div style={{ fontSize: 12.5, color: '#5b4e43' }}>
+                    Set Date: {ra.planning_date || ra.planned_date_iso}
+                    {ra.customer_name ? ` • ${ra.customer_name}` : ''}
+                    {ra.assigned_production_user_name ? ` • Assigned: ${ra.assigned_production_user_name}` : ''}
+                    {ra.production_place ? ` • Place: ${ra.production_place}` : ''}
+                  </div>
+                </div>
+                <button
+                  className="btn btn-outline btn-sm"
+                  onClick={() => navigate(`/orders?search=${encodeURIComponent(ra.job_id || '')}`)}
+                >
+                  Open {ra.job_id}
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       <div className="two-col" style={{ marginTop: 18 }}>
         <div className="card">
@@ -111,7 +185,8 @@ export default function NotificationsPage() {
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               {notifications.map((n) => {
-                const meta = TYPE_META[n.type] || { label: n.type, badgeClass: 'badge-stage', icon: '🔔' };
+                const nType = normalizeNotifType(n);
+                const meta = TYPE_META[nType] || { label: nType, badgeClass: 'badge-stage', icon: '🔔' };
                 const unread = !Number(n.is_read);
                 return (
                   <div

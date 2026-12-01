@@ -6,6 +6,7 @@ import '../../services/api_service.dart';
 import '../../services/pdf_service.dart';
 import '../../widgets/door_pictorial_guide.dart';
 import '../../widgets/ui_kit.dart';
+import '../shared/order_process_schedule_screen.dart';
 
 class AiCombinerTab extends StatefulWidget {
   const AiCombinerTab({super.key});
@@ -554,6 +555,8 @@ class _AiCombinerTabState extends State<AiCombinerTab> {
         ),
       );
 
+      final createdOrderId = int.tryParse('${createdOrder['id']}');
+
       showDialog(
         context: context,
         builder: (ctx) => AlertDialog(
@@ -575,20 +578,75 @@ class _AiCombinerTabState extends State<AiCombinerTab> {
               if (savedPlace.isNotEmpty) Text('Production Place: $savedPlace'),
               const SizedBox(height: 8),
               Text('Customer can track live progress in the Customer App using mobile: ${createdOrder['customer_mobile']}'),
+              if (createdOrderId != null) ...[
+                const SizedBox(height: 14),
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFFF8EE),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: AppTheme.brass.withValues(alpha: 0.6)),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Row(
+                        children: [
+                          Icon(Icons.calendar_month_rounded, size: 17, color: AppTheme.woodPrimary),
+                          SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              'Next Step: Set Process Dates & Notifications',
+                              style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: AppTheme.woodDark),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      const Text(
+                        'Set target dates for every process and schedule alerts for Production Team & Owner App.',
+                        style: TextStyle(fontSize: 11.5, color: AppTheme.textMuted),
+                      ),
+                      const SizedBox(height: 8),
+                      SizedBox(
+                        width: double.infinity,
+                        child: ElevatedButton.icon(
+                          style: ElevatedButton.styleFrom(backgroundColor: AppTheme.woodPrimary),
+                          onPressed: () {
+                            Navigator.pop(ctx);
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => OrderProcessScheduleScreen(
+                                  orderId: createdOrderId,
+                                  initialJobId: createdOrder['job_id']?.toString(),
+                                  editable: true,
+                                ),
+                              ),
+                            );
+                          },
+                          icon: const Icon(Icons.notifications_active_rounded, size: 18),
+                          label: const Text('Set Process Dates & Notifications'),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ],
           ),
           actions: [
             TextButton(
               onPressed: () => PdfService.printCustomerCopy(createdOrder, context: ctx),
-              child: const Text('Print Customer Copy'),
+              child: const Text('Customer Copy'),
             ),
             TextButton(
               onPressed: () => PdfService.printWorkshopJobSheet(createdOrder, context: ctx),
-              child: const Text('Print Workshop Sheet'),
+              child: const Text('Workshop Sheet'),
             ),
-            ElevatedButton(
+            TextButton(
               onPressed: () => Navigator.pop(ctx),
-              child: const Text('OK'),
+              child: const Text('Later'),
             ),
           ],
         ),
@@ -1348,7 +1406,27 @@ class _AiCombinerTabState extends State<AiCombinerTab> {
                         const SizedBox(height: 8),
                         Wrap(
                           spacing: 8,
+                          runSpacing: 8,
                           children: [
+                            if (int.tryParse('${_lastSavedOrder!['id']}') != null)
+                              ElevatedButton.icon(
+                                style: ElevatedButton.styleFrom(backgroundColor: AppTheme.woodPrimary),
+                                onPressed: () {
+                                  final oid = int.parse('${_lastSavedOrder!['id']}');
+                                  Navigator.push(
+                                    context,
+                                    MaterialPageRoute(
+                                      builder: (_) => OrderProcessScheduleScreen(
+                                        orderId: oid,
+                                        initialJobId: _lastSavedOrder!['job_id']?.toString(),
+                                        editable: true,
+                                      ),
+                                    ),
+                                  );
+                                },
+                                icon: const Icon(Icons.calendar_month_rounded, size: 16),
+                                label: const Text('Set Process Dates & Alerts'),
+                              ),
                             OutlinedButton.icon(
                               onPressed: () => PdfService.printCustomerCopy(_lastSavedOrder!, context: context),
                               icon: const Icon(Icons.picture_as_pdf_rounded, size: 16),

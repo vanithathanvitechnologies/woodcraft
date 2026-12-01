@@ -37,6 +37,12 @@ function attachOrderRelationsPhp(PDO $pdo, array $order): array {
     $order['progress_photos'] = $pStmt->fetchAll();
     $order['process_steps'] = getOrderProcessStepsPhp($pdo, (int)$order['id'], false, $order);
     $order['process_summary'] = summarizeProcessProgressPhp($order['process_steps']);
+    $order['process_planned_count'] = $order['process_summary']['planned_count'];
+    $order['red_alert_count'] = $order['process_summary']['red_alert_count'];
+    $order['red_alert_steps'] = $order['process_summary']['red_alert_steps'];
+    $order['due_today_count'] = $order['process_summary']['due_today_count'];
+    $order['due_today_steps'] = $order['process_summary']['due_today_steps'];
+    $order['scheduled_notifications'] = getOrderScheduledNotificationsPhp($pdo, (int)$order['id']);
     return attachAiStyleGuideMetaPhp($order);
 }
 
@@ -87,6 +93,161 @@ function handleOrdersRoutes(string $method, array $segments): void {
     }
 
     $id = isset($segments[0]) && is_numeric($segments[0]) ? (int)$segments[0] : null;
+
+    // POST / PUT / PATCH /api/orders/:id/process-schedule — Sales/Admin sets dates & notification preferences for processes 6..36
+    if (in_array($method, ['POST', 'PUT', 'PATCH'], true) && $id !== null && ($segments[1] ?? '') === 'process-schedule') {
+        if (!in_array((string)($authUser['role'] ?? ''), ['sales', 'admin'], true)) {
+            jsonResponse(['success' => false, 'message' => 'Only Sales Team or Admin can set process dates & notifications'], 403);
+        }
+        $chk = $pdo->prepare('SELECT id FROM orders WHERE id = ? LIMIT 1');
+        $chk->execute([$id]);
+        if (!$chk->fetch()) {
+            jsonResponse(['success' => false, 'message' => 'Order not found'], 404);
+        }
+
+        $body = getJsonBody();
+        $stepsInput = [];
+        if (!empty($body['steps']) && is_array($body['steps'])) {
+            $stepsInput = $body['steps'];
+        } elseif (!empty($body['s_no'])) {
+            $stepsInput = [$body];
+        } else {
+            jsonResponse(['success' => false, 'message' => 'steps array is required'], 400);
+        }
+
+        try {
+            $summary = saveOrderProcessSchedulePhp($pdo, $id, $stepsInput, (int)$authUser['id']);
+            syncDeliveryNotificationsPhp($pdo);
+        } catch (InvalidArgumentException $ie) {
+            jsonResponse(['success' => false, 'message' => $ie->getMessage()], 400);
+        }
+
+        $get = $pdo->prepare(
+            'SELECT o.*, c.name AS customer_name, c.mobile AS customer_mobile, c.delivery_address AS customer_address,
+                    u.name AS sales_user_name, pu.name AS assigned_production_user_name,
+                    DATEDIFF(o.expected_delivery_date, CURDATE()) AS days_left
+             FROM orders o
+             JOIN customers c ON c.id = o.customer_id
+             LEFT JOIN users u ON u.id = o.sales_user_id
+             LEFT JOIN users pu ON pu.id = o.assigned_production_user_id
+             WHERE o.id = ? LIMIT 1'
+        );
+        $get->execute([$id]);
+        $updatedOrder = $get->fetch();
+        jsonResponse([
+            'success' => true,
+            'message' => 'Process dates & notification schedule saved',
+            'summary' => $summary,
+            'order' => attachOrderRelationsPhp($pdo, $updatedOrder),
+        ]);
+    }
+
+    // GET /api/orders/:id/notifications — List scheduled custom notifications for an order
+    if ($method === 'GET' && $id !== null && ($segments[1] ?? '') === 'notifications' && !isset($segments[2])) {
+        jsonResponse([
+            'success' => true,
+            'scheduled_notifications' => getOrderScheduledNotificationsPhp($pdo, $id),
+        ]);
+    }
+
+    // POST /api/orders/:id/notifications — Sales/Admin creates a scheduled notification for a date (to Production Team & Owner App)
+    if ($method === 'POST' && $id !== null && ($segments[1] ?? '') === 'notifications' && !isset($segments[2])) {
+        if (!in_array((string)($authUser['role'] ?? ''), ['sales', 'admin'], true)) {
+            jsonResponse(['success' => false, 'message' => 'Only Sales Team or Admin can create order notifications'], 403);
+        }
+        $chk = $pdo->prepare('SELECT id, job_id FROM orders WHERE id = ? LIMIT 1');
+        $chk->execute([$id]);
+        $ord = $chk->fetch();
+        if (!$ord) {
+            jsonResponse(['success' => false, 'message' => 'Order not found'], 404);
+        }
+
+        $body = getJsonBody();
+        $notifyDateIso = parseProcessDateToIsoPhp((string)($body['notify_date'] ?? ''));
+        if ($notifyDateIso === null) {
+            jsonResponse(['success' => false, 'message' => 'Valid notification date (YYYY-MM-DD) is required'], 400);
+        }
+
+        $processSno = !empty($body['process_s_no']) ? (int)$body['process_s_no'] : null;
+        if ($processSno !== null && ($processSno < 6 || $processSno > 36)) {
+            $processSno = null;
+        }
+        $processName = trim((string)($body['process_name'] ?? ''));
+        if ($processSno !== null && $processName === '' && isset(TRACKABLE_PROCESS_STEPS[$processSno])) {
+            $processName = TRACKABLE_PROCESS_STEPS[$processSno];
+        }
+
+        $title = trim((string)($body['title'] ?? ''));
+        if ($title === '') {
+            $title = $processName !== '' ? "Process Reminder: $processName" : "Scheduled Reminder";
+        }
+        $message = trim((string)($body['message'] ?? ''));
+        if ($message === '') {
+            $message = $processName !== ''
+                ? "Scheduled reminder for $processName on " . formatProcessShortDatePhp($notifyDateIso) . ". Please complete before 5:00 PM."
+                : "Scheduled order reminder for " . formatProcessShortDatePhp($notifyDateIso) . ".";
+        }
+
+        $sendProd = array_key_exists('send_to_production', $body) ? (!empty($body['send_to_production']) ? 1 : 0) : 1;
+        $sendOwner = array_key_exists('send_to_owner', $body) ? (!empty($body['send_to_owner']) ? 1 : 0) : 1;
+        if (!$sendProd && !$sendOwner) {
+            jsonResponse(['success' => false, 'message' => 'Select at least one recipient (Production Team or Owner App)'], 400);
+        }
+
+        $ins = $pdo->prepare(
+            'INSERT INTO order_scheduled_notifications
+               (order_id, process_s_no, process_name, notify_date, title, message, send_to_production, send_to_owner, created_by)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+        );
+        $ins->execute([
+            $id,
+            $processSno,
+            $processName !== '' ? $processName : null,
+            $notifyDateIso,
+            $title,
+            $message,
+            $sendProd,
+            $sendOwner,
+            (int)$authUser['id'],
+        ]);
+        $createdId = (int)$pdo->lastInsertId();
+
+        // Sync immediately so notifications scheduled for today (or earlier) send right away!
+        syncDeliveryNotificationsPhp($pdo);
+
+        $getStmt = $pdo->prepare('SELECT * FROM order_scheduled_notifications WHERE id = ? LIMIT 1');
+        $getStmt->execute([$createdId]);
+        $created = $getStmt->fetch();
+
+        jsonResponse([
+            'success' => true,
+            'message' => !empty($created['is_sent'])
+                ? 'Notification created and sent immediately to selected teams!'
+                : "Notification scheduled for $notifyDateIso!",
+            'notification' => $created,
+            'scheduled_notifications' => getOrderScheduledNotificationsPhp($pdo, $id),
+        ], 201);
+    }
+
+    // DELETE /api/orders/:id/notifications/:notifId (or POST .../delete)
+    if (
+        $id !== null &&
+        ($segments[1] ?? '') === 'notifications' &&
+        isset($segments[2]) &&
+        is_numeric($segments[2]) &&
+        ($method === 'DELETE' || ($method === 'POST' && ($segments[3] ?? '') === 'delete'))
+    ) {
+        if (!in_array((string)($authUser['role'] ?? ''), ['sales', 'admin'], true)) {
+            jsonResponse(['success' => false, 'message' => 'Only Sales Team or Admin can remove scheduled notifications'], 403);
+        }
+        $notifId = (int)$segments[2];
+        $pdo->prepare('DELETE FROM order_scheduled_notifications WHERE id = ? AND order_id = ?')->execute([$notifId, $id]);
+        jsonResponse([
+            'success' => true,
+            'message' => 'Scheduled notification removed',
+            'scheduled_notifications' => getOrderScheduledNotificationsPhp($pdo, $id),
+        ]);
+    }
 
     // POST /api/orders/:id/dispatch
     if ($method === 'POST' && $id !== null && ($segments[1] ?? '') === 'dispatch') {
@@ -187,8 +348,13 @@ function handleOrdersRoutes(string $method, array $segments): void {
         $stmt->execute($params);
         $rows = $stmt->fetchAll();
 
+        syncDeliveryNotificationsPhp($pdo);
+        $alertMap = getOrderRedAlertMapPhp($pdo, array_column($rows, 'id'));
+        $redAlertOnly = ($_GET['red_alert_only'] ?? '') === 'true';
+
         $today = date('Y-m-d');
-        foreach ($rows as &$r) {
+        $filtered = [];
+        foreach ($rows as $r) {
             $r['reference_design_ids'] = parseJsonField($r['reference_design_ids'] ?? null, []);
             $r['reference_elements'] = parseJsonField($r['reference_elements'] ?? null, []);
             $stageNum = (int)$r['current_stage'];
@@ -200,12 +366,24 @@ function handleOrdersRoutes(string $method, array $segments): void {
             $r['is_delayed'] = $isReached;
             $r['is_due_soon'] = $isPending && !$isReached && $daysLeft <= 2;
             $r['process_total_steps'] = count(TRACKABLE_PROCESS_STEPS);
+
+            $am = $alertMap[(int)$r['id']] ?? null;
+            $r['process_planned_count'] = $am ? $am['process_planned_count'] : 0;
+            $r['red_alert_count'] = $am ? $am['red_alert_count'] : 0;
+            $r['red_alert_steps'] = $am ? $am['red_alert_steps'] : [];
+            $r['due_today_count'] = $am ? $am['due_today_count'] : 0;
+            $r['due_today_steps'] = $am ? $am['due_today_steps'] : [];
+
+            if ($redAlertOnly && $r['red_alert_count'] <= 0) {
+                continue;
+            }
+            $filtered[] = $r;
         }
-        jsonResponse(['success' => true, 'orders' => $rows]);
+        jsonResponse(['success' => true, 'orders' => $filtered]);
     }
 
     // GET /api/orders/:id
-    if ($method === 'GET' && $id !== null) {
+    if ($method === 'GET' && $id !== null && !isset($segments[1])) {
         $stmt = $pdo->prepare(
             'SELECT o.*,
                     c.name AS customer_name,
@@ -345,7 +523,7 @@ function handleOrdersRoutes(string $method, array $segments): void {
     }
 
     // PUT /api/orders/:id
-    if ($method === 'PUT' && $id !== null) {
+    if ($method === 'PUT' && $id !== null && !isset($segments[1])) {
         $body = getJsonBody();
         $fields = [];
         $params = [];

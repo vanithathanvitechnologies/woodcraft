@@ -22,21 +22,23 @@ class _ProductionHomeScreenState extends State<ProductionHomeScreen> with Single
   String _filter = 'new';
   int _unreadCount = 0;
   int _urgentWatchCount = 0;
+  int _redAlertCount = 0;
+  int _redAlertOrderCount = 0;
   Timer? _notifTimer;
 
   @override
   void initState() {
     super.initState();
-    _tabCtrl = TabController(length: 3, vsync: this);
+    _tabCtrl = TabController(length: 4, vsync: this);
     _tabCtrl.addListener(() {
       if (_tabCtrl.indexIsChanging) return;
-      final filters = ['new', 'in_progress', 'completed'];
+      final filters = ['new', 'in_progress', 'red_alert', 'completed'];
       _filter = filters[_tabCtrl.index];
       _loadJobs();
     });
     _loadJobs();
     _refreshNotifications();
-    _notifTimer = Timer.periodic(const Duration(seconds: 45), (_) => _refreshNotifications());
+    _notifTimer = Timer.periodic(const Duration(seconds: 30), (_) => _refreshNotifications());
   }
 
   @override
@@ -53,6 +55,8 @@ class _ProductionHomeScreenState extends State<ProductionHomeScreen> with Single
       setState(() {
         _unreadCount = feed.unreadCount;
         _urgentWatchCount = feed.dueReachedCount + feed.dueSoonCount;
+        _redAlertCount = feed.redAlertCount;
+        _redAlertOrderCount = feed.redAlertOrderCount;
       });
     } catch (_) {}
   }
@@ -168,15 +172,50 @@ class _ProductionHomeScreenState extends State<ProductionHomeScreen> with Single
           indicatorColor: AppTheme.brass,
           labelColor: Colors.white,
           unselectedLabelColor: Colors.white70,
-          tabs: const [
-            Tab(icon: Icon(Icons.fiber_new_rounded, size: 18), text: 'New'),
-            Tab(icon: Icon(Icons.build_circle_rounded, size: 18), text: 'In Progress'),
-            Tab(icon: Icon(Icons.verified_rounded, size: 18), text: 'Completed'),
+          labelStyle: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
+          tabs: [
+            const Tab(icon: Icon(Icons.fiber_new_rounded, size: 18), text: 'New'),
+            const Tab(icon: Icon(Icons.build_circle_rounded, size: 18), text: 'In Progress'),
+            Tab(
+              icon: Icon(
+                Icons.notification_important_rounded,
+                size: 18,
+                color: _redAlertCount > 0 ? const Color(0xFFFF8A80) : null,
+              ),
+              text: _redAlertCount > 0 ? 'Red Alert ($_redAlertOrderCount)' : 'Red Alert',
+            ),
+            const Tab(icon: Icon(Icons.verified_rounded, size: 18), text: 'Completed'),
           ],
         ),
       ),
       body: Column(
         children: [
+          if (_redAlertCount > 0)
+            Material(
+              color: AppTheme.danger,
+              child: InkWell(
+                onTap: () => _tabCtrl.animateTo(2),
+                child: Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.notification_important_rounded, color: Colors.white, size: 20),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'RED ALERT: $_redAlertCount overdue process(es) in $_redAlertOrderCount job(s) missed 5:00 PM! Mark Done to clear.',
+                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Colors.white),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      const Text('Open ->',
+                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w900, color: Colors.white)),
+                    ],
+                  ),
+                ),
+              ),
+            ),
           if (_unreadCount > 0 || _urgentWatchCount > 0)
             Material(
               color: const Color(0xFFFFF4E5),
@@ -195,7 +234,7 @@ class _ProductionHomeScreenState extends State<ProductionHomeScreen> with Single
                       Expanded(
                         child: Text(
                           _unreadCount > 0
-                              ? '$_unreadCount unread alert(s) • Check 2-day delivery reminders & assigned jobs'
+                              ? '$_unreadCount unread alert(s) • Process schedules, 5 PM red alerts & delivery reminders'
                               : '$_urgentWatchCount incomplete job(s) due within 2 days / reached',
                           style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppTheme.woodDark),
                         ),
@@ -243,6 +282,12 @@ class _ProductionHomeScreenState extends State<ProductionHomeScreen> with Single
                             final stage = int.tryParse('${j['current_stage']}') ?? 1;
                             final doneSteps = int.tryParse('${j['process_done_count']}') ?? 0;
                             final totalSteps = int.tryParse('${j['process_total_steps']}') ?? 31;
+                            final plannedSteps = int.tryParse('${j['process_planned_count']}') ?? 0;
+                            final redAlertCount = int.tryParse('${j['red_alert_count']}') ?? 0;
+                            final redSteps = (j['red_alert_steps'] as List?) ?? [];
+                            final dueTodayCount = int.tryParse('${j['due_today_count']}') ?? 0;
+                            final hasRedAlert = redAlertCount > 0;
+                            final firstRedStep = redSteps.isNotEmpty && redSteps.first is Map ? redSteps.first as Map : null;
                             final pColor = UiKit.priorityColor(j['priority']?.toString());
                             final prodPlace = (j['production_place'] ?? '').toString().trim();
                             final isReached = j['is_delivery_reached'] == true;
@@ -262,8 +307,58 @@ class _ProductionHomeScreenState extends State<ProductionHomeScreen> with Single
                                 _loadJobs();
                                 _refreshNotifications();
                               },
-                              child: UiKit.cardContainer(
-                                child: Row(
+                              child: Container(
+                                margin: const EdgeInsets.only(bottom: 12),
+                                padding: const EdgeInsets.all(14),
+                                decoration: BoxDecoration(
+                                  color: hasRedAlert ? const Color(0xFFFFF5F5) : Colors.white,
+                                  borderRadius: BorderRadius.circular(18),
+                                  border: Border.all(
+                                    color: hasRedAlert ? AppTheme.danger : AppTheme.border,
+                                    width: hasRedAlert ? 1.8 : 1,
+                                  ),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: (hasRedAlert ? AppTheme.danger : AppTheme.woodDark).withValues(alpha: 0.06),
+                                      blurRadius: 12,
+                                      offset: const Offset(0, 4),
+                                    ),
+                                  ],
+                                ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    if (hasRedAlert)
+                                      Container(
+                                        width: double.infinity,
+                                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                        margin: const EdgeInsets.only(bottom: 10),
+                                        decoration: BoxDecoration(
+                                          color: AppTheme.danger,
+                                          borderRadius: BorderRadius.circular(10),
+                                        ),
+                                        child: Row(
+                                          children: [
+                                            const Icon(Icons.notification_important_rounded, color: Colors.white, size: 16),
+                                            const SizedBox(width: 6),
+                                            Expanded(
+                                              child: Text(
+                                                firstRedStep != null
+                                                    ? 'RED ALERT ($redAlertCount) • #${firstRedStep['s_no']} ${firstRedStep['process_name']} missed 5 PM!'
+                                                    : 'RED ALERT • $redAlertCount process(es) missed 5 PM deadline!',
+                                                maxLines: 2,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: const TextStyle(
+                                                  color: Colors.white,
+                                                  fontSize: 11.5,
+                                                  fontWeight: FontWeight.w800,
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    Row(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     ClipRRect(
@@ -337,6 +432,18 @@ class _ProductionHomeScreenState extends State<ProductionHomeScreen> with Single
                                                 )
                                               else if (isDueSoon)
                                                 UiKit.iconChip(Icons.schedule_rounded, 'Due in ${daysLeft}d', color: AppTheme.warning),
+                                              if (plannedSteps > 0)
+                                                UiKit.iconChip(
+                                                  Icons.calendar_month_rounded,
+                                                  'Set Dates: $plannedSteps',
+                                                  color: AppTheme.woodPrimary,
+                                                ),
+                                              if (dueTodayCount > 0 && !hasRedAlert)
+                                                UiKit.iconChip(
+                                                  Icons.schedule_rounded,
+                                                  '$dueTodayCount Due Today (<5 PM)',
+                                                  color: AppTheme.warning,
+                                                ),
                                               UiKit.iconChip(
                                                 UiKit.stageIcon(stage),
                                                 'Steps $doneSteps/$totalSteps • ${j['current_stage_name']}',
@@ -359,6 +466,8 @@ class _ProductionHomeScreenState extends State<ProductionHomeScreen> with Single
                                         ],
                                       ),
                                     ),
+                                  ],
+                                ),
                                   ],
                                 ),
                               ),

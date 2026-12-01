@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:intl/intl.dart';
 import '../../core/app_theme.dart';
 import '../../services/api_service.dart';
 import '../../services/pdf_service.dart';
@@ -20,6 +21,64 @@ class _ProductionJobDetailScreenState extends State<ProductionJobDetailScreen> {
   bool _loading = true;
   bool _updating = false;
   int? _busyProcessSno;
+  final GlobalKey _specsSectionKey = GlobalKey();
+
+  String _todayShort() => DateFormat('dd.MM.yy').format(DateTime.now());
+
+  DateTime? _parseStepDate(Map<String, dynamic> row) {
+    final iso = (row['planned_date_iso'] ?? '').toString().trim();
+    if (iso.isNotEmpty && iso != 'null') {
+      final dt = DateTime.tryParse(iso);
+      if (dt != null) return DateTime(dt.year, dt.month, dt.day);
+    }
+    final raw = (row['planning_date'] ?? '').toString().trim();
+    if (raw.isEmpty || raw == '-' || raw == 'null') return null;
+    final direct = DateTime.tryParse(raw);
+    if (direct != null) return DateTime(direct.year, direct.month, direct.day);
+    final m = RegExp(r'^(\d{1,2})[./-](\d{1,2})[./-](\d{2,4})$').firstMatch(raw);
+    if (m != null) {
+      final d = int.tryParse(m.group(1)!) ?? 0;
+      final mo = int.tryParse(m.group(2)!) ?? 0;
+      var y = int.tryParse(m.group(3)!) ?? 0;
+      if (y < 100) y += 2000;
+      if (y >= 2000 && mo >= 1 && mo <= 12 && d >= 1 && d <= 31) {
+        return DateTime(y, mo, d);
+      }
+    }
+    return null;
+  }
+
+  bool _isStepDone(Map<String, dynamic> row) {
+    final a = (row['actual_date'] ?? '').toString().trim();
+    return row['is_done'] == true || (a.isNotEmpty && a != '-' && a != 'null');
+  }
+
+  bool _isStepRedAlert(Map<String, dynamic> row) {
+    if (_isStepDone(row)) return false;
+    if (row['is_red_alert'] == true) return true;
+    final d = _parseStepDate(row);
+    if (d == null) return false;
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    return d.isBefore(today) || (d == today && now.hour >= 17);
+  }
+
+  bool _isStepDueToday(Map<String, dynamic> row) {
+    if (_isStepDone(row) || _isStepRedAlert(row)) return false;
+    if (row['is_due_today'] == true) return true;
+    final d = _parseStepDate(row);
+    if (d == null) return false;
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    return d == today && now.hour < 17;
+  }
+
+  void _scrollToSpecs() {
+    final ctx = _specsSectionKey.currentContext;
+    if (ctx != null) {
+      Scrollable.ensureVisible(ctx, duration: const Duration(milliseconds: 350), curve: Curves.easeOut);
+    }
+  }
 
   @override
   void initState() {
@@ -189,6 +248,13 @@ class _ProductionJobDetailScreenState extends State<ProductionJobDetailScreen> {
     final job = _job!;
     final refDesigns = (job['reference_designs'] as List?) ?? [];
     final photos = (job['progress_photos'] as List?) ?? [];
+    final processSteps = ((job['process_steps'] as List?) ?? [])
+        .whereType<Map>()
+        .map((e) => Map<String, dynamic>.from(e))
+        .toList();
+    final trackableSteps = processSteps.where((s) => (int.tryParse('${s['s_no']}') ?? 0) >= 6).toList();
+    final redAlertSteps = trackableSteps.where(_isStepRedAlert).toList();
+    final dueTodaySteps = trackableSteps.where(_isStepDueToday).toList();
     final aiUrl = ApiService.instance.mediaUrl(job['ai_output_image_url']?.toString());
 
     return Scaffold(
@@ -197,10 +263,17 @@ class _ProductionJobDetailScreenState extends State<ProductionJobDetailScreen> {
           children: [
             const Icon(Icons.handyman_rounded, color: AppTheme.brass, size: 20),
             const SizedBox(width: 8),
-            Text('Job ${job['job_id']}', style: const TextStyle(fontWeight: FontWeight.w800)),
+            Expanded(
+              child: Text('Job ${job['job_id']}', overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w800)),
+            ),
           ],
         ),
         actions: [
+          IconButton(
+            tooltip: 'Jump to Door Design & Specs',
+            onPressed: _scrollToSpecs,
+            icon: const Icon(Icons.architecture_rounded),
+          ),
           IconButton(
             tooltip: 'Reprint Technical Job Sheet',
             onPressed: () => PdfService.printWorkshopJobSheet(job, context: context),
@@ -256,6 +329,181 @@ class _ProductionJobDetailScreenState extends State<ProductionJobDetailScreen> {
             ),
             const SizedBox(height: 12),
 
+            // Persistent RED ALERT Card — stays visible until overdue process(es) are marked Done
+            if (redAlertSteps.isNotEmpty)
+              Container(
+                margin: const EdgeInsets.only(bottom: 12),
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFFEBEE),
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: AppTheme.danger, width: 1.8),
+                  boxShadow: [
+                    BoxShadow(
+                      color: AppTheme.danger.withValues(alpha: 0.14),
+                      blurRadius: 12,
+                      offset: const Offset(0, 4),
+                    ),
+                  ],
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(7),
+                          decoration: const BoxDecoration(color: AppTheme.danger, shape: BoxShape.circle),
+                          child: const Icon(Icons.notification_important_rounded, color: Colors.white, size: 18),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'RED ALERT • ${redAlertSteps.length} Process(es) Overdue (Past 5:00 PM)',
+                                style: const TextStyle(color: AppTheme.danger, fontWeight: FontWeight.w900, fontSize: 13.5),
+                              ),
+                              const Text(
+                                'Alert stays active in Production & Sales Apps until marked Done.',
+                                style: TextStyle(fontSize: 11, color: Color(0xFF7F1D1D)),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    ...redAlertSteps.map((rs) {
+                      final sNo = int.tryParse('${rs['s_no']}') ?? 0;
+                      final isBusy = _busyProcessSno == sNo;
+                      final planDisp = (rs['planning_date'] ?? rs['planned_date_iso'] ?? '-').toString();
+                      return Container(
+                        margin: const EdgeInsets.only(bottom: 8),
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(11),
+                          border: Border.all(color: AppTheme.danger.withValues(alpha: 0.45)),
+                        ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    '#$sNo. ${rs['process_name']}',
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w800,
+                                      fontSize: 12.5,
+                                      color: Color(0xFF991B1B),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    'Set Date: $planDisp • Missed 5:00 PM deadline',
+                                    style: const TextStyle(fontSize: 11, color: AppTheme.danger, fontWeight: FontWeight.w600),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            ElevatedButton.icon(
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: AppTheme.success,
+                                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                                visualDensity: VisualDensity.compact,
+                              ),
+                              onPressed: isBusy ? null : () => _updateProcessStep(sNo, actualDate: _todayShort()),
+                              icon: isBusy
+                                  ? const SizedBox(
+                                      width: 14,
+                                      height: 14,
+                                      child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                                    )
+                                  : const Icon(Icons.check_circle_rounded, size: 16),
+                              label: const Text('Done', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
+                            ),
+                          ],
+                        ),
+                      );
+                    }),
+                  ],
+                ),
+              ),
+
+            // Today's Scheduled Processes (Before 5:00 PM)
+            if (dueTodaySteps.isNotEmpty)
+              Container(
+                margin: const EdgeInsets.only(bottom: 12),
+                padding: const EdgeInsets.all(13),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFFF8E6),
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: AppTheme.warning.withValues(alpha: 0.65), width: 1.2),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        const Icon(Icons.schedule_rounded, color: AppTheme.warning, size: 20),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'Due Today (${dueTodaySteps.length}) — Complete before 5:00 PM',
+                            style: const TextStyle(color: AppTheme.woodDark, fontWeight: FontWeight.w800, fontSize: 13),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    ...dueTodaySteps.map((ds) {
+                      final sNo = int.tryParse('${ds['s_no']}') ?? 0;
+                      final isBusy = _busyProcessSno == sNo;
+                      return Container(
+                        margin: const EdgeInsets.only(bottom: 6),
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: AppTheme.warning.withValues(alpha: 0.4)),
+                        ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                '#$sNo. ${ds['process_name']} (${ds['planning_date'] ?? 'Today'})',
+                                style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            ElevatedButton.icon(
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: AppTheme.success,
+                                padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
+                                visualDensity: VisualDensity.compact,
+                              ),
+                              onPressed: isBusy ? null : () => _updateProcessStep(sNo, actualDate: _todayShort()),
+                              icon: isBusy
+                                  ? const SizedBox(
+                                      width: 14,
+                                      height: 14,
+                                      child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                                    )
+                                  : const Icon(Icons.check_rounded, size: 16),
+                              label: const Text('Done', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
+                            ),
+                          ],
+                        ),
+                      );
+                    }),
+                  ],
+                ),
+              ),
+
             if (job['has_blocker'] == 1)
               Container(
                 margin: const EdgeInsets.only(bottom: 12),
@@ -277,42 +525,78 @@ class _ProductionJobDetailScreenState extends State<ProductionJobDetailScreen> {
                 ),
               ),
 
-            // Zoomable Final AI Output Design
-            if (aiUrl.isNotEmpty)
-              UiKit.cardContainer(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    UiKit.sectionHeader(
-                      Icons.door_front_door_rounded,
-                      'Final AI Output Design',
-                      trailing: UiKit.iconChip(Icons.zoom_in_rounded, 'Tap to Zoom', color: AppTheme.info),
-                    ),
-                    const SizedBox(height: 10),
-                    GestureDetector(
-                      onTap: () => _openZoomViewer(aiUrl),
-                      child: Center(
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(14),
-                          child: Container(
-                            width: double.infinity,
-                            color: Colors.white,
-                            padding: const EdgeInsets.all(10),
-                            child: Image.network(
-                              aiUrl,
-                              height: 320,
-                              fit: BoxFit.contain,
-                              filterQuality: FilterQuality.high,
-                              errorBuilder: (_, __, ___) =>
-                                  const SizedBox(height: 120, child: Icon(Icons.door_front_door_rounded, size: 54)),
-                            ),
-                          ),
-                        ),
+            // 36-Row Process List with Set Dates & One-Tap Done (placed right up front!)
+            UiKit.cardContainer(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  UiKit.sectionHeader(
+                    Icons.playlist_add_check_rounded,
+                    'Process List & Set Dates',
+                    trailing: TextButton.icon(
+                      onPressed: _reportBlocker,
+                      icon: Icon(
+                        job['has_blocker'] == 1 ? Icons.check_circle_rounded : Icons.report_problem_rounded,
+                        size: 16,
+                        color: job['has_blocker'] == 1 ? AppTheme.success : AppTheme.danger,
+                      ),
+                      label: Text(
+                        job['has_blocker'] == 1 ? 'Resolve' : 'Flag Issue',
+                        style: TextStyle(color: job['has_blocker'] == 1 ? AppTheme.success : AppTheme.danger),
                       ),
                     ),
-                  ],
-                ),
+                  ),
+                  const SizedBox(height: 10),
+                  ProcessStepsTable(
+                    steps: processSteps,
+                    editable: true,
+                    busySno: _busyProcessSno,
+                    onUpdateStep: _updateProcessStep,
+                  ),
+                ],
               ),
+            ),
+
+            // Zoomable Final AI Output Design
+            KeyedSubtree(
+              key: _specsSectionKey,
+              child: aiUrl.isNotEmpty
+                  ? UiKit.cardContainer(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          UiKit.sectionHeader(
+                            Icons.door_front_door_rounded,
+                            'Final AI Output Design',
+                            trailing: UiKit.iconChip(Icons.zoom_in_rounded, 'Tap to Zoom', color: AppTheme.info),
+                          ),
+                          const SizedBox(height: 10),
+                          GestureDetector(
+                            onTap: () => _openZoomViewer(aiUrl),
+                            child: Center(
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(14),
+                                child: Container(
+                                  width: double.infinity,
+                                  color: Colors.white,
+                                  padding: const EdgeInsets.all(10),
+                                  child: Image.network(
+                                    aiUrl,
+                                    height: 320,
+                                    fit: BoxFit.contain,
+                                    filterQuality: FilterQuality.high,
+                                    errorBuilder: (_, __, ___) =>
+                                        const SizedBox(height: 120, child: Icon(Icons.door_front_door_rounded, size: 54)),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    )
+                  : const SizedBox.shrink(),
+            ),
 
             // Icon-Referenced Measurements & Technical Specs ONLY
             UiKit.cardContainer(
@@ -459,38 +743,6 @@ class _ProductionJobDetailScreenState extends State<ProductionJobDetailScreen> {
                   ],
                 ),
               ),
-
-            // 36-Row Process List Updater (Rows 1-5 Auto-filled, Rows 6-36 Editable)
-            UiKit.cardContainer(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  UiKit.sectionHeader(
-                    Icons.playlist_add_check_rounded,
-                    'Production Process Sheet (36 Steps)',
-                    trailing: TextButton.icon(
-                      onPressed: _reportBlocker,
-                      icon: Icon(
-                        job['has_blocker'] == 1 ? Icons.check_circle_rounded : Icons.report_problem_rounded,
-                        size: 16,
-                        color: job['has_blocker'] == 1 ? AppTheme.success : AppTheme.danger,
-                      ),
-                      label: Text(
-                        job['has_blocker'] == 1 ? 'Resolve' : 'Flag Issue',
-                        style: TextStyle(color: job['has_blocker'] == 1 ? AppTheme.success : AppTheme.danger),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  ProcessStepsTable(
-                    steps: (job['process_steps'] as List?) ?? [],
-                    editable: true,
-                    busySno: _busyProcessSno,
-                    onUpdateStep: _updateProcessStep,
-                  ),
-                ],
-              ),
-            ),
 
             // Workshop Progress Photo Upload
             UiKit.cardContainer(

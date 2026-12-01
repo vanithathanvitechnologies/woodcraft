@@ -4,6 +4,7 @@ import '../../core/app_theme.dart';
 import '../../services/api_service.dart';
 import '../../widgets/process_steps_table.dart';
 import '../../widgets/ui_kit.dart';
+import 'order_process_schedule_screen.dart';
 
 class LiveProductionTrackerTab extends StatefulWidget {
   const LiveProductionTrackerTab({super.key});
@@ -18,6 +19,7 @@ class _LiveProductionTrackerTabState extends State<LiveProductionTrackerTab> {
   bool _onlyPending = false;
   bool _onlyDelayed = false;
   bool _onlyBlockers = false;
+  bool _onlyRedAlerts = false;
 
   @override
   void initState() {
@@ -32,6 +34,7 @@ class _LiveProductionTrackerTabState extends State<LiveProductionTrackerTab> {
       if (_onlyPending) params.add('pending_only=true');
       if (_onlyDelayed) params.add('due_reached_only=true');
       if (_onlyBlockers) params.add('blocker_only=true');
+      if (_onlyRedAlerts) params.add('red_alert_only=true');
       final qs = params.isNotEmpty ? '?${params.join('&')}' : '';
       final data = await ApiService.instance.get('/orders$qs');
       setState(() => _orders = (data['orders'] as List?) ?? []);
@@ -63,6 +66,10 @@ class _LiveProductionTrackerTabState extends State<LiveProductionTrackerTab> {
       final history = (order['stage_history'] as List?) ?? [];
       final photos = (order['progress_photos'] as List?) ?? [];
       final processSteps = (order['process_steps'] as List?) ?? [];
+      final redAlertCount = int.tryParse('${order['red_alert_count']}') ?? 0;
+      final redAlertSteps = (order['red_alert_steps'] as List?) ?? [];
+      final role = ApiService.instance.role.toLowerCase();
+      final canSchedule = role == 'sales' || role == 'admin';
       showModalBottomSheet(
         context: context,
         isScrollControlled: true,
@@ -98,6 +105,41 @@ class _LiveProductionTrackerTabState extends State<LiveProductionTrackerTab> {
                 ],
               ),
               const SizedBox(height: 14),
+              if (redAlertCount > 0)
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  margin: const EdgeInsets.only(bottom: 12),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFFEBEE),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: AppTheme.danger, width: 1.4),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          const Icon(Icons.notification_important_rounded, color: AppTheme.danger, size: 19),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'RED ALERT: $redAlertCount Process(es) Missed 5:00 PM Deadline',
+                              style: const TextStyle(color: AppTheme.danger, fontWeight: FontWeight.w900, fontSize: 12.5),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 5),
+                      ...redAlertSteps.take(4).map((rs) {
+                        final m = rs is Map ? rs : const {};
+                        return Text(
+                          '• #${m['s_no']} ${m['process_name']} (Target: ${m['planning_date'] ?? m['planned_date_iso'] ?? '-'})',
+                          style: const TextStyle(fontSize: 11.5, color: Color(0xFF7F1D1D), fontWeight: FontWeight.w700),
+                        );
+                      }),
+                    ],
+                  ),
+                ),
               if (order['has_blocker'] == 1)
                 Container(
                   padding: const EdgeInsets.all(12),
@@ -121,6 +163,29 @@ class _LiveProductionTrackerTabState extends State<LiveProductionTrackerTab> {
               LatestProcessStatusCard(
                 order: order,
                 steps: processSteps,
+              ),
+              const SizedBox(height: 12),
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(backgroundColor: AppTheme.woodPrimary),
+                  onPressed: () async {
+                    Navigator.pop(ctx);
+                    await Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => OrderProcessScheduleScreen(
+                          orderId: orderId,
+                          initialJobId: order['job_id']?.toString(),
+                          editable: canSchedule,
+                        ),
+                      ),
+                    );
+                    _load();
+                  },
+                  icon: const Icon(Icons.calendar_month_rounded, size: 17),
+                  label: Text(canSchedule ? 'Set Process Dates & Notifications' : 'View Process Dates & Alerts'),
+                ),
               ),
               if (history.isNotEmpty) ...[
                 const SizedBox(height: 14),
@@ -206,6 +271,27 @@ class _LiveProductionTrackerTabState extends State<LiveProductionTrackerTab> {
                   child: Row(
                     children: [
                       FilterChip(
+                        avatar: Icon(
+                          Icons.notification_important_rounded,
+                          size: 16,
+                          color: _onlyRedAlerts ? Colors.white : AppTheme.danger,
+                        ),
+                        label: Text(
+                          'Red Alert',
+                          style: TextStyle(
+                            color: _onlyRedAlerts ? Colors.white : AppTheme.danger,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        selected: _onlyRedAlerts,
+                        selectedColor: AppTheme.danger,
+                        onSelected: (v) {
+                          setState(() => _onlyRedAlerts = v);
+                          _load();
+                        },
+                      ),
+                      const SizedBox(width: 8),
+                      FilterChip(
                         avatar: const Icon(Icons.hourglass_bottom_rounded, size: 16),
                         label: const Text('Pending'),
                         selected: _onlyPending,
@@ -260,6 +346,10 @@ class _LiveProductionTrackerTabState extends State<LiveProductionTrackerTab> {
                           final progressRatio = stage == 8 ? 1.0 : (doneSteps / totalSteps).clamp(0.0, 1.0);
                           final isDelayed = o['is_delivery_reached'] == true || o['is_delayed'] == true;
                           final hasBlocker = o['has_blocker'] == 1;
+                          final redAlertCount = int.tryParse('${o['red_alert_count']}') ?? 0;
+                          final redSteps = (o['red_alert_steps'] as List?) ?? [];
+                          final hasRedAlert = redAlertCount > 0;
+                          final firstRedStep = redSteps.isNotEmpty && redSteps.first is Map ? redSteps.first as Map : null;
                           final isDone = stage == 8;
                           final prodMember = (o['assigned_production_user_name'] ?? '').toString().trim();
                           final prodPlace = (o['production_place'] ?? '').toString().trim();
@@ -268,10 +358,53 @@ class _LiveProductionTrackerTabState extends State<LiveProductionTrackerTab> {
                           return InkWell(
                             borderRadius: BorderRadius.circular(18),
                             onTap: () => _openTimeline(o['id'] as int),
-                            child: UiKit.cardContainer(
+                            child: Container(
+                              margin: const EdgeInsets.only(bottom: 12),
+                              padding: const EdgeInsets.all(14),
+                              decoration: BoxDecoration(
+                                color: hasRedAlert ? const Color(0xFFFFF5F5) : Colors.white,
+                                borderRadius: BorderRadius.circular(18),
+                                border: Border.all(
+                                  color: hasRedAlert ? AppTheme.danger : AppTheme.border,
+                                  width: hasRedAlert ? 1.6 : 1,
+                                ),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: (hasRedAlert ? AppTheme.danger : AppTheme.woodDark).withValues(alpha: 0.05),
+                                    blurRadius: 12,
+                                    offset: const Offset(0, 4),
+                                  ),
+                                ],
+                              ),
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
+                                  if (hasRedAlert)
+                                    Container(
+                                      width: double.infinity,
+                                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                      margin: const EdgeInsets.only(bottom: 10),
+                                      decoration: BoxDecoration(
+                                        color: AppTheme.danger,
+                                        borderRadius: BorderRadius.circular(10),
+                                      ),
+                                      child: Row(
+                                        children: [
+                                          const Icon(Icons.notification_important_rounded, color: Colors.white, size: 15),
+                                          const SizedBox(width: 6),
+                                          Expanded(
+                                            child: Text(
+                                              firstRedStep != null
+                                                  ? 'RED ALERT ($redAlertCount) • #${firstRedStep['s_no']} ${firstRedStep['process_name']} not done by 5 PM'
+                                                  : 'RED ALERT • $redAlertCount overdue process(es) not done by 5 PM',
+                                              maxLines: 2,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: const TextStyle(color: Colors.white, fontSize: 11.5, fontWeight: FontWeight.w800),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
                                   Row(
                                     children: [
                                       Container(

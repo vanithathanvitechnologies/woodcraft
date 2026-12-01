@@ -1,4 +1,5 @@
 <?php
+date_default_timezone_set('Asia/Kolkata');
 require_once __DIR__ . '/../config.php';
 
 function getDb(): PDO {
@@ -10,9 +11,25 @@ function getDb(): PDO {
             PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
             PDO::ATTR_EMULATE_PREPARES => false,
         ]);
+        try {
+            $pdo->exec("SET time_zone = '+05:30'");
+        } catch (Throwable $e) {
+            // Ignore if restricted
+        }
         ensureAppSchemaPhp($pdo);
     }
     return $pdo;
+}
+
+function ensureColumnExistsPhp(PDO $pdo, string $table, string $column, string $definition): void {
+    try {
+        $col = $pdo->query("SHOW COLUMNS FROM `$table` LIKE " . $pdo->quote($column))->fetch();
+        if (!$col) {
+            $pdo->exec("ALTER TABLE `$table` ADD COLUMN `$column` $definition");
+        }
+    } catch (Throwable $e) {
+        // Ignore if table doesn't exist yet or column already added concurrently
+    }
 }
 
 function ensureAppSchemaPhp(PDO $pdo): void {
@@ -20,14 +37,7 @@ function ensureAppSchemaPhp(PDO $pdo): void {
     if ($checked) return;
     $checked = true;
 
-    try {
-        $col = $pdo->query("SHOW COLUMNS FROM orders LIKE 'production_place'")->fetch();
-        if (!$col) {
-            $pdo->exec('ALTER TABLE orders ADD COLUMN production_place VARCHAR(180) NULL AFTER assigned_production_user_id');
-        }
-    } catch (Throwable $e) {
-        // Ignore if orders table doesn't exist yet
-    }
+    ensureColumnExistsPhp($pdo, 'orders', 'production_place', 'VARCHAR(180) NULL AFTER assigned_production_user_id');
 
     try {
         $pdo->exec(
@@ -35,6 +45,7 @@ function ensureAppSchemaPhp(PDO $pdo): void {
               id INT AUTO_INCREMENT PRIMARY KEY,
               user_id INT NOT NULL,
               order_id INT NOT NULL,
+              process_s_no TINYINT NULL,
               type VARCHAR(50) NOT NULL,
               title VARCHAR(180) NOT NULL,
               message TEXT NOT NULL,
@@ -51,6 +62,7 @@ function ensureAppSchemaPhp(PDO $pdo): void {
     } catch (Throwable $e) {
         // Ignore if already exists or during initial seed
     }
+    ensureColumnExistsPhp($pdo, 'notifications', 'process_s_no', 'TINYINT NULL AFTER order_id');
 
     try {
         $pdo->exec(
@@ -60,13 +72,20 @@ function ensureAppSchemaPhp(PDO $pdo): void {
               s_no TINYINT NOT NULL,
               process_name VARCHAR(150) NOT NULL,
               planning_date VARCHAR(40) NULL,
+              planned_date_iso DATE NULL,
               actual_date VARCHAR(40) NULL,
+              notify_enabled TINYINT(1) NOT NULL DEFAULT 0,
+              notify_production TINYINT(1) NOT NULL DEFAULT 1,
+              notify_owner TINYINT(1) NOT NULL DEFAULT 1,
+              notify_message VARCHAR(255) NULL,
+              completed_at DATETIME NULL,
               is_readonly TINYINT(1) NOT NULL DEFAULT 0,
               updated_by INT NULL,
               notes VARCHAR(255) NULL,
               updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
               UNIQUE KEY uniq_order_sno (order_id, s_no),
               INDEX idx_process_order (order_id),
+              INDEX idx_process_planned_iso (planned_date_iso),
               CONSTRAINT fk_process_order FOREIGN KEY (order_id) REFERENCES orders(id) ON DELETE CASCADE,
               CONSTRAINT fk_process_user FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE SET NULL
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
@@ -81,17 +100,81 @@ function ensureAppSchemaPhp(PDO $pdo): void {
                   s_no TINYINT NOT NULL,
                   process_name VARCHAR(150) NOT NULL,
                   planning_date VARCHAR(40) NULL,
+                  planned_date_iso DATE NULL,
                   actual_date VARCHAR(40) NULL,
+                  notify_enabled TINYINT(1) NOT NULL DEFAULT 0,
+                  notify_production TINYINT(1) NOT NULL DEFAULT 1,
+                  notify_owner TINYINT(1) NOT NULL DEFAULT 1,
+                  notify_message VARCHAR(255) NULL,
+                  completed_at DATETIME NULL,
                   is_readonly TINYINT(1) NOT NULL DEFAULT 0,
                   updated_by INT NULL,
                   notes VARCHAR(255) NULL,
                   updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
                   UNIQUE KEY uniq_order_sno (order_id, s_no),
-                  INDEX idx_process_order (order_id)
+                  INDEX idx_process_order (order_id),
+                  INDEX idx_process_planned_iso (planned_date_iso)
                 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
             );
         } catch (Throwable $ignored) {
             // Ignore during initial seed before DB tables exist
+        }
+    }
+
+    ensureColumnExistsPhp($pdo, 'order_process_steps', 'planned_date_iso', 'DATE NULL AFTER planning_date');
+    ensureColumnExistsPhp($pdo, 'order_process_steps', 'notify_enabled', 'TINYINT(1) NOT NULL DEFAULT 0 AFTER actual_date');
+    ensureColumnExistsPhp($pdo, 'order_process_steps', 'notify_production', 'TINYINT(1) NOT NULL DEFAULT 1 AFTER notify_enabled');
+    ensureColumnExistsPhp($pdo, 'order_process_steps', 'notify_owner', 'TINYINT(1) NOT NULL DEFAULT 1 AFTER notify_production');
+    ensureColumnExistsPhp($pdo, 'order_process_steps', 'notify_message', 'VARCHAR(255) NULL AFTER notify_owner');
+    ensureColumnExistsPhp($pdo, 'order_process_steps', 'completed_at', 'DATETIME NULL AFTER notify_message');
+
+    try {
+        $pdo->exec(
+            'CREATE TABLE IF NOT EXISTS order_scheduled_notifications (
+              id INT AUTO_INCREMENT PRIMARY KEY,
+              order_id INT NOT NULL,
+              process_s_no TINYINT NULL,
+              process_name VARCHAR(150) NULL,
+              notify_date DATE NOT NULL,
+              title VARCHAR(180) NOT NULL,
+              message TEXT NOT NULL,
+              send_to_production TINYINT(1) NOT NULL DEFAULT 1,
+              send_to_owner TINYINT(1) NOT NULL DEFAULT 1,
+              created_by INT NULL,
+              is_sent TINYINT(1) NOT NULL DEFAULT 0,
+              sent_at DATETIME NULL,
+              created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+              updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+              INDEX idx_sched_notif_order (order_id),
+              INDEX idx_sched_notif_date (notify_date, is_sent),
+              CONSTRAINT fk_sched_notif_order FOREIGN KEY (order_id) REFERENCES orders(id) ON DELETE CASCADE,
+              CONSTRAINT fk_sched_notif_creator FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
+        );
+    } catch (Throwable $e) {
+        try {
+            $pdo->exec(
+                'CREATE TABLE IF NOT EXISTS order_scheduled_notifications (
+                  id INT AUTO_INCREMENT PRIMARY KEY,
+                  order_id INT NOT NULL,
+                  process_s_no TINYINT NULL,
+                  process_name VARCHAR(150) NULL,
+                  notify_date DATE NOT NULL,
+                  title VARCHAR(180) NOT NULL,
+                  message TEXT NOT NULL,
+                  send_to_production TINYINT(1) NOT NULL DEFAULT 1,
+                  send_to_owner TINYINT(1) NOT NULL DEFAULT 1,
+                  created_by INT NULL,
+                  is_sent TINYINT(1) NOT NULL DEFAULT 0,
+                  sent_at DATETIME NULL,
+                  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                  INDEX idx_sched_notif_order (order_id),
+                  INDEX idx_sched_notif_date (notify_date, is_sent)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
+            );
+        } catch (Throwable $ignored) {
+            // Ignore during initial seed
         }
     }
 }

@@ -24,6 +24,8 @@ class _OwnerHomeScreenState extends State<OwnerHomeScreen> {
   String _ordersFilter = 'all';
   int _unreadCount = 0;
   int _urgentWatchCount = 0;
+  int _redAlertCount = 0;
+  int _redAlertOrderCount = 0;
   Timer? _notifTimer;
 
   static const _titles = [
@@ -38,7 +40,7 @@ class _OwnerHomeScreenState extends State<OwnerHomeScreen> {
   void initState() {
     super.initState();
     _refreshNotifications();
-    _notifTimer = Timer.periodic(const Duration(seconds: 45), (_) => _refreshNotifications());
+    _notifTimer = Timer.periodic(const Duration(seconds: 30), (_) => _refreshNotifications());
   }
 
   @override
@@ -55,6 +57,8 @@ class _OwnerHomeScreenState extends State<OwnerHomeScreen> {
       setState(() {
         _unreadCount = feed.unreadCount;
         _urgentWatchCount = urgentCount;
+        _redAlertCount = feed.redAlertCount;
+        _redAlertOrderCount = feed.redAlertOrderCount;
       });
     } catch (_) {}
   }
@@ -75,8 +79,12 @@ class _OwnerHomeScreenState extends State<OwnerHomeScreen> {
       MaterialPageRoute(
         builder: (_) => NotificationsScreen(
           onOpenOrderForOwner: (n) async {
-            final type = n['type']?.toString();
-            _setTab(1, ordersFilter: type == 'delivery_reached' ? 'due_reached' : 'pending');
+            final type = (n['base_type'] ?? n['type'] ?? '').toString();
+            if (type.startsWith('process_red_alert')) {
+              _setTab(1, ordersFilter: 'red_alert');
+            } else {
+              _setTab(1, ordersFilter: type == 'delivery_reached' ? 'due_reached' : 'pending');
+            }
           },
         ),
       ),
@@ -140,6 +148,32 @@ class _OwnerHomeScreenState extends State<OwnerHomeScreen> {
       ),
       body: Column(
         children: [
+          if (_redAlertCount > 0)
+            Material(
+              color: AppTheme.danger,
+              child: InkWell(
+                onTap: () => _setTab(1, ordersFilter: 'red_alert'),
+                child: Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.notification_important_rounded, color: Colors.white, size: 20),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'RED ALERT: $_redAlertCount process(es) across $_redAlertOrderCount order(s) missed 5:00 PM deadline!',
+                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Colors.white),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      const Text('View ->',
+                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w900, color: Colors.white)),
+                    ],
+                  ),
+                ),
+              ),
+            ),
           if (_unreadCount > 0 || _urgentWatchCount > 0)
             Material(
               color: const Color(0xFFFFF4E5),

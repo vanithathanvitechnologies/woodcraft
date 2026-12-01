@@ -4,6 +4,7 @@ import '../../services/api_service.dart';
 import '../../services/pdf_service.dart';
 import '../../widgets/process_steps_table.dart';
 import '../../widgets/ui_kit.dart';
+import '../shared/order_process_schedule_screen.dart';
 
 class OwnerDashboardTab extends StatefulWidget {
   final void Function(int tabIndex, {String? ordersFilter}) onNavigateTab;
@@ -62,6 +63,8 @@ class _OwnerDashboardTabState extends State<OwnerDashboardTab> {
       final summary = order['process_summary'] is Map ? Map<String, dynamic>.from(order['process_summary'] as Map) : null;
       final doneSteps = int.tryParse('${summary?['done_count'] ?? order['process_done_count'] ?? 0}') ?? 0;
       final totalSteps = int.tryParse('${summary?['total_steps'] ?? order['process_total_steps'] ?? 31}') ?? 31;
+      final redAlertCount = int.tryParse('${order['red_alert_count'] ?? summary?['red_alert_count'] ?? 0}') ?? 0;
+      final redAlertSteps = (order['red_alert_steps'] as List?) ?? [];
       final stage = int.tryParse('${order['current_stage']}') ?? 1;
 
       showModalBottomSheet(
@@ -190,6 +193,42 @@ class _OwnerDashboardTabState extends State<OwnerDashboardTab> {
                   ),
                 ],
               ),
+              if (redAlertCount > 0) ...[
+                const SizedBox(height: 14),
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFFEBEE),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: AppTheme.danger, width: 1.4),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          const Icon(Icons.notification_important_rounded, color: AppTheme.danger, size: 19),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'RED ALERT: $redAlertCount Process(es) Not Done Before 5:00 PM',
+                              style: const TextStyle(color: AppTheme.danger, fontWeight: FontWeight.w900, fontSize: 12.5),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 5),
+                      ...redAlertSteps.take(4).map((rs) {
+                        final m = rs is Map ? rs : const {};
+                        return Text(
+                          '• #${m['s_no']} ${m['process_name']} (Target: ${m['planning_date'] ?? m['planned_date_iso'] ?? '-'})',
+                          style: const TextStyle(fontSize: 11.5, color: Color(0xFF7F1D1D), fontWeight: FontWeight.w700),
+                        );
+                      }),
+                    ],
+                  ),
+                ),
+              ],
               if (order['has_blocker'] == 1) ...[
                 const SizedBox(height: 14),
                 Container(
@@ -261,6 +300,27 @@ class _OwnerDashboardTabState extends State<OwnerDashboardTab> {
               UiKit.sectionHeader(Icons.update_rounded, 'Latest Production Status'),
               const SizedBox(height: 10),
               LatestProcessStatusCard(order: order, steps: processSteps),
+              const SizedBox(height: 12),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  onPressed: () {
+                    Navigator.pop(ctx);
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => OrderProcessScheduleScreen(
+                          orderId: orderId,
+                          initialJobId: order['job_id']?.toString(),
+                          editable: false,
+                        ),
+                      ),
+                    );
+                  },
+                  icon: const Icon(Icons.calendar_month_rounded, size: 17),
+                  label: const Text('View Full Process Dates & Alerts'),
+                ),
+              ),
             ],
           ),
         ),
@@ -278,6 +338,8 @@ class _OwnerDashboardTabState extends State<OwnerDashboardTab> {
     final orderDateText = UiKit.formatDate(o['created_at']);
     final lastProgressText = UiKit.formatDateTime(o['last_progress_at'] ?? o['updated_at']);
     final daysLeft = int.tryParse('${o['days_left']}') ?? 0;
+    final redAlertCount = int.tryParse('${o['red_alert_count']}') ?? 0;
+    final hasRed = highlightDueReached || redAlertCount > 0;
 
     return InkWell(
       borderRadius: BorderRadius.circular(18),
@@ -291,10 +353,13 @@ class _OwnerDashboardTabState extends State<OwnerDashboardTab> {
         margin: const EdgeInsets.only(bottom: 10),
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
-          color: highlightDueReached ? const Color(0xFFFFF5F5) : Colors.white,
+          color: hasRed ? const Color(0xFFFFF5F5) : Colors.white,
           borderRadius: BorderRadius.circular(18),
           border: Border.all(
-            color: highlightDueReached ? AppTheme.danger.withValues(alpha: 0.45) : AppTheme.border,
+            color: redAlertCount > 0
+                ? AppTheme.danger
+                : (highlightDueReached ? AppTheme.danger.withValues(alpha: 0.45) : AppTheme.border),
+            width: redAlertCount > 0 ? 1.5 : 1,
           ),
           boxShadow: [
             BoxShadow(color: AppTheme.woodDark.withValues(alpha: 0.04), blurRadius: 10, offset: const Offset(0, 4)),
@@ -328,7 +393,14 @@ class _OwnerDashboardTabState extends State<OwnerDashboardTab> {
                     children: [
                       Text('#${o['job_id']}',
                           style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14, color: AppTheme.woodDark)),
-                      if (highlightDueReached) ...[
+                      if (redAlertCount > 0) ...[
+                        const SizedBox(width: 6),
+                        UiKit.iconChip(
+                          Icons.notification_important_rounded,
+                          'RED ALERT ($redAlertCount)',
+                          color: AppTheme.danger,
+                        ),
+                      ] else if (highlightDueReached) ...[
                         const SizedBox(width: 8),
                         UiKit.iconChip(
                           Icons.warning_amber_rounded,

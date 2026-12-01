@@ -3,9 +3,10 @@ import '../../core/app_theme.dart';
 import '../../services/api_service.dart';
 import '../../services/pdf_service.dart';
 import '../../widgets/ui_kit.dart';
+import 'order_process_schedule_screen.dart';
 
 class CustomerOrdersTab extends StatefulWidget {
-  final String initialFilter; // 'all' | 'pending' | 'due_reached' | 'completed'
+  final String initialFilter; // 'all' | 'pending' | 'due_reached' | 'red_alert' | 'completed'
   const CustomerOrdersTab({super.key, this.initialFilter = 'all'});
 
   @override
@@ -48,6 +49,7 @@ class _CustomerOrdersTabState extends State<CustomerOrdersTab> {
       if (q.isNotEmpty) params.add('search=${Uri.encodeQueryComponent(q)}');
       if (_statusFilter == 'pending') params.add('pending_only=true');
       if (_statusFilter == 'due_reached') params.add('due_reached_only=true');
+      if (_statusFilter == 'red_alert') params.add('red_alert_only=true');
       if (_statusFilter == 'completed') params.add('completed_only=true');
       final qs = params.isNotEmpty ? '?${params.join('&')}' : '';
 
@@ -71,6 +73,12 @@ class _CustomerOrdersTabState extends State<CustomerOrdersTab> {
 
       final prodMember = (order['assigned_production_user_name'] ?? '').toString().trim();
       final prodPlace = (order['production_place'] ?? '').toString().trim();
+      final role = ApiService.instance.role.toLowerCase();
+      final canSchedule = role == 'sales' || role == 'admin';
+      final redAlertCount = int.tryParse('${order['red_alert_count']}') ?? 0;
+      final redAlertSteps = (order['red_alert_steps'] as List?) ?? [];
+      final plannedCount = int.tryParse('${order['process_planned_count']}') ?? 0;
+      final schedNotifCount = ((order['scheduled_notifications'] as List?) ?? []).length;
 
       showModalBottomSheet(
         context: context,
@@ -198,6 +206,137 @@ class _CustomerOrdersTabState extends State<CustomerOrdersTab> {
                   ),
                   const SizedBox(height: 16),
 
+                  if (redAlertCount > 0) ...[
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(12),
+                      margin: const EdgeInsets.only(bottom: 14),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFFEBEE),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: AppTheme.danger, width: 1.4),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              const Icon(Icons.notification_important_rounded, color: AppTheme.danger, size: 20),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  'RED ALERT: $redAlertCount Process(es) Not Done Before 5:00 PM',
+                                  style: const TextStyle(color: AppTheme.danger, fontWeight: FontWeight.w900, fontSize: 13),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                          ...redAlertSteps.take(4).map((rs) {
+                            final m = rs is Map ? rs : const {};
+                            return Padding(
+                              padding: const EdgeInsets.only(bottom: 3),
+                              child: Text(
+                                '• #${m['s_no']} ${m['process_name']} (Target: ${m['planning_date'] ?? m['planned_date_iso'] ?? '-'})',
+                                style: const TextStyle(fontSize: 12, color: Color(0xFF7F1D1D), fontWeight: FontWeight.w700),
+                              ),
+                            );
+                          }),
+                          const SizedBox(height: 2),
+                          const Text(
+                            'This Red Alert remains active until Production marks the process Done.',
+                            style: TextStyle(fontSize: 11, color: AppTheme.danger),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+
+                  // Process Dates & Notifications
+                  UiKit.sectionHeader(
+                    Icons.calendar_month_rounded,
+                    'Process Dates & Notifications',
+                    trailing: UiKit.iconChip(
+                      Icons.event_note_rounded,
+                      '$plannedCount/31 Set',
+                      color: AppTheme.woodPrimary,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  if (canSchedule)
+                    Row(
+                      children: [
+                        Expanded(
+                          child: ElevatedButton.icon(
+                            style: ElevatedButton.styleFrom(backgroundColor: AppTheme.woodPrimary),
+                            onPressed: () async {
+                              Navigator.pop(ctx);
+                              await Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) => OrderProcessScheduleScreen(
+                                    orderId: orderId,
+                                    initialJobId: order['job_id']?.toString(),
+                                    editable: true,
+                                    initialTab: 0,
+                                  ),
+                                ),
+                              );
+                              _load();
+                            },
+                            icon: const Icon(Icons.calendar_month_rounded, size: 17),
+                            label: const Text('Set Process Dates'),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: () async {
+                              Navigator.pop(ctx);
+                              await Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) => OrderProcessScheduleScreen(
+                                    orderId: orderId,
+                                    initialJobId: order['job_id']?.toString(),
+                                    editable: true,
+                                    initialTab: 1,
+                                  ),
+                                ),
+                              );
+                              _load();
+                            },
+                            icon: const Icon(Icons.add_alert_rounded, size: 17),
+                            label: Text(schedNotifCount > 0 ? 'Notify ($schedNotifCount)' : 'Create Alert'),
+                          ),
+                        ),
+                      ],
+                    )
+                  else
+                    SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton.icon(
+                        onPressed: () async {
+                          Navigator.pop(ctx);
+                          await Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => OrderProcessScheduleScreen(
+                                orderId: orderId,
+                                initialJobId: order['job_id']?.toString(),
+                                editable: false,
+                                initialTab: 0,
+                              ),
+                            ),
+                          );
+                          _load();
+                        },
+                        icon: const Icon(Icons.calendar_month_rounded, size: 17),
+                        label: Text('View Process Dates & Alerts ($plannedCount Set)'),
+                      ),
+                    ),
+                  const SizedBox(height: 16),
+
                   // Production Team Member & Place (Read-only display)
                   UiKit.sectionHeader(Icons.engineering_rounded, 'Production Assignment & Place'),
                   const SizedBox(height: 10),
@@ -287,7 +426,7 @@ class _CustomerOrdersTabState extends State<CustomerOrdersTab> {
         ),
         selected: selected,
         showCheckmark: false,
-        selectedColor: key == 'due_reached' ? AppTheme.danger : AppTheme.woodPrimary,
+        selectedColor: (key == 'due_reached' || key == 'red_alert') ? AppTheme.danger : AppTheme.woodPrimary,
         onSelected: (_) {
           setState(() => _statusFilter = key);
           _load();
@@ -330,6 +469,7 @@ class _CustomerOrdersTabState extends State<CustomerOrdersTab> {
             padding: const EdgeInsets.symmetric(horizontal: 14),
             children: [
               _filterChip('all', 'All Orders', Icons.list_alt_rounded),
+              _filterChip('red_alert', 'Red Alert', Icons.notification_important_rounded),
               _filterChip('pending', 'Pending', Icons.hourglass_bottom_rounded),
               _filterChip('due_reached', 'Delivery Reached', Icons.warning_amber_rounded),
               _filterChip('completed', 'Completed', Icons.verified_rounded),
@@ -351,19 +491,73 @@ class _CustomerOrdersTabState extends State<CustomerOrdersTab> {
                           final stage = int.tryParse('${o['current_stage']}') ?? 1;
                           final isReached = o['is_delivery_reached'] == true || o['is_delayed'] == true;
                           final isDueSoon = o['is_due_soon'] == true;
+                          final redAlertCount = int.tryParse('${o['red_alert_count']}') ?? 0;
+                          final redSteps = (o['red_alert_steps'] as List?) ?? [];
+                          final plannedCount = int.tryParse('${o['process_planned_count']}') ?? 0;
+                          final dueTodayCount = int.tryParse('${o['due_today_count']}') ?? 0;
                           final prodMember = (o['assigned_production_user_name'] ?? '').toString().trim();
                           final prodPlace = (o['production_place'] ?? '').toString().trim();
                           final orderDateText = UiKit.formatDate(o['created_at']);
                           final lastProgressText = UiKit.formatDateTime(o['last_progress_at'] ?? o['updated_at']);
                           final daysLeft = int.tryParse('${o['days_left']}') ?? 0;
+                          final hasRedAlert = redAlertCount > 0;
+                          final firstRedStep = redSteps.isNotEmpty && redSteps.first is Map ? redSteps.first as Map : null;
 
                           return InkWell(
                             borderRadius: BorderRadius.circular(18),
                             onTap: () => _openOrderActions(o['id'] as int),
-                            child: UiKit.cardContainer(
+                            child: Container(
+                              margin: const EdgeInsets.only(bottom: 12),
+                              padding: const EdgeInsets.all(14),
+                              decoration: BoxDecoration(
+                                color: hasRedAlert ? const Color(0xFFFFF5F5) : Colors.white,
+                                borderRadius: BorderRadius.circular(18),
+                                border: Border.all(
+                                  color: hasRedAlert ? AppTheme.danger : AppTheme.border,
+                                  width: hasRedAlert ? 1.6 : 1,
+                                ),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: (hasRedAlert ? AppTheme.danger : AppTheme.woodDark).withValues(alpha: 0.06),
+                                    blurRadius: 12,
+                                    offset: const Offset(0, 4),
+                                  ),
+                                ],
+                              ),
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
+                                  if (hasRedAlert) ...[
+                                    Container(
+                                      width: double.infinity,
+                                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                      margin: const EdgeInsets.only(bottom: 10),
+                                      decoration: BoxDecoration(
+                                        color: AppTheme.danger,
+                                        borderRadius: BorderRadius.circular(10),
+                                      ),
+                                      child: Row(
+                                        children: [
+                                          const Icon(Icons.notification_important_rounded, color: Colors.white, size: 16),
+                                          const SizedBox(width: 6),
+                                          Expanded(
+                                            child: Text(
+                                              firstRedStep != null
+                                                  ? 'RED ALERT ($redAlertCount) • #${firstRedStep['s_no']} ${firstRedStep['process_name']} not done by 5 PM'
+                                                  : 'RED ALERT • $redAlertCount overdue process(es) not done by 5 PM',
+                                              maxLines: 2,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: const TextStyle(
+                                                color: Colors.white,
+                                                fontSize: 11.5,
+                                                fontWeight: FontWeight.w800,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
                                   Row(
                                     crossAxisAlignment: CrossAxisAlignment.start,
                                     children: [
@@ -455,17 +649,29 @@ class _CustomerOrdersTabState extends State<CustomerOrdersTab> {
                                         'Delivery: ${o['expected_delivery_date']}',
                                         color: isReached ? AppTheme.danger : AppTheme.textMuted,
                                       ),
-                                      UiKit.iconChip(
-                                        Icons.update_rounded,
-                                        'Last Progress: $lastProgressText',
-                                        color: AppTheme.woodAccent,
-                                      ),
-                                    ],
-                                  ),
-                                ],
+                                        UiKit.iconChip(
+                                          Icons.update_rounded,
+                                          'Last Progress: $lastProgressText',
+                                          color: AppTheme.woodAccent,
+                                        ),
+                                        if (plannedCount > 0)
+                                          UiKit.iconChip(
+                                            Icons.calendar_month_rounded,
+                                            'Dates Set: $plannedCount/31',
+                                            color: AppTheme.woodPrimary,
+                                          ),
+                                        if (dueTodayCount > 0 && !hasRedAlert)
+                                          UiKit.iconChip(
+                                            Icons.schedule_rounded,
+                                            '$dueTodayCount Due Today (<5 PM)',
+                                            color: AppTheme.warning,
+                                          ),
+                                      ],
+                                    ),
+                                  ],
+                                ),
                               ),
-                            ),
-                          );
+                            );
                         },
                       ),
                     ),
