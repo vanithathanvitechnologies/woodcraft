@@ -20,7 +20,7 @@ App-இல் தெரியும் button / label பெயர்கள் �
 
 | விஷயம் | விவரம் |
 |---|---|
-| Apps | **staff_app** (Owner, Sales, Production — ஒரே app, login role-ஐப் பொறுத்து screen மாறும்), **customer_app** (Suresh Timbers) |
+| Apps | **Admin Panel** (Web — Admin / Owner), **staff_app** (Owner, Sales, Production — ஒரே app, login role-ஐப் பொறுத்து screen மாறும்), **customer_app** (Suresh Timbers) |
 | API | `https://ttbilling.in/woodcraft/api` |
 | Order எண் format | `SUW-YYYY-NNNN` (உதா: `SUW-2026-0001`) — ஒவ்வொரு வருடமும் 0001-இல் இருந்து மீண்டும் தொடங்கும் |
 | Priority | Normal / High / Urgent |
@@ -76,7 +76,70 @@ App-இல் தெரியும் button / label பெயர்கள் �
 
 ---
 
-## 1. Staff App — Splash & Login (Owner / Sales / Production அனைவருக்கும்)
+## 1A. 🖥️ ADMIN PANEL (Web Portal — Admin & Owner)
+
+Admin Panel என்பது முழு WoodCraft அமைப்பின் **கட்டுப்பாட்டு மையம் (Control Center)** ஆகும். Staff App-இல் இல்லாத **Design Catalog Upload, Wooden Categories, Pricing Settings (CFT & Estimate Calculator), மற்றும் CSV Report Export** ஆகியவை அனைத்தும் இங்கேதான் செய்யப்படும்.
+
+### Login — Step by step
+1. Browser-இல் Admin Panel URL-ஐத் திறக்கவும்.
+2. **"Admin / Owner Email"** (`admin@wooden.com` அல்லது `owner@wooden.com`) மற்றும் **"Password"** உள்ளிட்டு **"Login to WoodCraft Admin"** அழுத்தவும்.
+   - Sales / Production கணக்குகளுக்கு இங்கே அனுமதி இல்லை ("Admin Panel access is restricted to Admin and Owner accounts.").
+3. இடதுபுறம் **8 Sidebar Menu-கள்** இருக்கும்:
+
+| # | Menu பெயர் | முக்கியப் பணி |
+|---|---|---|
+| 1 | 📊 **Dashboard & Reports** | KPIs, Stage/Wood Drill-down Charts, Sales Team Activity, **Export CSV Report** |
+| 2 | 🪵 **Wooden Categories** | Door, Wood Frames, Hard Wood போன்ற category-களை உருவாக்கம் / திருத்தம் |
+| 3 | 🖼️ **Design Catalog** | புதிய Reference Design படங்களை Upload & Trending செட் செய்தல் |
+| 4 | 👥 **Customers** | அனைத்து Customer பட்டியல் & புதிய Customer சேர்த்தல் |
+| 5 | 🚪 **Orders & Tracking** | Order விவரம், **Price & Estimate Calculator (CFT)**, Production Re-assignment, 31-Process Schedule |
+| 6 | ⚙️ **Pricing Settings** | Wood CFT Rates, Carving/Polish/Labour Charges, Cutlist Templates & Terms |
+| 7 | 🔔 **Notifications** | 5 PM RED ALERT, 2-Day Pre-Delivery Alert, Delivery Reached Alert |
+| 8 | 🔐 **Staff & Role Access** | Admin / Owner / Sales / Production login-களை உருவாக்கம், Edit, Password Reset, Active/Inactive, Delete |
+
+### Admin Panel — ஒவ்வொரு Screen-இன் Step-by-Step Workflow
+
+1. **📊 Dashboard & Reports**
+   - மேலே 4 KPI card-கள்: **Total Customers** (+ Active Staff), **Pending Orders** (+ Due within 2 days), **Delivery Reached (Incomplete)** (+ Workshop Blockers), **Completed / Ready**.
+   - **Orders by Production Stage** மற்றும் **Orders by Wood Species** bar chart-கள் — எந்த bar-ஐக் கிளிக் செய்தாலும் அந்த order-களின் முழுப் பட்டியல் modal-இல் திறக்கும்.
+   - **Woodwork Categories** மற்றும் **Sales Team Activity** அட்டவணைகள் — ஒவ்வொரு Salesperson-உம் எத்தனை order போட்டார், எத்தனை முடிந்தது என்று பார்க்கலாம்.
+   - **"Export CSV Report"** அழுத்தினால் `woodcraft-orders-report.csv` கோப்பு உடனடியாக download ஆகும்.
+
+2. **🪵 Wooden Categories**
+   - **Create / Edit / Sort Order / Active-Inactive / Delete** செய்யலாம்.
+   - இங்கே சேர்க்கும் category-கள் Sales App-இன் **Design Catalog** மற்றும் **AI Design Combiner**-இல் தானாகத் தோன்றும்.
+
+3. **🖼️ Design Catalog (Reference Design Upload)**
+   - **"Upload Design"** அழுத்தி புதிய கதவு / frame படத்தை upload செய்யவும்.
+   - Title, Category, Wood Species (Burma Teak, Ghana Teak…), Carving Style, Tags, Description மற்றும் **Trending** badge தேர்வு செய்து சேமிக்கவும்.
+   - இந்தப் படங்கள்தான் Sales App-இன் **Design Catalog** மற்றும் **AI Mix**-இல் reference-ஆகக் கிடைக்கும்.
+
+4. **👥 Customers Directory**
+   - Sales Team order போடும்போது சேர்ந்த எல்லா Customer-களும் (Name, Mobile OTP Badge, Delivery Address, Order Count) இங்கே பட்டியலிடப்படுவார்கள்.
+   - தேவைப்பட்டால் **"+ Add Customer"** மூலம் நேரடியாகவும் சேர்க்கலாம் — அந்த mobile number உடனே Customer App OTP login-க்குத் தயாராகிவிடும்.
+
+5. **🚪 Orders & Tracking + Price & Estimate Calculator**
+   - Stage (1–8), Status (**All / Pending / Delivery Reached**), Search மூலம் எந்த order-ஐயும் கண்டுபிடிக்கலாம்.
+   - ஒரு order-ஐத் திறந்தால் 3 முக்கியப் பகுதிகள் கிடைக்கும்:
+     - **Price & Estimate Calculation**: Wood CFT கணக்கீடு, Plank tier rates, Carving / Polish / Pillars / Labour கட்டணங்கள், மொத்த விலை & Advance கணக்கிட்டு quotation/estimate தயாரிக்கலாம்.
+     - **Order Specs & Production Assignment**: எந்த **Production Team Member** மற்றும் **Production Place**-க்கு order assign ஆக வேண்டும் என்பதை இங்கிருந்தும் மாற்றலாம்.
+     - **31-Process Schedule**: Planned & Actual தேதிகளின் முழு நிலையைப் பார்க்கலாம்.
+
+6. **⚙️ Pricing Settings**
+   - 4 tab-கள்: **Wood Rates** (Regular / Plank Std / Heavy / Jumbo CFT விலை), **Charge Presets** (Carving, Polish, Pillars, Labour), **Cutlist Templates**, மற்றும் **Terms**.
+   - இங்கே அமைக்கும் விலைகள்தான் Orders & Tracking-இல் உள்ள **Price & Estimate Calculator**-இல் தானாகப் பயன்படும்.
+
+7. **🔔 Notifications**
+   - Sidebar-இல் படிக்காத notification எண்ணிக்கை (45 வினாடிக்கு ஒருமுறை) auto-refresh ஆகும்.
+   - Active RED ALERT (>5 PM), Unread, Delivery Reached, Due Within 2 Days என 4 KPI-களும், **"Mark All Read"** வசதியும் உண்டு.
+
+8. **🔐 Staff & Role Access Management**
+   - **"+ Create Staff Access"** மூலம் Admin, Owner, Sales Team, Production Team login உருவாக்கலாம்.
+   - ஏற்கனவே உள்ள staff-க்கு **Edit / Password Reset / Active-Inactive Toggle / Delete** அனைத்தும் செய்யலாம்.
+
+---
+
+## 1B. Staff App — Splash & Login (Owner / Sales / Production அனைவருக்கும்)
 
 1. App-ஐத் திறந்ததும் **Splash screen** வரும்: "WoodCraft — CUSTOMISER • BUSINESS PORTAL — Loading workspace..." (சுமார் 2.5 வினாடி).
 2. ஏற்கனவே login செய்திருந்தால், உங்கள் role-க்கான Home screen-க்கு நேரடியாகச் செல்லும்.
@@ -373,34 +436,36 @@ Sales-க்குக் கீழே **4 tab-கள்** உண்டு:
 
 ---
 
-## 7. 🔄 முழு Order Lifecycle (எல்லா role-களும் சேர்ந்து)
+## 7. 🔄 முழு Order Lifecycle (Admin Panel + 4 Apps அனைத்தும் சேர்ந்து)
 
 ```mermaid
 flowchart TD
-  A["Owner: Roles → Add Staff"] --> B["Sales: Catalog-இல் design பார்வை"]
-  B --> C["Sales: AI Mix - 1 to 5 designs + specs → Generate"]
-  C --> D["Sales: Customer பெயர் + Mobile + Production member → Submit → Done"]
+  ADM["Admin Panel: Categories + Design Upload + Pricing Settings + Staff Access"] --> B["Sales App: Catalog-இல் design பார்வை"]
+  B --> C["Sales App: AI Mix - 1 to 5 designs + specs → Generate"]
+  C --> D["Sales App: Customer பெயர் + Mobile + Production member → Submit → Done"]
   D --> E["Order SUW-YYYY-NNNN உருவாக்கம் - Stage 1"]
-  E --> F["Production-க்கு Assigned Job notification"]
+  E --> F["Production App-க்கு Assigned Job notification"]
   E --> G["Customer mobile OTP login-க்கு பதிவு"]
-  D --> H["Sales: Set Process Dates (31 process) → Save - Stage 2"]
-  H --> I["Production: Job Queue → Job Detail → ஒவ்வொரு process Done + Photos"]
+  E --> PR["Admin Panel: Orders & Tracking → CFT Price & Estimate Calculation"]
+  D --> H["Sales App: Set Process Dates (31 process) → Save - Stage 2"]
+  H --> I["Production App: Job Queue → Job Detail → ஒவ்வொரு process Done + Photos"]
   I --> J{"5 PM-க்குள் Done?"}
-  J -- "இல்லை" --> K["RED ALERT - Owner, Sales, Production"]
+  J -- "இல்லை" --> K["RED ALERT - Admin Panel, Owner, Sales, Production"]
   K --> I
   J -- "ஆம்" --> L["Stage தானாக 2 → 7"]
   L --> M["Delivery Date in Showroom Done → Stage 8 Completed"]
-  G --> N["Customer: Dashboard → Order Tracking - Timeline, Photos"]
+  G --> N["Customer App: Dashboard → Order Tracking - Timeline, Photos"]
   I --> N
-  L --> O["Owner: Dashboard, Track, Reports - கண்காணிப்பு"]
-  L --> P["Sales/Owner: Notify Customer - WhatsApp"]
+  L --> O["Owner App & Admin Panel: Dashboard, Track, Reports, CSV Export"]
+  L --> P["Sales / Owner: Notify Customer - WhatsApp"]
 ```
 
-### சுருக்கமான வரிசை
-1. **Owner** — Staff login-களை உருவாக்குவார் (Roles → Add Staff).
-2. **Sales** — AI Mix-இல் design உருவாக்கி, customer விவரம் சேர்த்து, production member-க்கு order அனுப்புவார். PDF print செய்வார்.
-3. **Sales** — 31 process-களுக்கும் target தேதி மற்றும் notification set செய்வார்.
-4. **Production** — Job-ஐத் திறந்து ஒவ்வொரு process-ஐயும் தேதிக்குள் (மாலை 5 மணிக்குள்) **Done** செய்வார். Photo upload செய்வார், பிரச்சனை வந்தால் Blocker flag செய்வார்.
-5. **System** — தவறிய process-களுக்கு RED ALERT, delivery-க்கு 2 நாள் முன் alert, delivery தேதி வந்ததும் alert அனுப்பும். Stage-ஐத் தானாக update செய்யும்.
-6. **Customer** — Mobile OTP மூலம் login செய்து live progress, photos, specs பார்ப்பார்.
-7. **Owner** — Dashboard, Orders, Track, Reports மூலம் முழு வணிகத்தையும் கண்காணிப்பார். தேவைப்பட்டால் staff-ஐ Active / Inactive செய்வார்.
+### சுருக்கமான வரிசை (5-Part Complete Workflow)
+1. **Admin Panel (Setup)** — Admin/Owner login செய்து Staff கணக்குகள், Wooden Categories, Design Catalog படங்கள் மற்றும் Pricing Settings (Wood CFT Rates, Charges, Cutlist Templates) அமைப்பார்கள்.
+2. **Sales App** — Catalog & AI Mix-இல் 1–5 design-களை இணைத்து, customer விவரம் + mobile சேர்த்து, production member-க்கு order (`SUW-YYYY-NNNN`) அனுப்புவார். PDF print செய்வார்.
+3. **Sales App (Schedule)** — 31 process-களுக்கும் target தேதி மற்றும் notification set செய்வார்.
+4. **Admin Panel (Pricing & Assignment)** — Order-க்கு CFT Price & Estimate Calculation தயாரிக்கலாம்; தேவைப்பட்டால் Production member/place மாற்றலாம்.
+5. **Production App** — Door Specs Only பார்வையில் Job-ஐத் திறந்து ஒவ்வொரு process-ஐயும் மாலை 5 மணிக்குள் **Done** செய்வார். Photo upload செய்வார், பிரச்சனை வந்தால் Blocker flag செய்வார்.
+6. **System Alerts** — தவறிய process-களுக்கு RED ALERT, delivery-க்கு 2 நாள் முன் alert, delivery தேதி வந்ததும் alert — இவை Admin Panel, Owner, Sales, Production அனைத்திலும் வரும். Stage தானாக update ஆகும்.
+7. **Customer App** — Mobile Auto-OTP மூலம் login செய்து Finalized Door, 31-process live timeline, workshop photos, specs பார்ப்பார்.
+8. **Owner App & Admin Panel (Monitoring)** — Dashboard KPIs, Live Track, Stage/Wood Reports, Sales Team Activity, மற்றும் **CSV Report Export** மூலம் முழு வணிகத்தையும் கண்காணிப்பார்கள்.

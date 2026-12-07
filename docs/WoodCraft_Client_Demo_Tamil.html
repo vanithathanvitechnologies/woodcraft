@@ -196,14 +196,15 @@
   <header>
     <div class="brand">
       <h1>WoodCraft / Suresh Timbers — Full App Walkthrough (தமிழ்)</h1>
-      <p>Owner • Sales Team • Production Team • Customer — ஒவ்வொரு Screen-இன் நேரடி வீடியோ &amp; Step-by-Step Workflow விளக்கம்</p>
+      <p>Admin Panel (Web) • Owner • Sales Team • Production Team • Customer — ஒவ்வொரு Screen-இன் நேரடி வீடியோ &amp; Step-by-Step Workflow விளக்கம்</p>
     </div>
     <div class="tabs">
+      <button class="tab-btn" onclick="selectApp('admin')">🖥️ Admin Panel</button>
       <button class="tab-btn active" onclick="selectApp('owner')">👑 Owner App</button>
       <button class="tab-btn" onclick="selectApp('sales')">💼 Sales App</button>
       <button class="tab-btn" onclick="selectApp('production')">🔨 Production App</button>
       <button class="tab-btn" onclick="selectApp('customer')">🏠 Customer App</button>
-      <button class="play-all-btn" id="playAllBtn" onclick="togglePlayAll()">▶ Play All 4 Apps</button>
+      <button class="play-all-btn" id="playAllBtn" onclick="togglePlayAll()">▶ Play All 4 Videos</button>
     </div>
   </header>
 
@@ -228,12 +229,27 @@
   </main>
 
   <div class="workflow-strip">
-    <strong>முழு Workflow வரிசை:</strong>
-    1. Owner (Staff உருவாக்கம்) → 2. Sales (Catalog &amp; AI Mix மூலம் Order + 31 Process Dates) → 3. Production (Door Specs Only + 31 Process Done + Photos + 5 PM Red Alert) → 4. Customer (Mobile Auto-OTP + Live Order Timeline &amp; Photos) → 5. Owner (KPI, Reports &amp; Monitoring)
+    <strong>முழு 5-Part Workflow வரிசை:</strong>
+    1. 🖥️ Admin Panel (Categories + Design Upload + Pricing CFT Settings + Staff Access) → 2. 💼 Sales App (Catalog &amp; AI Mix Order + 31 Process Dates) → 3. 🖥️ Admin Panel (CFT Price &amp; Estimate) → 4. 🔨 Production App (Door Specs Only + 31 Process Done + Photos + 5 PM Red Alert) → 5. 🏠 Customer App (Auto-OTP + Live Timeline &amp; Photos) → 6. 👑 Owner App &amp; 🖥️ Admin Panel (KPI, Reports &amp; CSV Export)
   </div>
 
   <script>
     const APPS = {
+      admin: {
+        title: "🖥️ Admin Panel (Web Portal) — Setup, Design Upload, Pricing & CSV Reports",
+        summary: "Admin / Owner login (admin@wooden.com அல்லது owner@wooden.com) செய்து முழு அமைப்பையும் கட்டுப்படுத்தும் Web Portal. Categories, Design Catalog Upload, Wood CFT Pricing Settings, Order Price Calculator, Staff Access & CSV Export அனைத்தும் இங்கேதான் செய்யப்படும்.",
+        video: "",
+        chapters: [
+          { t: 0, title: "1. 📊 Dashboard & Reports + CSV Export", desc: "Total Customers, Pending Orders, Delivery Reached, Completed KPI-கள்; Stage & Wood Species drill-down bar chart-கள்; Sales Team Activity; 'Export CSV Report' (woodcraft-orders-report.csv)." },
+          { t: 0, title: "2. 🪵 Wooden Categories", desc: "Door, Wood Frames, Hard Wood போன்ற category-களை Create / Edit / Reorder / Active-Inactive / Delete செய்யலாம். இவை Sales App-இல் தானாகத் தோன்றும்." },
+          { t: 0, title: "3. 🖼️ Design Catalog (Reference Upload)", desc: "புதிய கதவு / frame படங்களை Title, Category, Wood Species, Carving Style, Tags & Trending badge உடன் Upload செய்யலாம். இவை Sales App Catalog & AI Mix-இல் பயன்படும்." },
+          { t: 0, title: "4. 👥 Customers Directory", desc: "அனைத்து Customer-களின் பட்டியல் (Mobile OTP Login badge, Address, Order Count). '+ Add Customer' மூலம் நேரடியாகச் சேர்த்தால் Customer App OTP login உடனே செயல்படும்." },
+          { t: 0, title: "5. 🚪 Orders & Tracking + Price Calculator", desc: "எந்த Order-ஐயும் திறந்து 3 tab-களைப் பார்க்கலாம்: (1) CFT Price & Estimate Calculation, (2) Order Specs & Production Member/Place Re-assignment, (3) 31-Process Schedule." },
+          { t: 0, title: "6. ⚙️ Pricing Settings (Wood CFT & Charges)", desc: "4 tab-கள்: Wood Rates (Regular / Plank Std / Heavy / Jumbo CFT விலை), Charge Presets (Carving, Polish, Pillars, Labour), Cutlist Templates, மற்றும் Quotation Terms." },
+          { t: 0, title: "7. 🔔 Notifications (Red Alerts & Delivery)", desc: "Active Process Red Alerts (>5 PM), Unread, Delivery Reached & 2-Day Pre-Delivery alerts. Sidebar badge 45 வினாடிக்கு ஒருமுறை auto-refresh ஆகும்." },
+          { t: 0, title: "8. 🔐 Staff & Role Access Management", desc: "Admin, Owner, Sales Team, Production Team login-களை '+ Create Staff Access', Edit, Password Reset, Active/Inactive toggle மற்றும் Delete செய்யலாம்." }
+        ]
+      },
       owner: {
         title: "👑 Owner App — முழு வணிகக் கண்காணிப்பு & Staff மேலாண்மை",
         summary: "Owner login (owner@wooden.com) செய்ததும் Dashboard, Orders, Live Production Track, Reports, Role Management ஆகிய 5 tab-களும் கிடைக்கும். எல்லா Order நிலைமை, 5 PM RED ALERT, PDF Print, மற்றும் Staff access-ஐ இங்கிருந்து கட்டுப்படுத்தலாம்.",
@@ -295,7 +311,8 @@
       }
     };
 
-    const ORDER = ["owner", "sales", "production", "customer"];
+    const TAB_ORDER = ["admin", "owner", "sales", "production", "customer"];
+    const VIDEO_ORDER = ["owner", "sales", "production", "customer"];
     let currentKey = "owner";
     let playAll = false;
     const video = document.getElementById("videoPlayer");
@@ -311,7 +328,7 @@
       currentKey = key;
       const app = APPS[key];
       document.querySelectorAll(".tab-btn").forEach((b, idx) => {
-        b.classList.toggle("active", ORDER[idx] === key);
+        b.classList.toggle("active", TAB_ORDER[idx] === key);
       });
       document.getElementById("appTitle").textContent = app.title;
       document.getElementById("appSummary").textContent = app.summary;
@@ -325,24 +342,38 @@
         div.innerHTML = `
           <div class="chapter-head">
             <div class="chapter-title">${ch.title}</div>
-            <div class="chapter-time">${fmtTime(ch.t)}</div>
+            <div class="chapter-time">${app.video ? fmtTime(ch.t) : "Web Screen " + (i + 1)}</div>
           </div>
           <div class="chapter-desc">${ch.desc}</div>
         `;
         div.onclick = () => {
-          video.currentTime = ch.t;
-          video.play();
+          document.querySelectorAll(".chapter").forEach((el) => el.classList.remove("active"));
+          div.classList.add("active");
+          captionText.textContent = ch.title + " — " + ch.desc;
+          if (app.video) {
+            video.currentTime = ch.t;
+            video.play();
+          }
         };
         list.appendChild(div);
       });
 
       captionText.textContent = app.chapters[0].title + " — " + app.chapters[0].desc;
-      video.src = app.video;
-      video.load();
-      if (autoPlay) video.play().catch(() => {});
+      if (app.video) {
+        video.style.display = "block";
+        video.src = app.video;
+        video.load();
+        if (autoPlay) video.play().catch(() => {});
+      } else {
+        video.pause();
+        video.removeAttribute("src");
+        video.load();
+        video.style.display = "none";
+      }
     }
 
     video.addEventListener("timeupdate", () => {
+      if (!APPS[currentKey].video) return;
       const chs = APPS[currentKey].chapters;
       const cur = video.currentTime;
       let activeIdx = 0;
@@ -358,18 +389,18 @@
 
     video.addEventListener("ended", () => {
       if (!playAll) return;
-      const nextIdx = ORDER.indexOf(currentKey) + 1;
-      if (nextIdx < ORDER.length) {
-        selectApp(ORDER[nextIdx], true);
+      const nextIdx = VIDEO_ORDER.indexOf(currentKey) + 1;
+      if (nextIdx < VIDEO_ORDER.length) {
+        selectApp(VIDEO_ORDER[nextIdx], true);
       } else {
         playAll = false;
-        document.getElementById("playAllBtn").textContent = "▶ Play All 4 Apps";
+        document.getElementById("playAllBtn").textContent = "▶ Play All 4 Videos";
       }
     });
 
     function togglePlayAll() {
       playAll = !playAll;
-      document.getElementById("playAllBtn").textContent = playAll ? "⏹ Stop Play All" : "▶ Play All 4 Apps";
+      document.getElementById("playAllBtn").textContent = playAll ? "⏹ Stop Play All" : "▶ Play All 4 Videos";
       if (playAll) selectApp("owner", true);
     }
 
