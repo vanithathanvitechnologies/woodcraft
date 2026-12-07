@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="ta">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WoodCraft / Suresh Timbers — 4 Apps Full Walkthrough & Tamil Workflow</title>
+  <style>
+    :root {
+      --bg: #16110e;
+      --panel: #221a15;
+      --card: #2c221b;
+      --border: #403126;
+      --gold: #d9a05b;
+      --cream: #f7efe6;
+      --muted: #bfa995;
+      --red: #e05252;
+      --green: #4caf7d;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: "Segoe UI", "Nirmala UI", "Latha", system-ui, sans-serif;
+      background: var(--bg);
+      color: var(--cream);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+    header {
+      background: linear-gradient(90deg, #2b1a10, #3d2415);
+      border-bottom: 1px solid var(--border);
+      padding: 14px 24px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .brand h1 { font-size: 20px; color: var(--gold); letter-spacing: 0.3px; }
+    .brand p { font-size: 13px; color: var(--muted); margin-top: 2px; }
+    .tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+    .tab-btn {
+      background: var(--card);
+      color: var(--cream);
+      border: 1px solid var(--border);
+      padding: 9px 15px;
+      border-radius: 10px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    .tab-btn:hover { border-color: var(--gold); }
+    .tab-btn.active {
+      background: var(--gold);
+      color: #1f140d;
+      border-color: var(--gold);
+    }
+    .play-all-btn {
+      background: var(--green);
+      color: #0f1d15;
+      border: none;
+      padding: 9px 15px;
+      border-radius: 10px;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    main {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 380px 1fr;
+      gap: 24px;
+      padding: 20px 24px;
+      max-width: 1440px;
+      width: 100%;
+      margin: 0 auto;
+    }
+    @media (max-width: 960px) {
+      main { grid-template-columns: 1fr; }
+    }
+    .phone-col {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+    }
+    .phone-frame {
+      width: 340px;
+      background: #0b0908;
+      border: 3px solid #4a392c;
+      border-radius: 32px;
+      padding: 10px;
+      box-shadow: 0 18px 50px rgba(0,0,0,0.55);
+    }
+    .phone-frame video {
+      width: 100%;
+      border-radius: 22px;
+      display: block;
+      background: #000;
+    }
+    .live-caption {
+      width: 340px;
+      background: #2b1d14;
+      border: 1px solid var(--gold);
+      border-radius: 12px;
+      padding: 12px 14px;
+      font-size: 14px;
+      line-height: 1.55;
+      color: #fff6ec;
+      min-height: 78px;
+    }
+    .live-caption .tag {
+      display: inline-block;
+      background: var(--gold);
+      color: #1f140d;
+      font-size: 11px;
+      font-weight: 800;
+      padding: 2px 8px;
+      border-radius: 6px;
+      margin-bottom: 6px;
+    }
+    .info-col {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .app-banner {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px 20px;
+    }
+    .app-banner h2 { font-size: 20px; color: var(--gold); }
+    .app-banner p { color: var(--muted); font-size: 14px; margin-top: 6px; line-height: 1.55; }
+    .chapters {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .chapter {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 13px 16px;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    .chapter:hover { border-color: var(--gold); transform: translateX(3px); }
+    .chapter.active {
+      background: #33241a;
+      border-color: var(--gold);
+      box-shadow: 0 0 0 1px var(--gold);
+    }
+    .chapter-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .chapter-title { font-size: 15px; font-weight: 700; color: var(--cream); }
+    .chapter.active .chapter-title { color: var(--gold); }
+    .chapter-time {
+      font-size: 12px;
+      font-weight: 700;
+      background: #1a120d;
+      color: var(--gold);
+      padding: 3px 8px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      white-space: nowrap;
+    }
+    .chapter-desc {
+      margin-top: 6px;
+      font-size: 13.5px;
+      color: var(--muted);
+      line-height: 1.55;
+    }
+    .chapter.active .chapter-desc { color: var(--cream); }
+    .workflow-strip {
+      background: var(--panel);
+      border-top: 1px solid var(--border);
+      padding: 14px 24px;
+      text-align: center;
+      font-size: 13px;
+      color: var(--muted);
+    }
+    .workflow-strip strong { color: var(--gold); }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <h1>WoodCraft / Suresh Timbers — Full App Walkthrough (தமிழ்)</h1>
+      <p>Owner • Sales Team • Production Team • Customer — ஒவ்வொரு Screen-இன் நேரடி வீடியோ &amp; Step-by-Step Workflow விளக்கம்</p>
+    </div>
+    <div class="tabs">
+      <button class="tab-btn active" onclick="selectApp('owner')">👑 Owner App</button>
+      <button class="tab-btn" onclick="selectApp('sales')">💼 Sales App</button>
+      <button class="tab-btn" onclick="selectApp('production')">🔨 Production App</button>
+      <button class="tab-btn" onclick="selectApp('customer')">🏠 Customer App</button>
+      <button class="play-all-btn" id="playAllBtn" onclick="togglePlayAll()">▶ Play All 4 Apps</button>
+    </div>
+  </header>
+
+  <main>
+    <div class="phone-col">
+      <div class="phone-frame">
+        <video id="videoPlayer" controls playsinline></video>
+      </div>
+      <div class="live-caption" id="liveCaption">
+        <span class="tag">இப்போது பார்க்கும் Screen</span>
+        <div id="captionText">வீடியோவை Play செய்யவும் அல்லது வலதுபுறம் உள்ள எந்த Screen-ஐயும் தொட்டுப் பார்க்கவும்.</div>
+      </div>
+    </div>
+
+    <div class="info-col">
+      <div class="app-banner">
+        <h2 id="appTitle"></h2>
+        <p id="appSummary"></p>
+      </div>
+      <div class="chapters" id="chapterList"></div>
+    </div>
+  </main>
+
+  <div class="workflow-strip">
+    <strong>முழு Workflow வரிசை:</strong>
+    1. Owner (Staff உருவாக்கம்) → 2. Sales (Catalog &amp; AI Mix மூலம் Order + 31 Process Dates) → 3. Production (Door Specs Only + 31 Process Done + Photos + 5 PM Red Alert) → 4. Customer (Mobile Auto-OTP + Live Order Timeline &amp; Photos) → 5. Owner (KPI, Reports &amp; Monitoring)
+  </div>
+
+  <script>
+    const APPS = {
+      owner: {
+        title: "👑 Owner App — முழு வணிகக் கண்காணிப்பு & Staff மேலாண்மை",
+        summary: "Owner login (owner@wooden.com) செய்ததும் Dashboard, Orders, Live Production Track, Reports, Role Management ஆகிய 5 tab-களும் கிடைக்கும். எல்லா Order நிலைமை, 5 PM RED ALERT, PDF Print, மற்றும் Staff access-ஐ இங்கிருந்து கட்டுப்படுத்தலாம்.",
+        video: "recordings/01_owner_app_walkthrough.mp4",
+        chapters: [
+          { t: 0, title: "1. Owner Dashboard & KPIs", desc: "Pending Orders, Delivery Reached, Completed, Total Orders ஆகிய 4 KPI-களும், மேலே 5 PM RED ALERT & 2-Day Delivery Alert banner-களும் உடனுக்குடன் தெரியும்." },
+          { t: 14.6, title: "2. Order Detail, Red Alert & PDF Print", desc: "Order card (#SUW-2026-0001) தொட்டதும் AI Door படம், Customer விவரம், 5 PM தவறிய RED ALERT பட்டியல், Production Member assignment, Customer Copy & Workshop Sheet PDF print எடுக்கலாம்." },
+          { t: 26.6, title: "3. Orders Tab & Filters", desc: "Job ID, Customer பெயர், Mobile வைத்து Search செய்யலாம். All / Red Alert / Pending / Delivery Reached / Completed என filter செய்து பார்க்கலாம்." },
+          { t: 34.2, title: "4. Live Production Tracking", desc: "தயாரிப்பில் உள்ள ஒவ்வொரு Order-இன் 31-process முன்னேற்றம் (%) தெரியும். 'Notify Customer' அழுத்தி WhatsApp-இல் நேரடி update அனுப்பலாம்." },
+          { t: 39.3, title: "5. Live Production Status Sheet", desc: "Job-ஐத் தொட்டதும் Timestamped stage வரலாறு, Workshop Blocker எச்சரிக்கை மற்றும் Production team upload செய்த Progress Photos தெரியும்." },
+          { t: 46.4, title: "6. Reports & Analytics", desc: "Production Stage வாரியாக & மரம் (Wood Species — Burma Teak போன்றவை) வாரியாக Order எண்ணிக்கையும் நிலைமையும் பார்க்கலாம்." },
+          { t: 55.6, title: "7. Role Management (Staff Access)", desc: "Sales & Production Staff-களை Active / Inactive ஆக்கலாம்; 'Add Staff' மூலம் புதிய staff login உருவாக்கலாம்." },
+          { t: 62.7, title: "8. Alerts & Notifications", desc: "Active RED ALERT-கள், Scheduled Process reminders மற்றும் Delivery alerts அனைத்தும் ஒரே இடத்தில் வரும்." }
+        ]
+      },
+      sales: {
+        title: "💼 Sales Team App — Design Catalog, AI Combiner & Order Creation",
+        summary: "Sales login (sales@wooden.com) செய்ததும் Catalog, AI Mix, Orders, Track ஆகிய 4 tab-கள் கிடைக்கும். Customer-உடன் design தேர்வு செய்து AI-இல் இணைத்து, Order உருவாக்கி, 31 Process தேதிகளை set செய்து Production-க்கு அனுப்புவார்கள்.",
+        video: "recordings/02_sales_app_walkthrough.mp4",
+        chapters: [
+          { t: 0, title: "1. Design Catalog", desc: "Door, Wood Frames, Hard Wood categories-இல் உள்ள Trending design-களை Search & Filter செய்து Customer-க்குக் காட்டலாம்." },
+          { t: 13.4, title: "2. AI Design Combiner — Step 1 (Design தேர்வு)", desc: "1 முதல் 5 catalog design-களை தேர்வு செய்து Frame Style, Center Carving, Border, Top Arch, Panel Layout எனப் பகுதி வாரியாக இணைக்கலாம்." },
+          { t: 22.2, title: "3. Woodwork Specifications — Step 2", desc: "Width, Height, Frame Section, Door Thickness, Single/Double Leaf, Burma/Ghana/Nilambur Teak, Polish Shade உள்ளிட்டு 'Generate Unified Design' அழுத்தி AI Door உருவாக்கலாம்." },
+          { t: 29.3, title: "4. Customer Details & Production Dispatch — Step 4", desc: "Customer பெயர் & 10-இலக்க Mobile (Customer App OTP login-க்கு) + Production Member + Delivery தேதி கொடுத்து Submit செய்தால் Order SUW-YYYY-NNNN உருவாகி Production-க்குச் செல்லும்." },
+          { t: 37.8, title: "5. Orders & PDF Print", desc: "அனைத்து Order-களையும் Search / Filter செய்து RED ALERT & 31-process தேதிகளின் நிலையைப் பார்க்கலாம்." },
+          { t: 42.9, title: "6. Order Detail — Set Process Dates & PDF", desc: "Sales மட்டுமே 31 Process-களுக்கும் Target தேதி ('Set Process Dates') மற்றும் Custom Notification ('Create Alert') செட் செய்ய முடியும். Customer Copy & Workshop Sheet PDF print எடுக்கலாம்." },
+          { t: 53.8, title: "7. Live Production Track & WhatsApp", desc: "தயாரிப்பு முன்னேற்றத்தைப் பார்த்து 'Notify Customer' மூலம் Customer-க்கு WhatsApp update அனுப்பலாம்." },
+          { t: 61.0, title: "8. Sales Alerts & Notifications", desc: "5 PM தவறிய RED ALERT-கள் & Scheduled Reminder-கள் உடனுக்குடன் இங்கே வரும்." }
+        ]
+      },
+      production: {
+        title: "🔨 Production Team App — Workshop Job Queue (Door Specs Only)",
+        summary: "Production login (production@wooden.com) செய்ததும் New, In Progress, Red Alert, Completed என 4 queue-கள் தெரியும். Workshop privacy-க்காக Customer பெயர், Mobile, விலை அனைத்தும் மறைக்கப்பட்டு தொழில்நுட்ப Door Specs மட்டுமே தெரியும்.",
+        video: "recordings/03_production_app_walkthrough.mp4",
+        chapters: [
+          { t: 0, title: "1. Workshop Job Queue (New)", desc: "புதிதாக assign ஆன job-கள் இங்கே வரும். மேலே 5 PM RED ALERT & Unread Alert banner-கள் தெரியும்." },
+          { t: 9.8, title: "2. In Progress Jobs", desc: "தற்போது Workshop-இல் நடந்துகொண்டிருக்கும் job-கள் (SUW-2026-0001), Delivery தேதி & Steps x/31 நிலை இங்கே தெரியும்." },
+          { t: 17.1, title: "3. Job Detail & Red Alert", desc: "5 PM-க்குள் முடியாத process-கள் RED ALERT-ஆகத் தெரியும். 'Done' அழுத்தியவுடன் Owner & Sales app-களிலும் alert நீங்கும். பிரச்சனை வந்தால் 'Flag Issue' மூலம் Owner-க்குத் தெரிவிக்கலாம்." },
+          { t: 22.0, title: "4. 31-Process Checklist Table", desc: "Customer Name 'Protected' எனப் பாதுகாக்கப்படும். ஒவ்வொரு process-க்கும் Set Date & Done அழுத்தினால் Order Stage தானாக 2 → 7 → 8 (Completed) என முன்னேறும்." },
+          { t: 28.6, title: "5. AI Door Design & Technical Specs", desc: "Final AI Door படம் (zoom செய்யலாம்), Dimensions, Frame Section, Thickness, Wood Species, Polish Shade & Hardware விவரங்கள்." },
+          { t: 35.1, title: "6. Workshop Progress Photos", desc: "Camera / Gallery மூலம் தயாரிப்புப் படங்களை upload செய்தால் Owner, Sales மற்றும் Customer மூவருக்கும் உடனுக்குடன் தெரியும்." },
+          { t: 41.3, title: "7. Red Alert & Completed Queues", desc: "தாமதமான job-களைத் தனியாகப் பார்க்கலாம்; வரி 36 (Delivery Date in Showroom) Done ஆனதும் Completed queue-க்கு மாறும்." },
+          { t: 47.5, title: "8. QR / Job ID Quick Lookup", desc: "SUW-2026-0001 என Job ID உள்ளிட்டு 'Open Job' அழுத்தினால் அந்த job நேரடியாகத் திறக்கும்." },
+          { t: 54.7, title: "9. Production Alerts & Notifications", desc: "Assigned Job, Scheduled Process, 5 PM RED ALERT & Delivery Reminder-கள் அனைத்தும் இங்கே வரும்." }
+        ]
+      },
+      customer: {
+        title: "🏠 Customer App ('Suresh Timbers') — Mobile Auto-OTP & Live Tracking",
+        summary: "Sales team Order போடும்போது பதிவு செய்த Mobile number-ஐ வைத்து Customer Auto-OTP மூலம் login செய்வார். தமது கதவின் AI design, 31-process live timeline, specs, workshop photos & warranty விவரங்களை நேரடியாகப் பார்க்கலாம்.",
+        video: "recordings/04_customer_app_walkthrough.mp4",
+        chapters: [
+          { t: 0, title: "1. Customer Dashboard & Live Order", desc: "Mobile Auto-OTP login ஆனதும் Welcome, Orders / In Craft / Ready filter card-கள் மற்றும் Live Order Tracking card (SUW-2026-0001 • 5/31 • 16%) தெரியும்." },
+          { t: 11.1, title: "2. Order Tracking — Finalized Door & Progress", desc: "Order-ஐத் தொட்டதும் Finalized AI Door படமும் Latest Process Status (5/31 Processes Done • 16%) முன்னேற்றமும் தெரியும்." },
+          { t: 15.9, title: "3. Live Process Timeline", desc: "ஒவ்வொரு process-க்கும் Planned தேதி, Actual முடிந்த தேதி & Updated தேதி வெளிப்படையாகத் தெரியும்." },
+          { t: 20.3, title: "4. Door & Woodwork Specifications", desc: "Category, Dimensions (42\"×84\"), Burma Teak, Polish Shade, Frame Section, Thickness, Leaf Type & Hardware விவரங்கள்." },
+          { t: 24.5, title: "5. Workshop Progress Photos", desc: "Workshop-இல் Production team upload செய்யும் உண்மையான தயாரிப்புப் படங்களை Customer நேரடியாகப் பார்க்கலாம்." },
+          { t: 31.2, title: "6. Signature Royal Creations & Certifications", desc: "Suresh Timbers-இன் Royal Door Showcase, ISO 9001, FSC, PEFC & 25-Year Written Warranty விவரங்கள்." }
+        ]
+      }
+    };
+
+    const ORDER = ["owner", "sales", "production", "customer"];
+    let currentKey = "owner";
+    let playAll = false;
+    const video = document.getElementById("videoPlayer");
+    const captionText = document.getElementById("captionText");
+
+    function fmtTime(sec) {
+      const m = Math.floor(sec / 60);
+      const s = Math.floor(sec % 60);
+      return `${m}:${s < 10 ? "0" : ""}${s}`;
+    }
+
+    function selectApp(key, autoPlay = false) {
+      currentKey = key;
+      const app = APPS[key];
+      document.querySelectorAll(".tab-btn").forEach((b, idx) => {
+        b.classList.toggle("active", ORDER[idx] === key);
+      });
+      document.getElementById("appTitle").textContent = app.title;
+      document.getElementById("appSummary").textContent = app.summary;
+
+      const list = document.getElementById("chapterList");
+      list.innerHTML = "";
+      app.chapters.forEach((ch, i) => {
+        const div = document.createElement("div");
+        div.className = "chapter" + (i === 0 ? " active" : "");
+        div.id = "ch-" + i;
+        div.innerHTML = `
+          <div class="chapter-head">
+            <div class="chapter-title">${ch.title}</div>
+            <div class="chapter-time">${fmtTime(ch.t)}</div>
+          </div>
+          <div class="chapter-desc">${ch.desc}</div>
+        `;
+        div.onclick = () => {
+          video.currentTime = ch.t;
+          video.play();
+        };
+        list.appendChild(div);
+      });
+
+      captionText.textContent = app.chapters[0].title + " — " + app.chapters[0].desc;
+      video.src = app.video;
+      video.load();
+      if (autoPlay) video.play().catch(() => {});
+    }
+
+    video.addEventListener("timeupdate", () => {
+      const chs = APPS[currentKey].chapters;
+      const cur = video.currentTime;
+      let activeIdx = 0;
+      for (let i = 0; i < chs.length; i++) {
+        if (cur >= chs[i].t - 0.3) activeIdx = i;
+      }
+      chs.forEach((_, i) => {
+        const el = document.getElementById("ch-" + i);
+        if (el) el.classList.toggle("active", i === activeIdx);
+      });
+      captionText.textContent = chs[activeIdx].title + " — " + chs[activeIdx].desc;
+    });
+
+    video.addEventListener("ended", () => {
+      if (!playAll) return;
+      const nextIdx = ORDER.indexOf(currentKey) + 1;
+      if (nextIdx < ORDER.length) {
+        selectApp(ORDER[nextIdx], true);
+      } else {
+        playAll = false;
+        document.getElementById("playAllBtn").textContent = "▶ Play All 4 Apps";
+      }
+    });
+
+    function togglePlayAll() {
+      playAll = !playAll;
+      document.getElementById("playAllBtn").textContent = playAll ? "⏹ Stop Play All" : "▶ Play All 4 Apps";
+      if (playAll) selectApp("owner", true);
+    }
+
+    selectApp("owner", false);
+  </script>
+</body>
+</html>

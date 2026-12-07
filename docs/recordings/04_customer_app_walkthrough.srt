@@ -1,0 +1,23 @@
+1
+00:00:00,000 --> 00:00:11,000
+🏠 Customer Dashboard (Suresh Timbers): Mobile Auto-OTP மூலம் login செய்ததும் Orders / In Craft / Ready எண்ணிக்கையும் Live Order Tracking card-உம் தெரியும்.
+
+2
+00:00:11,000 --> 00:00:15,800
+🚪 Finalized Door & Live Progress: Order-ஐத் தொட்டதும் Finalized AI Door படமும் 5/31 Processes Done (16%) என்ற நேரடி நிலையும் தெரியும்.
+
+3
+00:00:15,800 --> 00:00:20,200
+📅 Live Process Timeline: ஒவ்வொரு process-இன் Planned தேதி, Actual முடிந்த தேதி & Updated தேதி வெளிப்படையாகத் தெரியும்.
+
+4
+00:00:20,200 --> 00:00:24,400
+📐 Door & Woodwork Specs: Category, Dimensions, Burma Teak, Polish Shade, Frame Section, Thickness, Leaf Type & Hardware விவரங்கள்.
+
+5
+00:00:24,400 --> 00:00:31,100
+📸 Workshop Progress Photos: Workshop-இல் Production team upload செய்யும் உண்மையான தயாரிப்புப் படங்களை Customer நேரடியாகப் பார்க்கலாம்.
+
+6
+00:00:31,100 --> 00:00:36,500
+🏆 Signature Royal Creations & Certifications: Suresh Timbers-இன் Royal Door Showcase, ISO 9001, FSC, PEFC & 25-Year Written Warranty விவரங்கள்.

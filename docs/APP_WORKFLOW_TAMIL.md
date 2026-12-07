@@ -3,14 +3,16 @@
 Owner, Sales, Production, Customer ஆகிய நான்கு app-களின் முழு **Screen Recording வீடியோக்களும்**, ஒவ்வொரு screen-இன் **step-by-step workflow விவரங்களும்** இங்கே கொடுக்கப்பட்டுள்ளன.
 App-இல் தெரியும் button / label பெயர்கள் அப்படியே **English-இல்** கொடுக்கப்பட்டுள்ளன, அதனால் app-ஐத் திறந்து எளிதாகப் பொருத்திப் பார்க்கலாம்.
 
-## 🎥 Screen Recording வீடியோக்கள் (`docs/recordings/`)
+## 🎥 Client Demo Player & Screen Recording வீடியோக்கள் (`docs/recordings/`)
 
-| App / Role | வீடியோ கோப்பு | உள்ளடக்கம் |
-|---|---|---|
-| 👑 **Owner App** | [01_owner_app_walkthrough.mp4](./recordings/01_owner_app_walkthrough.mp4) | Splash, Login, Dashboard KPIs, Order Detail, Orders, Live Track, Reports, Roles, Notifications |
-| 💼 **Sales Team App** | [02_sales_app_walkthrough.mp4](./recordings/02_sales_app_walkthrough.mp4) | Splash, Login, Design Catalog, AI Design Combiner (4 Steps), Orders & Process Dates, Track, Notifications |
-| 🔨 **Production Team App** | [03_production_app_walkthrough.mp4](./recordings/03_production_app_walkthrough.mp4) | Splash, Login, Workshop Job Queue (New / In Progress / Red Alert / Completed), Job Detail (31 Process List, Specs, Photos), QR Lookup, Notifications |
-| 🏠 **Customer App** | [04_customer_app_walkthrough.mp4](./recordings/04_customer_app_walkthrough.mp4) | Mobile Auto-OTP Login, Customer Dashboard, Live Order Tracking Timeline & Specs, Royal Creations, Certifications |
+> **Client-க்கு நேரடியாகக் காட்ட (Recommended):** [WoodCraft_Client_Demo_Tamil.html](./WoodCraft_Client_Demo_Tamil.html) கோப்பை Chrome / Edge-இல் திறக்கவும் — நான்கு app வீடியோக்களும் வலதுபுறம் **ஒவ்வொரு screen-இன் தமிழ் workflow விளக்கத்துடன்** தானாக sync ஆகி ஓடும்!
+
+| App / Role | வீடியோ கோப்பு | தமிழ் Subtitles | உள்ளடக்கம் |
+|---|---|---|---|
+| 👑 **Owner App** | [01_owner_app_walkthrough.mp4](./recordings/01_owner_app_walkthrough.mp4) | [01_owner_app_walkthrough.srt](./recordings/01_owner_app_walkthrough.srt) | Dashboard KPIs, Order Detail & PDF, Orders, Live Track, Reports, Roles, Notifications |
+| 💼 **Sales Team App** | [02_sales_app_walkthrough.mp4](./recordings/02_sales_app_walkthrough.mp4) | [02_sales_app_walkthrough.srt](./recordings/02_sales_app_walkthrough.srt) | Design Catalog, AI Design Combiner (4 Steps), Orders & Set Process Dates, PDF, Track, Notifications |
+| 🔨 **Production Team App** | [03_production_app_walkthrough.mp4](./recordings/03_production_app_walkthrough.mp4) | [03_production_app_walkthrough.srt](./recordings/03_production_app_walkthrough.srt) | Workshop Job Queue (New / In Progress / Red Alert / Completed), Job Detail (31-Process Table, Specs, Photos), QR Lookup, Notifications |
+| 🏠 **Customer App** | [04_customer_app_walkthrough.mp4](./recordings/04_customer_app_walkthrough.mp4) | [04_customer_app_walkthrough.srt](./recordings/04_customer_app_walkthrough.srt) | Customer Dashboard, Live Order Tracking (Finalized Door, 31-Process Timeline, Specs, Photos), Royal Creations & Certifications |
 
 ---
 

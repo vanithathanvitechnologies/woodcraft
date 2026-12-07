@@ -1,0 +1,31 @@
+1
+00:00:00,000 --> 00:00:13,300
+🎨 Design Catalog (Sales Team): Door, Wood Frames, Hard Wood categories-இல் உள்ள Trending design-களை Customer-க்கு காட்டி தேர்வு செய்யலாம்.
+
+2
+00:00:13,300 --> 00:00:22,100
+✨ AI Design Combiner (Step 1): 1 முதல் 5 Catalog Design-களை தேர்வு செய்து Frame, Carving, Border, Arch, Panel என ஒவ்வொரு பகுதியையும் இணைக்கலாம்.
+
+3
+00:00:22,100 --> 00:00:29,200
+📐 Woodwork Specifications (Step 2): Width, Height, Frame Section, Thickness, Single/Double Leaf, Burma/Ghana/Nilambur Teak, Polish Shade உள்ளிட்டு AI Unified Design உருவாக்கலாம்.
+
+4
+00:00:29,200 --> 00:00:37,700
+👤 Customer & Production Dispatch (Step 4): Customer பெயர் & 10-இலக்க Mobile (Customer App OTP-க்கு) + Production Member + Delivery Date கொடுத்து Submit செய்தால் Order SUW-YYYY-NNNN உருவாகும்.
+
+5
+00:00:37,700 --> 00:00:42,800
+📋 Orders & PDF Print: எல்லா Order-களையும் Search / Filter செய்து RED ALERT & Process நிலையைக் கண்காணிக்கலாம்.
+
+6
+00:00:42,800 --> 00:00:53,700
+📅 Set Process Dates & PDF: 31 Process-களுக்கும் Target தேதிகள் & Notification செட் செய்யலாம்; Customer Copy & Workshop Sheet PDF print எடுக்கலாம்.
+
+7
+00:00:53,700 --> 00:01:00,900
+🚚 Live Production Track: Order-இன் நேரடி தயாரிப்பு நிலையைப் பார்த்து "Notify Customer" மூலம் WhatsApp update அனுப்பலாம்.
+
+8
+00:01:00,900 --> 00:01:05,500
+🔔 Sales Notifications: 5 PM தவறிய RED ALERT-கள் & Scheduled Reminder-கள் உடனுக்குடன் இங்கே வரும்.

@@ -1,0 +1,35 @@
+1
+00:00:00,000 --> 00:00:09,700
+🔨 Workshop Job Queue (Production Team): New / In Progress / Red Alert / Completed என 4 queue-கள். Customer பெயர் & விலை மறைக்கப்பட்டு Door Specs Only தெரியும்.
+
+2
+00:00:09,700 --> 00:00:17,000
+⚙️ In Progress Jobs: தற்போது Workshop-இல் நடந்துகொண்டிருக்கும் job-கள், RED ALERT எண்ணிக்கை & Delivery தேதி இங்கே தெரியும்.
+
+3
+00:00:17,000 --> 00:00:21,900
+🚨 Job Detail & Red Alert: 5 PM-க்குள் முடியாத process-கள் RED ALERT-ஆகத் தெரியும். "Done" அழுத்தியவுடன் Owner & Sales app-களிலும் alert நீங்கும். "Flag Issue" மூலம் Blocker தெரிவிக்கலாம்.
+
+4
+00:00:21,900 --> 00:00:28,500
+✅ 31-Process Checklist Table: Customer Name Protected எனப் பாதுகாக்கப்படும். ஒவ்வொரு process-க்கும் Set Date & Done அழுத்தினால் Order Stage தானாக முன்னேறும்.
+
+5
+00:00:28,500 --> 00:00:35,000
+📐 AI Door Design & Technical Specs: Final AI Door படம், அளவுகள், Frame Section, Thickness, Wood Species, Polish Shade & Hardware விவரங்கள்.
+
+6
+00:00:35,000 --> 00:00:41,200
+📸 Workshop Progress Photos: Camera / Gallery மூலம் தயாரிப்புப் படங்களை upload செய்தால் Owner, Sales & Customer மூவருக்கும் உடனே தெரியும்.
+
+7
+00:00:41,200 --> 00:00:47,400
+🔴 Red Alert & Completed Queues: தாமதமான job-களைத் தனியாகப் பார்த்து முடிக்கலாம்; வரி 36 Done ஆனதும் Completed-க்கு மாறும்.
+
+8
+00:00:47,400 --> 00:00:54,600
+🔍 QR / Job ID Quick Lookup: SUW-2026-0001 என Job ID டைப் செய்தால் அந்த job நேரடியாகத் திறக்கும்.
+
+9
+00:00:54,600 --> 00:00:58,500
+🔔 Production Alerts: Assigned Job, Scheduled Process, 5 PM RED ALERT & Delivery Reminder-கள் அனைத்தும் இங்கே வரும்.

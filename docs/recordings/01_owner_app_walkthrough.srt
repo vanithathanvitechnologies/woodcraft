@@ -1,0 +1,31 @@
+1
+00:00:00,000 --> 00:00:14,500
+👑 Owner Dashboard: Pending, Delivery Reached, Completed, Total Orders KPI-கள் & 5 PM RED ALERT / Delivery Alert-கள் இங்கே உடனுக்குடன் தெரியும்.
+
+2
+00:00:14,500 --> 00:00:26,500
+📄 Order Detail & PDF Print: AI Door Design, Customer விவரம், RED ALERT பட்டியல், Production Member Assignment, Customer Copy & Workshop Sheet PDF print எடுக்கலாம்.
+
+3
+00:00:26,500 --> 00:00:34,100
+📋 Orders Tab: Job ID, Customer, Mobile வைத்து Search செய்யலாம்; All / Red Alert / Pending / Delivery Reached / Completed என Filter செய்யலாம்.
+
+4
+00:00:34,100 --> 00:00:39,200
+🚚 Live Production Tracking: ஒவ்வொரு Order-இன் 31-process முன்னேற்றம் (%) தெரியும். "Notify Customer" அழுத்தி WhatsApp update அனுப்பலாம்.
+
+5
+00:00:39,200 --> 00:00:46,300
+🕒 Live Production Status Sheet: Timestamp-உடன் stage வரலாறு, Workshop Blocker எச்சரிக்கை & Workshop Progress Photos பார்க்கலாம்.
+
+6
+00:00:46,300 --> 00:00:55,500
+📊 Reports & Analytics: Production Stage வாரியாக & மரம் (Wood Species) வாரியாக Order எண்ணிக்கையும் நிலைமையும் பார்க்கலாம்.
+
+7
+00:00:55,500 --> 00:01:02,600
+👥 Role Management: Sales / Production Staff-களை Active / Inactive செய்யலாம்; "Add Staff" மூலம் புதிய staff login உருவாக்கலாம்.
+
+8
+00:01:02,600 --> 00:01:08,000
+🔔 Alerts & Notifications: 5 PM தவறிய Active RED ALERT-கள், Scheduled Process reminders & Delivery alerts அனைத்தும் இங்கே வரும்.
