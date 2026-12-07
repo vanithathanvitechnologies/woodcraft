@@ -1,31 +1,51 @@
 1
-00:00:00,000 --> 00:00:13,300
+00:00:00,000 --> 00:00:08,600
 🎨 Design Catalog (Sales Team): Door, Wood Frames, Hard Wood categories-இல் உள்ள Trending design-களை Customer-க்கு காட்டி தேர்வு செய்யலாம்.
 
 2
-00:00:13,300 --> 00:00:22,100
-✨ AI Design Combiner (Step 1): 1 முதல் 5 Catalog Design-களை தேர்வு செய்து Frame, Carving, Border, Arch, Panel என ஒவ்வொரு பகுதியையும் இணைக்கலாம்.
+00:00:08,600 --> 00:00:14,300
+✨ AI Design Combiner (Step 1): 1 முதல் 5 Catalog Design-களை தேர்வு செய்யலாம். இப்போது 2 கதவுகளைத் தேர்வு செய்கிறோம்.
 
 3
-00:00:22,100 --> 00:00:29,200
-📐 Woodwork Specifications (Step 2): Width, Height, Frame Section, Thickness, Single/Double Leaf, Burma/Ghana/Nilambur Teak, Polish Shade உள்ளிட்டு AI Unified Design உருவாக்கலாம்.
+00:00:14,300 --> 00:00:21,200
+🧩 2 Doors Selected: Door 1 → Frame Style (நீலம்), Door 2 → Center Carving (ஆரஞ்சு) எனப் பகுதி வாரியாக இணைக்கப்பட்டது.
 
 4
-00:00:29,200 --> 00:00:37,700
-👤 Customer & Production Dispatch (Step 4): Customer பெயர் & 10-இலக்க Mobile (Customer App OTP-க்கு) + Production Member + Delivery Date கொடுத்து Submit செய்தால் Order SUW-YYYY-NNNN உருவாகும்.
+00:00:21,200 --> 00:00:42,900
+📐 Woodwork Specifications & AI Generate: Width, Height, Frame, Thickness, Burma Teak, Polish உள்ளிட்டு "Generate Unified Door Design" அழுத்துகிறோம்.
 
 5
-00:00:37,700 --> 00:00:42,800
-📋 Orders & PDF Print: எல்லா Order-களையும் Search / Filter செய்து RED ALERT & Process நிலையைக் கண்காணிக்கலாம்.
+00:00:42,900 --> 00:00:47,700
+🚪 3. AI Final Combined Output: 2 கதவுகளும் (Temple Arch Frame + Twin Elephant Carving) இணைந்து இறுதி HD கதவு வடிவமைப்பு உருவாகிவிட்டது!
 
 6
-00:00:42,800 --> 00:00:53,700
-📅 Set Process Dates & PDF: 31 Process-களுக்கும் Target தேதிகள் & Notification செட் செய்யலாம்; Customer Copy & Workshop Sheet PDF print எடுக்கலாம்.
+00:00:47,700 --> 00:00:55,500
+🗺️ Section Details — Style Source Guide: எந்தப் பகுதி எந்த catalog design-இலிருந்து எடுக்கப்பட்டது என்பதை நிறக் குறியீட்டுடன் காட்டும்.
 
 7
-00:00:53,700 --> 00:01:00,900
-🚚 Live Production Track: Order-இன் நேரடி தயாரிப்பு நிலையைப் பார்த்து "Notify Customer" மூலம் WhatsApp update அனுப்பலாம்.
+00:00:55,500 --> 00:01:15,700
+📝 4. Customer Details & Send to Production: Customer Name (Ramesh), 10-இலக்க Mobile (9876543210 — Customer App OTP-க்கு), Delivery Address (Madurai), Production Place (Bay1) நிரப்புகிறோம்.
 
 8
-00:01:00,900 --> 00:01:05,500
-🔔 Sales Notifications: 5 PM தவறிய RED ALERT-கள் & Scheduled Reminder-கள் உடனுக்குடன் இங்கே வரும்.
+00:01:15,700 --> 00:01:23,700
+✅ Form Filled & Ready to Submit: அனைத்து விவரங்களும் நிரப்பப்பட்டு, Delivery Date & Priority உடன் "Submit Order" செய்யத் தயார்!
+
+9
+00:01:23,700 --> 00:01:37,100
+📋 Orders & PDF Print: Order Detail-இல் Customer Copy, Workshop Sheet, Set Process Dates & Create Alert அனைத்தும் உள்ளன.
+
+10
+00:01:37,100 --> 00:01:56,400
+📄 Customer Copy PDF: Customer பெயர், Mobile, Address, Finalized Door படம் & முழு Woodwork Specifications அடங்கிய Customer Copy PDF preview!
+
+11
+00:01:56,400 --> 00:02:07,600
+🛠️ Workshop Sheet (Production Copy) PDF: QR Code, Technical Measurements Only (Customer விவரம் மறைக்கப்படும்), 2 Reference Photos & Style Source Guide!
+
+12
+00:02:07,600 --> 00:02:16,400
+📅 31-Process Dates & Notifications: ஒவ்வொரு process-க்கும் Target தேதி, Notify ON (Production Team & Owner App) & Note செட் செய்து சேமிக்கலாம்.
+
+13
+00:02:16,400 --> 00:02:18,000
+🚚 Live Production Track: தயாரிப்பு நிலையை நேரடியாகப் பார்த்து Customer-க்கு WhatsApp update அனுப்பலாம்.
