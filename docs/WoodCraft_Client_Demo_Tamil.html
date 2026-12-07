@@ -80,8 +80,11 @@
       width: 100%;
       margin: 0 auto;
     }
+    main.desktop-mode {
+      grid-template-columns: minmax(480px, 680px) 1fr;
+    }
     @media (max-width: 960px) {
-      main { grid-template-columns: 1fr; }
+      main, main.desktop-mode { grid-template-columns: 1fr; }
     }
     .phone-col {
       display: flex;
@@ -96,6 +99,12 @@
       border-radius: 32px;
       padding: 10px;
       box-shadow: 0 18px 50px rgba(0,0,0,0.55);
+      transition: all 0.25s;
+    }
+    .phone-frame.desktop-frame {
+      width: 100%;
+      border-radius: 16px;
+      padding: 8px;
     }
     .phone-frame video {
       width: 100%;
@@ -103,8 +112,35 @@
       display: block;
       background: #000;
     }
+    .phone-frame img {
+      width: 100%;
+      border-radius: 10px;
+      display: none;
+      cursor: zoom-in;
+      background: #111;
+    }
+    .slide-controls {
+      display: none;
+      width: 100%;
+      gap: 8px;
+      justify-content: center;
+      flex-wrap: wrap;
+    }
+    .slide-btn {
+      background: var(--card);
+      color: var(--cream);
+      border: 1px solid var(--border);
+      padding: 7px 13px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .slide-btn:hover { border-color: var(--gold); color: var(--gold); }
+    .slide-btn.active { background: var(--gold); color: #1f140d; border-color: var(--gold); }
     .live-caption {
-      width: 340px;
+      width: 100%;
+      max-width: 680px;
       background: #2b1d14;
       border: 1px solid var(--gold);
       border-radius: 12px;
@@ -114,6 +150,19 @@
       color: #fff6ec;
       min-height: 78px;
     }
+    .lightbox {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.9);
+      z-index: 9999;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      cursor: zoom-out;
+    }
+    .lightbox.open { display: flex; }
+    .lightbox img { max-width: 96vw; max-height: 92vh; border-radius: 10px; border: 2px solid var(--gold); }
     .live-caption .tag {
       display: inline-block;
       background: var(--gold);
@@ -208,10 +257,17 @@
     </div>
   </header>
 
-  <main>
+  <main id="mainGrid">
     <div class="phone-col">
-      <div class="phone-frame">
+      <div class="phone-frame" id="mediaFrame">
         <video id="videoPlayer" controls playsinline></video>
+        <img id="screenImg" alt="Admin Panel Screen" onclick="openLightbox()" title="பெரிதாகப் பார்க்க கிளிக் செய்யவும்" />
+      </div>
+      <div class="slide-controls" id="slideControls">
+        <button class="slide-btn" onclick="stepSlide(-1)">◀ முந்தைய Screen</button>
+        <button class="slide-btn" id="autoSlideBtn" onclick="toggleAutoSlide()">▶ Auto-Play Screens</button>
+        <button class="slide-btn" onclick="stepSlide(1)">அடுத்த Screen ▶</button>
+        <button class="slide-btn" onclick="openLightbox()">🔍 Full Screen</button>
       </div>
       <div class="live-caption" id="liveCaption">
         <span class="tag">இப்போது பார்க்கும் Screen</span>
@@ -228,6 +284,10 @@
     </div>
   </main>
 
+  <div class="lightbox" id="lightbox" onclick="closeLightbox()">
+    <img id="lightboxImg" alt="Full Screen Preview" />
+  </div>
+
   <div class="workflow-strip">
     <strong>முழு 5-Part Workflow வரிசை:</strong>
     1. 🖥️ Admin Panel (Categories + Design Upload + Pricing CFT Settings + Staff Access) → 2. 💼 Sales App (Catalog &amp; AI Mix Order + 31 Process Dates) → 3. 🖥️ Admin Panel (CFT Price &amp; Estimate) → 4. 🔨 Production App (Door Specs Only + 31 Process Done + Photos + 5 PM Red Alert) → 5. 🏠 Customer App (Auto-OTP + Live Timeline &amp; Photos) → 6. 👑 Owner App &amp; 🖥️ Admin Panel (KPI, Reports &amp; CSV Export)
@@ -237,17 +297,18 @@
     const APPS = {
       admin: {
         title: "🖥️ Admin Panel (Web Portal) — Setup, Design Upload, Pricing & CSV Reports",
-        summary: "Admin / Owner login (admin@wooden.com அல்லது owner@wooden.com) செய்து முழு அமைப்பையும் கட்டுப்படுத்தும் Web Portal. Categories, Design Catalog Upload, Wood CFT Pricing Settings, Order Price Calculator, Staff Access & CSV Export அனைத்தும் இங்கேதான் செய்யப்படும்.",
+        summary: "Admin / Owner login (admin@wooden.com அல்லது owner@wooden.com) செய்து முழு அமைப்பையும் கட்டுப்படுத்தும் Web Portal. Categories, Design Catalog Upload, Wood CFT Pricing Settings, Order Price & Quotation Calculator, Staff Access & CSV Export அனைத்தும் இங்கேதான் செய்யப்படும்.",
         video: "",
         chapters: [
-          { t: 0, title: "1. 📊 Dashboard & Reports + CSV Export", desc: "Total Customers, Pending Orders, Delivery Reached, Completed KPI-கள்; Stage & Wood Species drill-down bar chart-கள்; Sales Team Activity; 'Export CSV Report' (woodcraft-orders-report.csv)." },
-          { t: 0, title: "2. 🪵 Wooden Categories", desc: "Door, Wood Frames, Hard Wood போன்ற category-களை Create / Edit / Reorder / Active-Inactive / Delete செய்யலாம். இவை Sales App-இல் தானாகத் தோன்றும்." },
-          { t: 0, title: "3. 🖼️ Design Catalog (Reference Upload)", desc: "புதிய கதவு / frame படங்களை Title, Category, Wood Species, Carving Style, Tags & Trending badge உடன் Upload செய்யலாம். இவை Sales App Catalog & AI Mix-இல் பயன்படும்." },
-          { t: 0, title: "4. 👥 Customers Directory", desc: "அனைத்து Customer-களின் பட்டியல் (Mobile OTP Login badge, Address, Order Count). '+ Add Customer' மூலம் நேரடியாகச் சேர்த்தால் Customer App OTP login உடனே செயல்படும்." },
-          { t: 0, title: "5. 🚪 Orders & Tracking + Price Calculator", desc: "எந்த Order-ஐயும் திறந்து 3 tab-களைப் பார்க்கலாம்: (1) CFT Price & Estimate Calculation, (2) Order Specs & Production Member/Place Re-assignment, (3) 31-Process Schedule." },
-          { t: 0, title: "6. ⚙️ Pricing Settings (Wood CFT & Charges)", desc: "4 tab-கள்: Wood Rates (Regular / Plank Std / Heavy / Jumbo CFT விலை), Charge Presets (Carving, Polish, Pillars, Labour), Cutlist Templates, மற்றும் Quotation Terms." },
-          { t: 0, title: "7. 🔔 Notifications (Red Alerts & Delivery)", desc: "Active Process Red Alerts (>5 PM), Unread, Delivery Reached & 2-Day Pre-Delivery alerts. Sidebar badge 45 வினாடிக்கு ஒருமுறை auto-refresh ஆகும்." },
-          { t: 0, title: "8. 🔐 Staff & Role Access Management", desc: "Admin, Owner, Sales Team, Production Team login-களை '+ Create Staff Access', Edit, Password Reset, Active/Inactive toggle மற்றும் Delete செய்யலாம்." }
+          { t: 0, img: "recordings/admin_screens/01_dashboard.png", title: "1. 📊 Dashboard & Reports + CSV Export", desc: "Total Customers, Pending Orders, Delivery Reached, Completed KPI-கள்; Stage & Wood Species drill-down bar chart-கள்; Sales Team Activity; 'Export CSV Report' (woodcraft-orders-report.csv)." },
+          { t: 0, img: "recordings/admin_screens/02_categories.png", title: "2. 🪵 Wooden Categories", desc: "Door, Wood Frames, Hard Wood போன்ற category-களை Create / Edit / Reorder / Active-Inactive / Delete செய்யலாம். இவை Sales App-இல் தானாகத் தோன்றும்." },
+          { t: 0, img: "recordings/admin_screens/03_catalog.png", title: "3. 🖼️ Design Catalog (Reference Upload)", desc: "புதிய கதவு / frame படங்களை Title, Category, Wood Species, Carving Style, Tags & Trending badge உடன் Upload செய்யலாம். இவை Sales App Catalog & AI Mix-இல் பயன்படும்." },
+          { t: 0, img: "recordings/admin_screens/04_customers.png", title: "4. 👥 Customers Directory", desc: "அனைத்து Customer-களின் பட்டியல் (Mobile OTP Login badge, Address, Order Count). '+ Add Customer' மூலம் நேரடியாகச் சேர்த்தால் Customer App OTP login உடனே செயல்படும்." },
+          { t: 0, img: "recordings/admin_screens/05_orders.png", title: "5. 🚪 Orders & Tracking List", desc: "அனைத்து Order-களையும் Stage (1–8), Status (All / Pending / Delivery Reached), Search மூலம் பார்க்கலாம். எந்த Order-ஐயும் திறந்து Price Calculation & Assignment செய்யலாம்." },
+          { t: 0, img: "recordings/admin_screens/06_order_pricing.png", title: "6. 💰 Order Price & Quotation Calculator (CFT)", desc: "Order-இன் அளவுகளை auto-load செய்து Regular & பலகை (Plank) CFT, GST 18%, Burma Teak vs நிலம்பூர் தேக்கு ஒப்பீடு, Labour/Carving/Polish கட்டணங்கள், Final Price & Balance உடனே கணக்கிடும்!" },
+          { t: 0, img: "recordings/admin_screens/07_pricing_settings.png", title: "7. ⚙️ Pricing Settings (Wood CFT & Charges)", desc: "4 tab-கள்: Wood Rates (Regular / Plank Std / Heavy / Jumbo CFT விலை), Charge Presets (Carving, Polish, Pillars, Labour), Cutlist Templates, மற்றும் Quotation Terms." },
+          { t: 0, img: "recordings/admin_screens/08_notifications.png", title: "8. 🔔 Notifications (Red Alerts & Delivery)", desc: "Active Process Red Alerts (>5 PM), Unread, Delivery Reached & 2-Day Pre-Delivery alerts. Sidebar badge 45 வினாடிக்கு ஒருமுறை auto-refresh ஆகும்." },
+          { t: 0, img: "recordings/admin_screens/09_users.png", title: "9. 🔐 Staff & Role Access Management", desc: "Admin, Owner, Sales Team, Production Team login-களை '+ Create Staff Access', Edit, Password Reset, Active/Inactive toggle மற்றும் Delete செய்யலாம்." }
         ]
       },
       owner: {
@@ -319,8 +380,14 @@
     const TAB_ORDER = ["admin", "owner", "sales", "production", "customer"];
     const VIDEO_ORDER = ["owner", "sales", "production", "customer"];
     let currentKey = "owner";
+    let currentSlideIdx = 0;
+    let slideTimer = null;
     let playAll = false;
     const video = document.getElementById("videoPlayer");
+    const screenImg = document.getElementById("screenImg");
+    const mediaFrame = document.getElementById("mediaFrame");
+    const mainGrid = document.getElementById("mainGrid");
+    const slideControls = document.getElementById("slideControls");
     const captionText = document.getElementById("captionText");
 
     function fmtTime(sec) {
@@ -329,9 +396,58 @@
       return `${m}:${s < 10 ? "0" : ""}${s}`;
     }
 
+    function stopAutoSlide() {
+      if (slideTimer) { clearInterval(slideTimer); slideTimer = null; }
+      const btn = document.getElementById("autoSlideBtn");
+      if (btn) { btn.textContent = "▶ Auto-Play Screens"; btn.classList.remove("active"); }
+    }
+
+    function showSlide(idx) {
+      const chs = APPS[currentKey].chapters;
+      currentSlideIdx = (idx + chs.length) % chs.length;
+      const ch = chs[currentSlideIdx];
+      document.querySelectorAll(".chapter").forEach((el, i) => el.classList.toggle("active", i === currentSlideIdx));
+      captionText.textContent = ch.title + " — " + ch.desc;
+      if (ch.img) {
+        screenImg.src = ch.img;
+        screenImg.style.display = "block";
+      }
+    }
+
+    function stepSlide(delta) {
+      showSlide(currentSlideIdx + delta);
+    }
+
+    function toggleAutoSlide() {
+      const btn = document.getElementById("autoSlideBtn");
+      if (slideTimer) {
+        stopAutoSlide();
+      } else {
+        btn.textContent = "⏸ Pause Slideshow";
+        btn.classList.add("active");
+        slideTimer = setInterval(() => stepSlide(1), 4000);
+      }
+    }
+
+    function openLightbox() {
+      if (!screenImg.src) return;
+      document.getElementById("lightboxImg").src = screenImg.src;
+      document.getElementById("lightbox").classList.add("open");
+    }
+    function closeLightbox() {
+      document.getElementById("lightbox").classList.remove("open");
+    }
+
     function selectApp(key, autoPlay = false) {
+      stopAutoSlide();
       currentKey = key;
+      currentSlideIdx = 0;
       const app = APPS[key];
+      const isDesktop = !app.video;
+      mainGrid.classList.toggle("desktop-mode", isDesktop);
+      mediaFrame.classList.toggle("desktop-frame", isDesktop);
+      slideControls.style.display = isDesktop ? "flex" : "none";
+
       document.querySelectorAll(".tab-btn").forEach((b, idx) => {
         b.classList.toggle("active", TAB_ORDER[idx] === key);
       });
@@ -347,17 +463,16 @@
         div.innerHTML = `
           <div class="chapter-head">
             <div class="chapter-title">${ch.title}</div>
-            <div class="chapter-time">${app.video ? fmtTime(ch.t) : "Web Screen " + (i + 1)}</div>
+            <div class="chapter-time">${app.video ? fmtTime(ch.t) : "Screen " + (i + 1) + "/9"}</div>
           </div>
           <div class="chapter-desc">${ch.desc}</div>
         `;
         div.onclick = () => {
-          document.querySelectorAll(".chapter").forEach((el) => el.classList.remove("active"));
-          div.classList.add("active");
-          captionText.textContent = ch.title + " — " + ch.desc;
           if (app.video) {
             video.currentTime = ch.t;
             video.play();
+          } else {
+            showSlide(i);
           }
         };
         list.appendChild(div);
@@ -365,6 +480,7 @@
 
       captionText.textContent = app.chapters[0].title + " — " + app.chapters[0].desc;
       if (app.video) {
+        screenImg.style.display = "none";
         video.style.display = "block";
         video.src = app.video;
         video.load();
@@ -374,6 +490,7 @@
         video.removeAttribute("src");
         video.load();
         video.style.display = "none";
+        showSlide(0);
       }
     }
 
