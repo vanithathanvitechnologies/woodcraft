@@ -211,7 +211,7 @@ class _OwnerDashboardTabState extends State<OwnerDashboardTab> {
                           const SizedBox(width: 8),
                           Expanded(
                             child: Text(
-                              'RED ALERT: $redAlertCount Process(es) Not Done Before 5:00 PM',
+                              'RED ALERT: $redAlertCount Process(es) Not Done Before 9:00 PM',
                               style: const TextStyle(color: AppTheme.danger, fontWeight: FontWeight.w900, fontSize: 12.5),
                             ),
                           ),

@@ -60,7 +60,7 @@ class _ProductionJobDetailScreenState extends State<ProductionJobDetailScreen> {
     if (d == null) return false;
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
-    return d.isBefore(today) || (d == today && now.hour >= 17);
+    return d.isBefore(today) || (d == today && now.hour >= 21);
   }
 
   bool _isStepDueToday(Map<String, dynamic> row) {
@@ -70,7 +70,7 @@ class _ProductionJobDetailScreenState extends State<ProductionJobDetailScreen> {
     if (d == null) return false;
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
-    return d == today && now.hour < 17;
+    return d == today && now.hour < 21;
   }
 
   void _scrollToSpecs() {
@@ -362,7 +362,7 @@ class _ProductionJobDetailScreenState extends State<ProductionJobDetailScreen> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                'RED ALERT • ${redAlertSteps.length} Process(es) Overdue (Past 5:00 PM)',
+                                'RED ALERT • ${redAlertSteps.length} Process(es) Overdue (Past 9:00 PM)',
                                 style: const TextStyle(color: AppTheme.danger, fontWeight: FontWeight.w900, fontSize: 13.5),
                               ),
                               const Text(
@@ -403,7 +403,7 @@ class _ProductionJobDetailScreenState extends State<ProductionJobDetailScreen> {
                                   ),
                                   const SizedBox(height: 2),
                                   Text(
-                                    'Set Date: $planDisp • Missed 5:00 PM deadline',
+                                    'Set Date: $planDisp • Missed 9:00 PM deadline',
                                     style: const TextStyle(fontSize: 11, color: AppTheme.danger, fontWeight: FontWeight.w600),
                                   ),
                                 ],
@@ -434,7 +434,7 @@ class _ProductionJobDetailScreenState extends State<ProductionJobDetailScreen> {
                 ),
               ),
 
-            // Today's Scheduled Processes (Before 5:00 PM)
+            // Today's Scheduled Processes (Before 9:00 PM)
             if (dueTodaySteps.isNotEmpty)
               Container(
                 margin: const EdgeInsets.only(bottom: 12),
@@ -453,7 +453,7 @@ class _ProductionJobDetailScreenState extends State<ProductionJobDetailScreen> {
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
-                            'Due Today (${dueTodaySteps.length}) — Complete before 5:00 PM',
+                            'Due Today (${dueTodaySteps.length}) — Complete before 9:00 PM',
                             style: const TextStyle(color: AppTheme.woodDark, fontWeight: FontWeight.w800, fontSize: 13),
                           ),
                         ),

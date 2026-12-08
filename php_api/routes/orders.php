@@ -216,7 +216,7 @@ function handleOrdersRoutes(string $method, array $segments): void {
         $message = trim((string)($body['message'] ?? ''));
         if ($message === '') {
             $message = $processName !== ''
-                ? "Scheduled reminder for $processName on " . formatProcessShortDatePhp($notifyDateIso) . ". Please complete before 5:00 PM."
+                ? "Scheduled reminder for $processName on " . formatProcessShortDatePhp($notifyDateIso) . ". Please complete before 9:00 PM."
                 : "Scheduled order reminder for " . formatProcessShortDatePhp($notifyDateIso) . ".";
         }
 

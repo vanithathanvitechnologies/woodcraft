@@ -162,7 +162,7 @@ class _OwnerHomeScreenState extends State<OwnerHomeScreen> {
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
-                          'RED ALERT: $_redAlertCount process(es) across $_redAlertOrderCount order(s) missed 5:00 PM deadline!',
+                          'RED ALERT: $_redAlertCount process(es) across $_redAlertOrderCount order(s) missed 9:00 PM deadline!',
                           style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Colors.white),
                         ),
                       ),

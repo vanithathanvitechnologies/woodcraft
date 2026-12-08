@@ -225,7 +225,7 @@ class _CustomerOrdersTabState extends State<CustomerOrdersTab> {
                               const SizedBox(width: 8),
                               Expanded(
                                 child: Text(
-                                  'RED ALERT: $redAlertCount Process(es) Not Done Before 5:00 PM',
+                                  'RED ALERT: $redAlertCount Process(es) Not Done Before 9:00 PM',
                                   style: const TextStyle(color: AppTheme.danger, fontWeight: FontWeight.w900, fontSize: 13),
                                 ),
                               ),
@@ -543,8 +543,8 @@ class _CustomerOrdersTabState extends State<CustomerOrdersTab> {
                                           Expanded(
                                             child: Text(
                                               firstRedStep != null
-                                                  ? 'RED ALERT ($redAlertCount) • #${firstRedStep['s_no']} ${firstRedStep['process_name']} not done by 5 PM'
-                                                  : 'RED ALERT • $redAlertCount overdue process(es) not done by 5 PM',
+                                                  ? 'RED ALERT ($redAlertCount) • #${firstRedStep['s_no']} ${firstRedStep['process_name']} not done by 9 PM'
+                                                  : 'RED ALERT • $redAlertCount overdue process(es) not done by 9 PM',
                                               maxLines: 2,
                                               overflow: TextOverflow.ellipsis,
                                               style: const TextStyle(
@@ -663,7 +663,7 @@ class _CustomerOrdersTabState extends State<CustomerOrdersTab> {
                                         if (dueTodayCount > 0 && !hasRedAlert)
                                           UiKit.iconChip(
                                             Icons.schedule_rounded,
-                                            '$dueTodayCount Due Today (<5 PM)',
+                                            '$dueTodayCount Due Today (<9 PM)',
                                             color: AppTheme.warning,
                                           ),
                                       ],

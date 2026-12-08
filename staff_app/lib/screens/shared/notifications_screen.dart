@@ -156,7 +156,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   String _typeLabel(String type) {
     switch (type) {
       case 'process_red_alert':
-        return 'RED ALERT (5 PM Missed)';
+        return 'RED ALERT (9 PM Missed)';
       case 'process_due':
         return 'Scheduled Process';
       case 'custom_reminder':
@@ -202,7 +202,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
               child: ListView(
                 padding: const EdgeInsets.all(14),
                 children: [
-                  // 1. Persistent ACTIVE RED ALERTS section (missed 5 PM deadline and still not Done)
+                  // 1. Persistent ACTIVE RED ALERTS section (missed 9 PM deadline and still not Done)
                   if (redAlerts.isNotEmpty) ...[
                     Container(
                       padding: const EdgeInsets.all(14),
@@ -237,8 +237,8 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                                     ),
                                     Text(
                                       isProduction
-                                          ? 'Missed 5:00 PM deadline • Tap job to mark Done & clear alert'
-                                          : 'Missed 5:00 PM deadline • Active until Production marks Done',
+                                          ? 'Missed 9:00 PM deadline • Tap job to mark Done & clear alert'
+                                          : 'Missed 9:00 PM deadline • Active until Production marks Done',
                                       style: const TextStyle(fontSize: 11, color: Color(0xFF7F1D1D)),
                                     ),
                                   ],
@@ -250,7 +250,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                           ...redAlerts.map((ra) {
                             final orderId = int.tryParse('${ra['order_id']}') ?? 0;
                             final overdueDays = int.tryParse('${ra['overdue_days']}') ?? 0;
-                            final delayLabel = overdueDays > 0 ? 'Overdue ${overdueDays}d' : 'Missed 5 PM Today';
+                            final delayLabel = overdueDays > 0 ? 'Overdue ${overdueDays}d' : 'Missed 9 PM Today';
                             final cust = (ra['customer_name'] ?? '').toString().trim();
                             return InkWell(
                               borderRadius: BorderRadius.circular(12),
@@ -305,7 +305,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                     ),
                   ],
 
-                  // 2. Due Today Processes (before 5:00 PM)
+                  // 2. Due Today Processes (before 9:00 PM)
                   if (dueToday.isNotEmpty) ...[
                     Container(
                       padding: const EdgeInsets.all(14),
@@ -324,7 +324,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                               const SizedBox(width: 8),
                               Expanded(
                                 child: Text(
-                                  'Processes Due Today Before 5:00 PM (${dueToday.length})',
+                                  'Processes Due Today Before 9:00 PM (${dueToday.length})',
                                   style: const TextStyle(
                                     fontWeight: FontWeight.w800,
                                     fontSize: 13.5,
@@ -358,7 +358,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                                         style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5),
                                       ),
                                     ),
-                                    UiKit.iconChip(Icons.today_rounded, 'Before 5 PM', color: AppTheme.warning),
+                                    UiKit.iconChip(Icons.today_rounded, 'Before 9 PM', color: AppTheme.warning),
                                   ],
                                 ),
                               ),
@@ -468,7 +468,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                         child: Padding(
                           padding: EdgeInsets.symmetric(vertical: 20),
                           child: Text(
-                            'No notifications yet. Process schedule reminders, 5 PM red alerts, and delivery alerts appear here automatically.',
+                            'No notifications yet. Process schedule reminders, 9 PM red alerts, and delivery alerts appear here automatically.',
                             textAlign: TextAlign.center,
                             style: TextStyle(color: AppTheme.textMuted),
                           ),

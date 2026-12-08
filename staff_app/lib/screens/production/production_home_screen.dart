@@ -204,7 +204,7 @@ class _ProductionHomeScreenState extends State<ProductionHomeScreen> with Single
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
-                          'RED ALERT: $_redAlertCount overdue process(es) in $_redAlertOrderCount job(s) missed 5:00 PM! Mark Done to clear.',
+                          'RED ALERT: $_redAlertCount overdue process(es) in $_redAlertOrderCount job(s) missed 9:00 PM! Mark Done to clear.',
                           style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Colors.white),
                         ),
                       ),
@@ -234,7 +234,7 @@ class _ProductionHomeScreenState extends State<ProductionHomeScreen> with Single
                       Expanded(
                         child: Text(
                           _unreadCount > 0
-                              ? '$_unreadCount unread alert(s) • Process schedules, 5 PM red alerts & delivery reminders'
+                              ? '$_unreadCount unread alert(s) • Process schedules, 9 PM red alerts & delivery reminders'
                               : '$_urgentWatchCount incomplete job(s) due within 2 days / reached',
                           style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppTheme.woodDark),
                         ),
@@ -344,8 +344,8 @@ class _ProductionHomeScreenState extends State<ProductionHomeScreen> with Single
                                             Expanded(
                                               child: Text(
                                                 firstRedStep != null
-                                                    ? 'RED ALERT ($redAlertCount) • #${firstRedStep['s_no']} ${firstRedStep['process_name']} missed 5 PM!'
-                                                    : 'RED ALERT • $redAlertCount process(es) missed 5 PM deadline!',
+                                                    ? 'RED ALERT ($redAlertCount) • #${firstRedStep['s_no']} ${firstRedStep['process_name']} missed 9 PM!'
+                                                    : 'RED ALERT • $redAlertCount process(es) missed 9 PM deadline!',
                                                 maxLines: 2,
                                                 overflow: TextOverflow.ellipsis,
                                                 style: const TextStyle(
@@ -441,7 +441,7 @@ class _ProductionHomeScreenState extends State<ProductionHomeScreen> with Single
                                               if (dueTodayCount > 0 && !hasRedAlert)
                                                 UiKit.iconChip(
                                                   Icons.schedule_rounded,
-                                                  '$dueTodayCount Due Today (<5 PM)',
+                                                  '$dueTodayCount Due Today (<9 PM)',
                                                   color: AppTheme.warning,
                                                 ),
                                               UiKit.iconChip(

@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { apiRequest } from '../api';
 
 const TYPE_META = {
-  process_red_alert: { label: 'RED ALERT (5 PM Missed)', badgeClass: 'badge-danger', icon: '🔴' },
+  process_red_alert: { label: 'RED ALERT (9 PM Missed)', badgeClass: 'badge-danger', icon: '🔴' },
   process_due: { label: 'Process Scheduled', badgeClass: 'badge-warning', icon: '📅' },
   custom_reminder: { label: 'Scheduled Reminder', badgeClass: 'badge-stage', icon: '🔔' },
   pre_delivery_2d: { label: '2-Day Pre-Delivery Alert', badgeClass: 'badge-warning', icon: '⏰' },
@@ -99,7 +99,7 @@ export default function NotificationsPage() {
 
       <div className="kpi-grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))' }}>
         <div className="kpi-card">
-          <div className="label">Active Process Red Alerts (&gt;5 PM)</div>
+          <div className="label">Active Process Red Alerts (&gt;9 PM)</div>
           <div className="value" style={{ color: '#d13b34' }}>{redAlerts.length}</div>
         </div>
         <div className="kpi-card">
@@ -127,7 +127,7 @@ export default function NotificationsPage() {
         >
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
             <h3 style={{ color: '#b83227', margin: 0 }}>
-              🔴 Active Process Red Alerts — Not Completed Before 5:00 PM ({redAlerts.length})
+              🔴 Active Process Red Alerts — Not Completed Before 9:00 PM ({redAlerts.length})
             </h3>
             <span style={{ fontSize: 12, color: '#991b1b', fontWeight: 600 }}>
               Clears automatically when marked Done in Production App

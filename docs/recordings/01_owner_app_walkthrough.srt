@@ -1,6 +1,6 @@
 1
 00:00:00,000 --> 00:00:14,500
-👑 Owner Dashboard: Pending, Delivery Reached, Completed, Total Orders KPI-கள் & 5 PM RED ALERT / Delivery Alert-கள் இங்கே உடனுக்குடன் தெரியும்.
+👑 Owner Dashboard: Pending, Delivery Reached, Completed, Total Orders KPI-கள் & 9 PM RED ALERT / Delivery Alert-கள் இங்கே உடனுக்குடன் தெரியும்.
 
 2
 00:00:14,500 --> 00:00:26,500
@@ -28,4 +28,4 @@
 
 8
 00:01:02,600 --> 00:01:08,000
-🔔 Alerts & Notifications: 5 PM தவறிய Active RED ALERT-கள், Scheduled Process reminders & Delivery alerts அனைத்தும் இங்கே வரும்.
+🔔 Alerts & Notifications: 9 PM தவறிய Active RED ALERT-கள், Scheduled Process reminders & Delivery alerts அனைத்தும் இங்கே வரும்.

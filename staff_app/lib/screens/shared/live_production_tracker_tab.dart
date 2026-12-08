@@ -123,7 +123,7 @@ class _LiveProductionTrackerTabState extends State<LiveProductionTrackerTab> {
                           const SizedBox(width: 8),
                           Expanded(
                             child: Text(
-                              'RED ALERT: $redAlertCount Process(es) Missed 5:00 PM Deadline',
+                              'RED ALERT: $redAlertCount Process(es) Missed 9:00 PM Deadline',
                               style: const TextStyle(color: AppTheme.danger, fontWeight: FontWeight.w900, fontSize: 12.5),
                             ),
                           ),
@@ -395,8 +395,8 @@ class _LiveProductionTrackerTabState extends State<LiveProductionTrackerTab> {
                                           Expanded(
                                             child: Text(
                                               firstRedStep != null
-                                                  ? 'RED ALERT ($redAlertCount) • #${firstRedStep['s_no']} ${firstRedStep['process_name']} not done by 5 PM'
-                                                  : 'RED ALERT • $redAlertCount overdue process(es) not done by 5 PM',
+                                                  ? 'RED ALERT ($redAlertCount) • #${firstRedStep['s_no']} ${firstRedStep['process_name']} not done by 9 PM'
+                                                  : 'RED ALERT • $redAlertCount overdue process(es) not done by 9 PM',
                                               maxLines: 2,
                                               overflow: TextOverflow.ellipsis,
                                               style: const TextStyle(color: Colors.white, fontSize: 11.5, fontWeight: FontWeight.w800),

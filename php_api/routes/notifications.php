@@ -11,7 +11,7 @@ function handleNotificationsRoutes(string $method, array $segments): void {
         $alerts = getActiveProcessAlertsForUserPhp($pdo, $authUser);
         jsonResponse([
             'success' => true,
-            'message' => 'Notifications & 5 PM process red alerts synced',
+            'message' => 'Notifications & 9 PM process red alerts synced',
             'server_time' => date('Y-m-d H:i:s'),
             'red_alert_count' => $alerts['red_alert_count'],
             'red_alert_order_count' => $alerts['red_alert_order_count'],

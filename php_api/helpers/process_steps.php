@@ -1,6 +1,6 @@
 <?php
 
-const PROCESS_DEADLINE_HOUR = 17; // 5:00 PM IST
+const PROCESS_DEADLINE_HOUR = 21; // 9:00 PM IST
 
 const TRACKABLE_PROCESS_STEPS = [
     6 => 'Design Confirmation Date',

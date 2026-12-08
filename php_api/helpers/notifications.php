@@ -101,7 +101,7 @@ function syncProcessAndScheduledNotificationsPhp(PDO $pdo): void {
 
         if (!empty($row['notify_owner'])) {
             $ownerTitle = "Process Scheduled ($plannedDisplay): {$sNo}. {$row['process_name']} ({$row['job_id']})";
-            $ownerMsg = "{$row['customer_name']} • {$row['woodwork_category']} ({$row['wood_species']}) — Process \"{$row['process_name']}\" is scheduled for $plannedDisplay (complete before 5:00 PM).{$noteSuffix}{$assignedSuffix}{$placeSuffix}";
+            $ownerMsg = "{$row['customer_name']} • {$row['woodwork_category']} ({$row['wood_species']}) — Process \"{$row['process_name']}\" is scheduled for $plannedDisplay (complete before 9:00 PM).{$noteSuffix}{$assignedSuffix}{$placeSuffix}";
             foreach ($owners as $ownerId) {
                 $ins->execute([(int)$ownerId, $orderId, $sNo, $type, $ownerTitle, $ownerMsg, $plannedIso]);
             }
@@ -110,7 +110,7 @@ function syncProcessAndScheduledNotificationsPhp(PDO $pdo): void {
         if (!empty($row['notify_production'])) {
             $prodTitle = "Scheduled Process ($plannedDisplay): {$sNo}. {$row['process_name']} ({$row['job_id']})";
             // STRICT PRIVACY: Never include customer name, mobile, address, or pricing for production team
-            $prodMsg = "{$row['woodwork_category']} ({$row['wood_species']}) — Process \"{$row['process_name']}\" is due on $plannedDisplay. Please complete & mark Done before 5:00 PM.{$noteSuffix}{$placeSuffix}";
+            $prodMsg = "{$row['woodwork_category']} ({$row['wood_species']}) — Process \"{$row['process_name']}\" is due on $plannedDisplay. Please complete & mark Done before 9:00 PM.{$noteSuffix}{$placeSuffix}";
             foreach (resolveProductionRecipientsPhp($row, $prodUsers, $activeProdSet) as $pid) {
                 $ins->execute([$pid, $orderId, $sNo, $type, $prodTitle, $prodMsg, $plannedIso]);
             }
@@ -175,8 +175,8 @@ function syncProcessAndScheduledNotificationsPhp(PDO $pdo): void {
         // Ignore if table not initialized
     }
 
-    // 4. 5:00 PM RED ALERT Notifications: Any process with a set date not marked Done by 5:00 PM IST
-    // Fires at >= 17:00 on the planned date, and continues every day until Production marks the process Done!
+    // 4. 9:00 PM RED ALERT Notifications: Any process with a set date not marked Done by 9:00 PM IST
+    // Fires at >= 21:00 on the planned date, and continues every day until Production marks the process Done!
     if ($currentHour >= PROCESS_DEADLINE_HOUR) {
         $redSql = "SELECT s.order_id, s.s_no, s.process_name, s.planning_date, s.planned_date_iso,
                           o.job_id, o.woodwork_category, o.wood_species, o.production_place,
@@ -222,12 +222,12 @@ function syncProcessAndScheduledNotificationsPhp(PDO $pdo): void {
         $assignedSuffix = $assignedName !== '' ? " • Assigned: $assignedName" : '';
 
         if ($plannedIso === $today) {
-            $delayPhrase = "Not completed before 5:00 PM today ($plannedDisplay)";
+            $delayPhrase = "Not completed before 9:00 PM today ($plannedDisplay)";
         } else {
             $d1 = strtotime($plannedIso);
             $d2 = strtotime($today);
             $daysOver = ($d1 !== false && $d2 !== false) ? max(1, (int)round(($d2 - $d1) / 86400)) : 1;
-            $delayPhrase = "Overdue by $daysOver day(s) — Target was $plannedDisplay (5:00 PM) and still not Done";
+            $delayPhrase = "Overdue by $daysOver day(s) — Target was $plannedDisplay (9:00 PM) and still not Done";
         }
 
         $type = "process_red_alert:$sNo";
@@ -318,7 +318,7 @@ function getActiveProcessAlertsForUserPhp(PDO $pdo, array $authUser): array {
 function syncDeliveryNotificationsPhp(PDO $pdo): void {
     ensureAppSchemaPhp($pdo);
 
-    // Sync Process Date reminders, Custom Scheduled Notifications, and 5:00 PM Red Alerts
+    // Sync Process Date reminders, Custom Scheduled Notifications, and 9:00 PM Red Alerts
     syncProcessAndScheduledNotificationsPhp($pdo);
 
     // Mark pre-delivery / due-reached notifications read once order reaches Stage 8 (Completed)

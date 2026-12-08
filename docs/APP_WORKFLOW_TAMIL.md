@@ -68,7 +68,7 @@ App-இல் தெரியும் button / label பெயர்கள் �
   - வரி 36 Done ஆனால் → **Stage 8 = Completed**.
 
 ### 🔴 RED ALERT விதி
-- ஒரு process-இன் Planning தேதி இன்று அல்லது அதற்கு முன் இருந்து, **மாலை 5:00 மணிக்குள் Done செய்யப்படவில்லை** என்றால் RED ALERT வரும்.
+- ஒரு process-இன் Planning தேதி இன்று அல்லது அதற்கு முன் இருந்து, **இரவு 9:00 மணிக்குள் Done செய்யப்படவில்லை** என்றால் RED ALERT வரும்.
 - Production அந்த process-ஐ **Done** செய்யும் வரை இந்த alert Owner, Sales, Production மூன்று app-களிலும் இருக்கும்.
 - **Delivery alert-கள்:**
   - Delivery-க்கு 2 நாள் முன்பு → "2-Day Alert".
@@ -94,7 +94,7 @@ Admin Panel என்பது முழு WoodCraft அமைப்பின�
 | 4 | 👥 **Customers** | அனைத்து Customer பட்டியல் & புதிய Customer சேர்த்தல் |
 | 5 | 🚪 **Orders & Tracking** | Order விவரம், **Price & Estimate Calculator (CFT)**, Production Re-assignment, 31-Process Schedule |
 | 6 | ⚙️ **Pricing Settings** | Wood CFT Rates, Carving/Polish/Labour Charges, Cutlist Templates & Terms |
-| 7 | 🔔 **Notifications** | 5 PM RED ALERT, 2-Day Pre-Delivery Alert, Delivery Reached Alert |
+| 7 | 🔔 **Notifications** | 9 PM RED ALERT, 2-Day Pre-Delivery Alert, Delivery Reached Alert |
 | 8 | 🔐 **Staff & Role Access** | Admin / Owner / Sales / Production login-களை உருவாக்கம், Edit, Password Reset, Active/Inactive, Delete |
 
 ### Admin Panel — ஒவ்வொரு Screen-இன் Step-by-Step Workflow
@@ -131,7 +131,7 @@ Admin Panel என்பது முழு WoodCraft அமைப்பின�
 
 7. **🔔 Notifications**
    - Sidebar-இல் படிக்காத notification எண்ணிக்கை (45 வினாடிக்கு ஒருமுறை) auto-refresh ஆகும்.
-   - Active RED ALERT (>5 PM), Unread, Delivery Reached, Due Within 2 Days என 4 KPI-களும், **"Mark All Read"** வசதியும் உண்டு.
+   - Active RED ALERT (>9 PM), Unread, Delivery Reached, Due Within 2 Days என 4 KPI-களும், **"Mark All Read"** வசதியும் உண்டு.
 
 8. **🔐 Staff & Role Access Management**
    - **"+ Create Staff Access"** மூலம் Admin, Owner, Sales Team, Production Team login உருவாக்கலாம்.
@@ -170,7 +170,7 @@ Owner-க்குக் கீழே **5 tab-கள்** உண்டு:
 | Roles | Role Management | Staff login உருவாக்கம் / நிறுத்தம் |
 
 **மேலே தெரியும் Banner-கள்:**
-- 🔴 **"RED ALERT: N process(es) across M order(s) missed 5:00 PM deadline!"** → **View ->** அழுத்தினால் Red Alert order-கள் திறக்கும்.
+- 🔴 **"RED ALERT: N process(es) across M order(s) missed 9:00 PM deadline!"** → **View ->** அழுத்தினால் Red Alert order-கள் திறக்கும்.
 - 🟠 **"N new delivery alert(s)…"** → **View ->** அழுத்தினால் Notifications திறக்கும்.
 
 ### 2.1 Dashboard — Step by step
@@ -187,7 +187,7 @@ Owner-க்குக் கீழே **5 tab-கள்** உண்டு:
    - Order Date, Delivery, Last Progress
 5. ஏதாவது order card-ஐத் தொட்டால் **Order detail sheet** திறக்கும்:
    - AI design படம், customer விவரம், specs
-   - 🔴 RED ALERT பெட்டி — எந்த process-கள் 5 PM-ஐத் தவறவிட்டன என்பது
+   - 🔴 RED ALERT பெட்டி — எந்த process-கள் 9 PM-ஐத் தவறவிட்டன என்பது
    - "WORKSHOP BLOCKER" (பிரச்சனை இருந்தால் மட்டும்)
    - **Production Assignment & Place** — எந்த member-க்கு assign ஆனது, எந்த இடம்
    - **PDF Print**: **Customer Copy** / **Workshop Sheet**
@@ -358,7 +358,7 @@ Sales-க்குக் கீழே **4 tab-கள்** உண்டு:
    - Target Delivery
    - **"Reprint Technical Job Sheet"** — Workshop PDF மீண்டும் print செய்ய
 2. 🔴 **RED ALERT பெட்டி** — தவறிய process-கள் பட்டியலிடப்படும். ஒவ்வொன்றுக்கும் அருகில் உள்ள **Done** அழுத்தினால் alert நீங்கும்.
-3. **"Due Today — Complete before 5:00 PM"** — இன்றைய வேலைகள். இவற்றுக்கும் **Done** button உண்டு.
+3. **"Due Today — Complete before 9:00 PM"** — இன்றைய வேலைகள். இவற்றுக்கும் **Done** button உண்டு.
 4. **"Process List & Set Dates"** அட்டவணை (S.No / Process / Set Date / Status / Done):
    - **Set** அழுத்தினால் planning தேதி கொடுக்கலாம்: Today / Pick Calendar / Mark "-" (Skip) / Clear Date.
    - **Done** அழுத்தினால் உண்மையில் முடிந்த தேதியைப் பதிவு செய்யலாம். தவறாகப் பதிந்திருந்தால் **"Mark Pending (Undo Done)"** மூலம் திரும்பப் பெறலாம்.
@@ -385,12 +385,12 @@ Sales-க்குக் கீழே **4 tab-கள்** உண்டு:
 ## 5. 🔔 Notifications screen (அனைத்து Staff-க்கும்)
 
 - 🔔 icon அழுத்தினால் **"Alerts & Notifications"** screen திறக்கும். இதில் 4 பகுதிகள் உள்ளன:
-  1. **ACTIVE RED ALERTS** — 5 PM தவறிய process-கள்.
-  2. **Processes Due Today Before 5:00 PM** — இன்றைக்குள் முடிக்க வேண்டியவை.
+  1. **ACTIVE RED ALERTS** — 9 PM தவறிய process-கள்.
+  2. **Processes Due Today Before 9:00 PM** — இன்றைக்குள் முடிக்க வேண்டியவை.
   3. **Incomplete Orders Due Within 2 Days** — விரைவில் delivery ஆக வேண்டிய order-கள்.
   4. **Notifications** — பொதுவான அனைத்து notification-களும்.
 - Notification வகைகள்:
-  - RED ALERT (5 PM Missed)
+  - RED ALERT (9 PM Missed)
   - Scheduled Process
   - Scheduled Reminder
   - Delivery Date Reached
@@ -449,7 +449,7 @@ flowchart TD
   E --> PR["Admin Panel: Orders & Tracking → CFT Price & Estimate Calculation"]
   D --> H["Sales App: Set Process Dates (31 process) → Save - Stage 2"]
   H --> I["Production App: Job Queue → Job Detail → ஒவ்வொரு process Done + Photos"]
-  I --> J{"5 PM-க்குள் Done?"}
+  I --> J{"9 PM-க்குள் Done?"}
   J -- "இல்லை" --> K["RED ALERT - Admin Panel, Owner, Sales, Production"]
   K --> I
   J -- "ஆம்" --> L["Stage தானாக 2 → 7"]
@@ -465,7 +465,7 @@ flowchart TD
 2. **Sales App** — Catalog & AI Mix-இல் 1–5 design-களை இணைத்து, customer விவரம் + mobile சேர்த்து, production member-க்கு order (`SUW-YYYY-NNNN`) அனுப்புவார். PDF print செய்வார்.
 3. **Sales App (Schedule)** — 31 process-களுக்கும் target தேதி மற்றும் notification set செய்வார்.
 4. **Admin Panel (Pricing & Assignment)** — Order-க்கு CFT Price & Estimate Calculation தயாரிக்கலாம்; தேவைப்பட்டால் Production member/place மாற்றலாம்.
-5. **Production App** — Door Specs Only பார்வையில் Job-ஐத் திறந்து ஒவ்வொரு process-ஐயும் மாலை 5 மணிக்குள் **Done** செய்வார். Photo upload செய்வார், பிரச்சனை வந்தால் Blocker flag செய்வார்.
+5. **Production App** — Door Specs Only பார்வையில் Job-ஐத் திறந்து ஒவ்வொரு process-ஐயும் இரவு 9 மணிக்குள் **Done** செய்வார். Photo upload செய்வார், பிரச்சனை வந்தால் Blocker flag செய்வார்.
 6. **System Alerts** — தவறிய process-களுக்கு RED ALERT, delivery-க்கு 2 நாள் முன் alert, delivery தேதி வந்ததும் alert — இவை Admin Panel, Owner, Sales, Production அனைத்திலும் வரும். Stage தானாக update ஆகும்.
 7. **Customer App** — Mobile Auto-OTP மூலம் login செய்து Finalized Door, 31-process live timeline, workshop photos, specs பார்ப்பார்.
 8. **Owner App & Admin Panel (Monitoring)** — Dashboard KPIs, Live Track, Stage/Wood Reports, Sales Team Activity, மற்றும் **CSV Report Export** மூலம் முழு வணிகத்தையும் கண்காணிப்பார்கள்.

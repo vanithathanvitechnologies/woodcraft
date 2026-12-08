@@ -153,7 +153,7 @@ class _SalesHomeScreenState extends State<SalesHomeScreen> {
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
-                          'RED ALERT: $_redAlertCount process(es) across $_redAlertOrderCount order(s) not done by 5:00 PM!',
+                          'RED ALERT: $_redAlertCount process(es) across $_redAlertOrderCount order(s) not done by 9:00 PM!',
                           style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Colors.white),
                         ),
                       ),

@@ -1,5 +1,5 @@
 <?php
-// Ensure IST (Asia/Kolkata) timezone so daily 5:00 PM process deadline & date reminders are exact
+// Ensure IST (Asia/Kolkata) timezone so daily 9:00 PM process deadline & date reminders are exact
 date_default_timezone_set('Asia/Kolkata');
 
 // CORS Headers for Flutter Apps & React Admin Panel

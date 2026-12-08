@@ -123,7 +123,7 @@ class _OrderProcessScheduleScreenState extends State<OrderProcessScheduleScreen>
     final today = DateTime(now.year, now.month, now.day);
     final plannedDay = DateTime(d.year, d.month, d.day);
     if (plannedDay.isBefore(today)) return true;
-    if (plannedDay == today && now.hour >= 17) return true;
+    if (plannedDay == today && now.hour >= 21) return true;
     return false;
   }
 
@@ -134,7 +134,7 @@ class _OrderProcessScheduleScreenState extends State<OrderProcessScheduleScreen>
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
     final plannedDay = DateTime(d.year, d.month, d.day);
-    return plannedDay == today && now.hour < 17;
+    return plannedDay == today && now.hour < 21;
   }
 
   int _computeOverdueDays(_DraftStep step) {
@@ -258,7 +258,7 @@ class _OrderProcessScheduleScreenState extends State<OrderProcessScheduleScreen>
               maxLines: 3,
               decoration: const InputDecoration(
                 labelText: 'Custom reminder note (optional)',
-                hintText: 'e.g. Confirm wood moisture & finish before 5 PM',
+                hintText: 'e.g. Confirm wood moisture & finish before 9 PM',
               ),
             ),
           ],
@@ -337,7 +337,7 @@ class _OrderProcessScheduleScreenState extends State<OrderProcessScheduleScreen>
           }
           _notifTitleCtrl.text = 'Process Due: ${step.sNo}. ${step.processName}';
           _notifMessageCtrl.text =
-              'Please complete "${step.processName}" before 5:00 PM on ${DateFormat('dd MMM yyyy').format(_notifDate)}.';
+              'Please complete "${step.processName}" before 9:00 PM on ${DateFormat('dd MMM yyyy').format(_notifDate)}.';
         }
       }
     });
@@ -363,7 +363,7 @@ class _OrderProcessScheduleScreenState extends State<OrderProcessScheduleScreen>
         : (procName != null ? 'Process Reminder: $procName' : 'Order Process Reminder');
     final msg = _notifMessageCtrl.text.trim().isNotEmpty
         ? _notifMessageCtrl.text.trim()
-        : 'Scheduled reminder for ${DateFormat('dd MMM yyyy').format(_notifDate)}. Please complete before 5:00 PM.';
+        : 'Scheduled reminder for ${DateFormat('dd MMM yyyy').format(_notifDate)}. Please complete before 9:00 PM.';
 
     setState(() => _creatingNotif = true);
     try {
@@ -460,7 +460,7 @@ class _OrderProcessScheduleScreenState extends State<OrderProcessScheduleScreen>
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'RED ALERT: ${redSteps.length} Process(es) Missed 5:00 PM Deadline!',
+                  'RED ALERT: ${redSteps.length} Process(es) Missed 9:00 PM Deadline!',
                   style: const TextStyle(color: AppTheme.danger, fontWeight: FontWeight.w900, fontSize: 13),
                 ),
                 const SizedBox(height: 3),
@@ -675,11 +675,11 @@ class _OrderProcessScheduleScreenState extends State<OrderProcessScheduleScreen>
                                       Icons.notification_important_rounded,
                                       step.overdueDays > 0
                                           ? 'RED ALERT • ${step.overdueDays}d Overdue'
-                                          : 'RED ALERT • Missed 5:00 PM',
+                                          : 'RED ALERT • Missed 9:00 PM',
                                       color: AppTheme.danger,
                                     )
                                   else if (step.isDueToday)
-                                    UiKit.iconChip(Icons.schedule_rounded, 'Due Today (Before 5:00 PM)', color: AppTheme.warning)
+                                    UiKit.iconChip(Icons.schedule_rounded, 'Due Today (Before 9:00 PM)', color: AppTheme.warning)
                                   else if (step.plannedDate != null)
                                     UiKit.iconChip(Icons.event_available_rounded, 'Scheduled', color: AppTheme.info),
                                 ],

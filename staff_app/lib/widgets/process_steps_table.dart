@@ -63,7 +63,7 @@ class _ProcessStepsTableState extends State<ProcessStepsTable> {
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
     if (d.isBefore(today)) return true;
-    if (d == today && now.hour >= 17) return true;
+    if (d == today && now.hour >= 21) return true;
     return false;
   }
 
@@ -74,7 +74,7 @@ class _ProcessStepsTableState extends State<ProcessStepsTable> {
     if (d == null) return false;
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
-    return d == today && now.hour < 17;
+    return d == today && now.hour < 21;
   }
 
   int _overdueDays(Map<String, dynamic> row) {
@@ -281,7 +281,7 @@ class _ProcessStepsTableState extends State<ProcessStepsTable> {
         if (widget.editable) ...[
           const SizedBox(height: 6),
           const Text(
-            'Tap "Done" when completed on the set date (before 5:00 PM) to clear alerts. Tap a Done badge to edit/undo.',
+            'Tap "Done" when completed on the set date (before 9:00 PM) to clear alerts. Tap a Done badge to edit/undo.',
             style: TextStyle(fontSize: 11, color: AppTheme.textMuted),
           ),
         ],
@@ -434,7 +434,7 @@ class _ProcessStepsTableState extends State<ProcessStepsTable> {
                                   borderRadius: BorderRadius.circular(5),
                                 ),
                                 child: Text(
-                                  overdueDays > 0 ? 'RED ALERT • ${overdueDays}d Overdue' : 'RED ALERT • Missed 5 PM',
+                                  overdueDays > 0 ? 'RED ALERT • ${overdueDays}d Overdue' : 'RED ALERT • Missed 9 PM',
                                   style: const TextStyle(color: Colors.white, fontSize: 9.5, fontWeight: FontWeight.w900),
                                 ),
                               ),
@@ -447,7 +447,7 @@ class _ProcessStepsTableState extends State<ProcessStepsTable> {
                                   borderRadius: BorderRadius.circular(5),
                                 ),
                                 child: const Text(
-                                  'DUE TODAY • Before 5 PM',
+                                  'DUE TODAY • Before 9 PM',
                                   style: TextStyle(color: Color(0xFF9A5B00), fontSize: 9.5, fontWeight: FontWeight.w800),
                                 ),
                               ),

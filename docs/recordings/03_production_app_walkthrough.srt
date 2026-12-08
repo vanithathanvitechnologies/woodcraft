@@ -8,7 +8,7 @@
 
 3
 00:00:17,000 --> 00:00:21,900
-🚨 Job Detail & Red Alert: 5 PM-க்குள் முடியாத process-கள் RED ALERT-ஆகத் தெரியும். "Done" அழுத்தியவுடன் Owner & Sales app-களிலும் alert நீங்கும். "Flag Issue" மூலம் Blocker தெரிவிக்கலாம்.
+🚨 Job Detail & Red Alert: 9 PM-க்குள் முடியாத process-கள் RED ALERT-ஆகத் தெரியும். "Done" அழுத்தியவுடன் Owner & Sales app-களிலும் alert நீங்கும். "Flag Issue" மூலம் Blocker தெரிவிக்கலாம்.
 
 4
 00:00:21,900 --> 00:00:28,500
@@ -32,4 +32,4 @@
 
 9
 00:00:54,600 --> 00:00:58,500
-🔔 Production Alerts: Assigned Job, Scheduled Process, 5 PM RED ALERT & Delivery Reminder-கள் அனைத்தும் இங்கே வரும்.
+🔔 Production Alerts: Assigned Job, Scheduled Process, 9 PM RED ALERT & Delivery Reminder-கள் அனைத்தும் இங்கே வரும்.
