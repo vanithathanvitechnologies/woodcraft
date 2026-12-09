@@ -1,38 +1,5 @@
 <?php
 require_once __DIR__ . '/process_steps.php';
-require_once __DIR__ . '/fcm.php';
-
-function insertNotificationWithPushPhp(
-    PDO $pdo,
-    PDOStatement $ins,
-    int $userId,
-    int $orderId,
-    ?int $processSno,
-    string $type,
-    string $title,
-    string $message,
-    ?string $notifyForDate
-): void {
-    $ins->execute([$userId, $orderId, $processSno, $type, $title, $message, $notifyForDate]);
-    if ($ins->rowCount() > 0) {
-        $isUrgent = (strpos($type, 'process_red_alert:') === 0)
-            || ($type === 'delivery_reached')
-            || ($type === 'workshop_blocker');
-        $channelId = $isUrgent ? 'woodcraft_red_alerts' : 'woodcraft_alerts';
-        fcmSendToUserPhp(
-            $pdo,
-            $userId,
-            $title,
-            $message,
-            [
-                'order_id' => (string)$orderId,
-                'type' => $type,
-                'process_s_no' => $processSno !== null ? (string)$processSno : '',
-            ],
-            $channelId
-        );
-    }
-}
 
 function resolveProductionRecipientsPhp(array $orderRow, array $prodUsers, array $activeProdSet): array {
     if (empty($orderRow['is_dispatched'])) {
@@ -136,7 +103,7 @@ function syncProcessAndScheduledNotificationsPhp(PDO $pdo): void {
             $ownerTitle = "Process Scheduled ($plannedDisplay): {$sNo}. {$row['process_name']} ({$row['job_id']})";
             $ownerMsg = "{$row['customer_name']} • {$row['woodwork_category']} ({$row['wood_species']}) — Process \"{$row['process_name']}\" is scheduled for $plannedDisplay (complete before 9:00 PM).{$noteSuffix}{$assignedSuffix}{$placeSuffix}";
             foreach ($owners as $ownerId) {
-                insertNotificationWithPushPhp($pdo, $ins, (int)$ownerId, $orderId, $sNo, $type, $ownerTitle, $ownerMsg, $plannedIso);
+                $ins->execute([(int)$ownerId, $orderId, $sNo, $type, $ownerTitle, $ownerMsg, $plannedIso]);
             }
         }
 
@@ -145,7 +112,7 @@ function syncProcessAndScheduledNotificationsPhp(PDO $pdo): void {
             // STRICT PRIVACY: Never include customer name, mobile, address, or pricing for production team
             $prodMsg = "{$row['woodwork_category']} ({$row['wood_species']}) — Process \"{$row['process_name']}\" is due on $plannedDisplay. Please complete & mark Done before 9:00 PM.{$noteSuffix}{$placeSuffix}";
             foreach (resolveProductionRecipientsPhp($row, $prodUsers, $activeProdSet) as $pid) {
-                insertNotificationWithPushPhp($pdo, $ins, $pid, $orderId, $sNo, $type, $prodTitle, $prodMsg, $plannedIso);
+                $ins->execute([$pid, $orderId, $sNo, $type, $prodTitle, $prodMsg, $plannedIso]);
             }
         }
     }
@@ -190,7 +157,7 @@ function syncProcessAndScheduledNotificationsPhp(PDO $pdo): void {
             if (!empty($cn['send_to_owner'])) {
                 $ownerMsg = "{$cn['customer_name']} • {$procPrefix}{$rawBody}{$assignedSuffix}{$placeSuffix}";
                 foreach ($owners as $ownerId) {
-                    insertNotificationWithPushPhp($pdo, $ins, (int)$ownerId, $orderId, $sNo, $type, $title, $ownerMsg, $notifyDate);
+                    $ins->execute([(int)$ownerId, $orderId, $sNo, $type, $title, $ownerMsg, $notifyDate]);
                 }
             }
 
@@ -198,7 +165,7 @@ function syncProcessAndScheduledNotificationsPhp(PDO $pdo): void {
                 // STRICT PRIVACY: No customer info for production
                 $prodMsg = "{$cn['woodwork_category']} ({$cn['wood_species']}) • {$procPrefix}{$rawBody}{$placeSuffix}";
                 foreach (resolveProductionRecipientsPhp($cn, $prodUsers, $activeProdSet) as $pid) {
-                    insertNotificationWithPushPhp($pdo, $ins, $pid, $orderId, $sNo, $type, $title, $prodMsg, $notifyDate);
+                    $ins->execute([$pid, $orderId, $sNo, $type, $title, $prodMsg, $notifyDate]);
                 }
             }
 
@@ -271,17 +238,17 @@ function syncProcessAndScheduledNotificationsPhp(PDO $pdo): void {
 
         // Send Red Alert notification to Production Team
         foreach (resolveProductionRecipientsPhp($row, $prodUsers, $activeProdSet) as $pid) {
-            insertNotificationWithPushPhp($pdo, $ins, $pid, $orderId, $sNo, $type, $title, $prodMsg, $today);
+            $ins->execute([$pid, $orderId, $sNo, $type, $title, $prodMsg, $today]);
         }
 
         // Send Red Alert notification to Sales Team
         foreach ($salesUsers as $sid) {
-            insertNotificationWithPushPhp($pdo, $ins, (int)$sid, $orderId, $sNo, $type, $title, $staffMsg, $today);
+            $ins->execute([(int)$sid, $orderId, $sNo, $type, $title, $staffMsg, $today]);
         }
 
         // Send Red Alert notification to Owner & Admin
         foreach ($owners as $ownerId) {
-            insertNotificationWithPushPhp($pdo, $ins, (int)$ownerId, $orderId, $sNo, $type, $title, $staffMsg, $today);
+            $ins->execute([(int)$ownerId, $orderId, $sNo, $type, $title, $staffMsg, $today]);
         }
     }
 }
@@ -387,8 +354,8 @@ function syncDeliveryNotificationsPhp(PDO $pdo): void {
     $activeProdSet = array_flip(array_map('intval', $prodUsers));
 
     $ins = $pdo->prepare(
-        'INSERT IGNORE INTO notifications (user_id, order_id, process_s_no, type, title, message, notify_for_date)
-         VALUES (?, ?, ?, ?, ?, ?, ?)'
+        'INSERT IGNORE INTO notifications (user_id, order_id, type, title, message, notify_for_date)
+         VALUES (?, ?, ?, ?, ?, ?)'
     );
 
     foreach ($dueOrders as $o) {
@@ -418,11 +385,11 @@ function syncDeliveryNotificationsPhp(PDO $pdo): void {
         }
 
         foreach ($owners as $ownerId) {
-            insertNotificationWithPushPhp($pdo, $ins, (int)$ownerId, $orderId, null, $type, $ownerTitle, $ownerMsg, $deliveryDate);
+            $ins->execute([(int)$ownerId, $orderId, $type, $ownerTitle, $ownerMsg, $deliveryDate]);
         }
 
         foreach (resolveProductionRecipientsPhp($o, $prodUsers, $activeProdSet) as $pid) {
-            insertNotificationWithPushPhp($pdo, $ins, $pid, $orderId, null, $type, $prodTitle, $prodMsg, $deliveryDate);
+            $ins->execute([$pid, $orderId, $type, $prodTitle, $prodMsg, $deliveryDate]);
         }
     }
 }
@@ -438,41 +405,8 @@ function notifyOrderAssignedPhp(PDO $pdo, array $order): void {
     $msg = "{$order['woodwork_category']} ({$order['wood_species']}) • Target Delivery: {$order['expected_delivery_date']}{$placeSuffix}";
 
     $ins = $pdo->prepare(
-        'INSERT IGNORE INTO notifications (user_id, order_id, process_s_no, type, title, message, notify_for_date)
-         VALUES (?, ?, ?, ?, ?, ?, ?)'
+        'INSERT IGNORE INTO notifications (user_id, order_id, type, title, message, notify_for_date)
+         VALUES (?, ?, ?, ?, ?, ?)'
     );
-    insertNotificationWithPushPhp($pdo, $ins, $prodId, (int)$order['id'], null, 'order_assigned', $title, $msg, (string)$order['expected_delivery_date']);
-}
-
-function notifyBlockerFlaggedPhp(PDO $pdo, int $orderId, string $note): void {
-    ensureAppSchemaPhp($pdo);
-    $stmt = $pdo->prepare(
-        'SELECT o.id, o.job_id, o.woodwork_category, o.wood_species, o.production_place,
-                c.name AS customer_name
-         FROM orders o
-         JOIN customers c ON c.id = o.customer_id
-         WHERE o.id = ? LIMIT 1'
-    );
-    $stmt->execute([$orderId]);
-    $o = $stmt->fetch();
-    if (!$o) return;
-
-    $owners = $pdo->query("SELECT id FROM users WHERE role IN ('owner', 'admin') AND is_active = 1")->fetchAll(PDO::FETCH_COLUMN);
-    $salesUsers = $pdo->query("SELECT id FROM users WHERE role = 'sales' AND is_active = 1")->fetchAll(PDO::FETCH_COLUMN);
-    $recipients = array_unique(array_map('intval', array_merge($owners, $salesUsers)));
-    if (!$recipients) return;
-
-    $place = trim((string)($o['production_place'] ?? ''));
-    $placeSuffix = $place !== '' ? " • Place: $place" : '';
-    $title = "WORKSHOP BLOCKER: {$o['job_id']}";
-    $msg = "{$o['customer_name']} • {$o['woodwork_category']} ({$o['wood_species']}) — Issue: $note{$placeSuffix}";
-    $today = date('Y-m-d');
-
-    $ins = $pdo->prepare(
-        'INSERT IGNORE INTO notifications (user_id, order_id, process_s_no, type, title, message, notify_for_date)
-         VALUES (?, ?, ?, ?, ?, ?, ?)'
-    );
-    foreach ($recipients as $uid) {
-        insertNotificationWithPushPhp($pdo, $ins, $uid, $orderId, null, 'workshop_blocker', $title, $msg, $today);
-    }
+    $ins->execute([$prodId, (int)$order['id'], 'order_assigned', $title, $msg, (string)$order['expected_delivery_date']]);
 }

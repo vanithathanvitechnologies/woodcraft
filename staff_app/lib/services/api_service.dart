@@ -1,8 +1,6 @@
-import 'dart:async';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
-import 'fcm_service.dart';
 
 class ApiService {
   static final ApiService instance = ApiService._();
@@ -32,9 +30,6 @@ class ApiService {
     final userJson = prefs.getString(_userKey);
     if (userJson != null) {
       _user = jsonDecode(userJson) as Map<String, dynamic>;
-    }
-    if (_token != null) {
-      unawaited(FcmService.instance.syncTokenWithBackend());
     }
   }
 
@@ -81,12 +76,10 @@ class ApiService {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_tokenKey, _token!);
     await prefs.setString(_userKey, jsonEncode(_user));
-    unawaited(FcmService.instance.syncTokenWithBackend());
     return _user!;
   }
 
   Future<void> logout() async {
-    await FcmService.instance.unregisterTokenFromBackend();
     _token = null;
     _user = null;
     final prefs = await SharedPreferences.getInstance();

@@ -18,9 +18,3 @@ define('AUTO_VERIFY_OTP', true);
 // Leave empty ('') to use the built-in photorealistic PHP catalog photo compositor
 define('GEMINI_API_KEY', '');
 define('GEMINI_IMAGE_MODEL', 'gemini-2.5-flash-image');
-
-// Firebase Cloud Messaging (FCM HTTP v1 API) — Push Notifications when app is closed
-// Place your Firebase Admin SDK Service Account JSON at php_api/firebase-service-account.json
-define('FCM_SERVICE_ACCOUNT_PATH', __DIR__ . '/firebase-service-account.json');
-// Secret key for cPanel Cron Job: GET /api/notifications/cron?key=<FCM_CRON_KEY>
-define('FCM_CRON_KEY', 'woodcraft_fcm_cron_2026_secret');

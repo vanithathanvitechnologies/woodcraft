@@ -4,23 +4,6 @@ require_once __DIR__ . '/../helpers/notifications.php';
 function handleNotificationsRoutes(string $method, array $segments): void {
     $pdo = getDb();
 
-    // Public cPanel Cron Job endpoint (key-protected) so 9 PM Red Alerts & scheduled reminders push even when all apps are closed:
-    // Example cPanel Cron (every 15 mins): curl -s "https://ttbilling.in/woodcraft/api/notifications/cron?key=YOUR_FCM_CRON_KEY"
-    if (($method === 'GET' || $method === 'POST') && ($segments[0] ?? '') === 'cron') {
-        $expectedKey = defined('FCM_CRON_KEY') ? (string)FCM_CRON_KEY : '';
-        $providedKey = (string)($_GET['key'] ?? ($_SERVER['HTTP_X_CRON_KEY'] ?? ''));
-        if ($expectedKey === '' || !hash_equals($expectedKey, $providedKey)) {
-            jsonResponse(['success' => false, 'message' => 'Invalid cron key'], 403);
-        }
-        syncDeliveryNotificationsPhp($pdo);
-        jsonResponse([
-            'success' => true,
-            'message' => 'Cron notifications synced & FCM push alerts dispatched',
-            'fcm_configured' => fcmIsConfiguredPhp(),
-            'server_time' => date('Y-m-d H:i:s'),
-        ]);
-    }
-
     // Optional cron/trigger sync endpoint: GET/POST /api/notifications/sync
     if (($method === 'GET' || $method === 'POST') && ($segments[0] ?? '') === 'sync') {
         $authUser = requireRoles(['admin', 'owner', 'sales', 'production']);
@@ -39,57 +22,6 @@ function handleNotificationsRoutes(string $method, array $segments): void {
     $authUser = requireRoles(['admin', 'owner', 'sales', 'production']);
     $userId = (int)$authUser['id'];
     $role = (string)($authUser['role'] ?? '');
-
-    // POST /api/notifications/register-token
-    if ($method === 'POST' && ($segments[0] ?? '') === 'register-token') {
-        $body = getJsonBody();
-        $token = trim((string)($body['fcm_token'] ?? ''));
-        $platform = trim((string)($body['platform'] ?? 'android'));
-        $deviceInfo = isset($body['device_info']) ? (string)$body['device_info'] : null;
-        if ($token === '') {
-            jsonResponse(['success' => false, 'message' => 'fcm_token is required'], 400);
-        }
-        fcmRegisterTokenPhp($pdo, $userId, $token, $platform, $deviceInfo);
-        jsonResponse([
-            'success' => true,
-            'message' => 'FCM token registered',
-            'fcm_configured' => fcmIsConfiguredPhp(),
-        ]);
-    }
-
-    // POST /api/notifications/unregister-token
-    if ($method === 'POST' && ($segments[0] ?? '') === 'unregister-token') {
-        $body = getJsonBody();
-        $token = trim((string)($body['fcm_token'] ?? ''));
-        if ($token !== '') {
-            fcmUnregisterTokenPhp($pdo, $userId, $token);
-        }
-        jsonResponse(['success' => true, 'message' => 'FCM token unregistered']);
-    }
-
-    // POST /api/notifications/test-push
-    if ($method === 'POST' && ($segments[0] ?? '') === 'test-push') {
-        if (!fcmIsConfiguredPhp()) {
-            jsonResponse([
-                'success' => false,
-                'message' => 'Firebase service account JSON not found at php_api/firebase-service-account.json',
-            ], 400);
-        }
-        $sent = fcmSendToUserPhp(
-            $pdo,
-            $userId,
-            'WoodCraft Push Test',
-            'Firebase Push Notifications are active on this device!',
-            ['type' => 'test_push']
-        );
-        jsonResponse([
-            'success' => $sent > 0,
-            'devices_notified' => $sent,
-            'message' => $sent > 0
-                ? "Test push sent to $sent device(s)"
-                : 'No registered FCM tokens found for this user. Open the Staff App first.',
-        ]);
-    }
 
     // GET /api/notifications
     if ($method === 'GET' && !isset($segments[0])) {

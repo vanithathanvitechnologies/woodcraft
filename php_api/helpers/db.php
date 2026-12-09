@@ -177,41 +177,6 @@ function ensureAppSchemaPhp(PDO $pdo): void {
             // Ignore during initial seed
         }
     }
-
-    try {
-        $pdo->exec(
-            'CREATE TABLE IF NOT EXISTS user_fcm_tokens (
-              id INT AUTO_INCREMENT PRIMARY KEY,
-              user_id INT NOT NULL,
-              fcm_token VARCHAR(255) NOT NULL,
-              platform VARCHAR(20) NOT NULL DEFAULT "android",
-              device_info VARCHAR(180) NULL,
-              updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-              created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-              UNIQUE KEY uniq_fcm_token (fcm_token),
-              INDEX idx_fcm_user (user_id),
-              CONSTRAINT fk_fcm_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
-            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
-        );
-    } catch (Throwable $e) {
-        try {
-            $pdo->exec(
-                'CREATE TABLE IF NOT EXISTS user_fcm_tokens (
-                  id INT AUTO_INCREMENT PRIMARY KEY,
-                  user_id INT NOT NULL,
-                  fcm_token VARCHAR(255) NOT NULL,
-                  platform VARCHAR(20) NOT NULL DEFAULT "android",
-                  device_info VARCHAR(180) NULL,
-                  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-                  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                  UNIQUE KEY uniq_fcm_token (fcm_token),
-                  INDEX idx_fcm_user (user_id)
-                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
-            );
-        } catch (Throwable $ignored) {
-            // Ignore during initial seed
-        }
-    }
 }
 
 function jsonResponse($data, int $status = 200): void {
