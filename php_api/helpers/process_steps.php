@@ -336,10 +336,8 @@ function summarizeProcessProgressPhp(array $steps): array {
     } elseif ($doneCount > 0) {
         $stageNum = min(7, max(2, 2 + (int)floor(($doneCount / (float)$totalTrackable) * 5)));
         $stageName = $lastDoneName !== '' ? $lastDoneName : 'In Progress';
-    } elseif ($plannedCount > 0) {
-        $stageNum = 2;
-        $stageName = 'Planning Scheduled';
     } else {
+        // Stay in Stage 1 (New) even if Sales has set planning dates, until Production marks the first process Done
         $stageNum = 1;
         $stageName = 'Pending / New Job';
     }

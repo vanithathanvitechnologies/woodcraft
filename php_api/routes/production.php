@@ -124,9 +124,13 @@ function handleProductionRoutes(string $method, array $segments): void {
             $sql .= ' AND o.sales_user_id = ?';
             $params[] = (int)$authUser['id'];
         }
-        if ($filter === 'new') $sql .= ' AND o.current_stage = 1';
-        elseif ($filter === 'in_progress') $sql .= ' AND o.current_stage > 1 AND o.current_stage < 8';
-        elseif ($filter === 'completed') $sql .= ' AND o.current_stage = 8';
+        if ($filter === 'new') {
+            $sql .= ' AND (o.current_stage = 1 OR (o.current_stage < 8 AND o.current_stage_name = "Planning Scheduled"))';
+        } elseif ($filter === 'in_progress') {
+            $sql .= ' AND o.current_stage > 1 AND o.current_stage < 8 AND COALESCE(o.current_stage_name, "") != "Planning Scheduled"';
+        } elseif ($filter === 'completed') {
+            $sql .= ' AND o.current_stage = 8';
+        }
 
         if ($search !== '') {
             $sql .= ' AND (o.job_id LIKE ? OR o.woodwork_category LIKE ? OR o.wood_species LIKE ? OR o.carving_pattern LIKE ? OR o.production_place LIKE ?)';
