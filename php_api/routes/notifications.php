@@ -28,8 +28,22 @@ function handleNotificationsRoutes(string $method, array $segments): void {
         syncDeliveryNotificationsPhp($pdo);
 
         $isProduction = ($role === 'production');
+        $isSales = ($role === 'sales');
         $custCol = $isProduction ? '' : ', c.name AS customer_name';
         $custJoin = $isProduction ? '' : 'LEFT JOIN customers c ON c.id = o.customer_id';
+
+        // Strict order ownership scoping for notifications:
+        // - Sales sees ONLY notifications for orders created by themselves
+        // - Production sees ONLY notifications for dispatched orders assigned to themselves
+        $scopeSql = '';
+        $scopeParams = [$userId];
+        if ($isSales) {
+            $scopeSql = ' AND o.sales_user_id = ?';
+            $scopeParams[] = $userId;
+        } elseif ($isProduction) {
+            $scopeSql = ' AND o.is_dispatched = 1 AND o.assigned_production_user_id = ?';
+            $scopeParams[] = $userId;
+        }
 
         $stmt = $pdo->prepare(
             "SELECT n.id, n.order_id, n.process_s_no, n.type, n.title, n.message, n.notify_for_date, n.is_read, n.created_at,
@@ -39,11 +53,11 @@ function handleNotificationsRoutes(string $method, array $segments): void {
              FROM notifications n
              JOIN orders o ON o.id = n.order_id
              $custJoin
-             WHERE n.user_id = ?
+             WHERE n.user_id = ?$scopeSql
              ORDER BY n.is_read ASC, n.created_at DESC
              LIMIT 80"
         );
-        $stmt->execute([$userId]);
+        $stmt->execute($scopeParams);
         $rows = $stmt->fetchAll();
 
         foreach ($rows as &$r) {
@@ -59,13 +73,18 @@ function handleNotificationsRoutes(string $method, array $segments): void {
             }
         }
 
-        $unreadStmt = $pdo->prepare('SELECT COUNT(*) FROM notifications WHERE user_id = ? AND is_read = 0');
-        $unreadStmt->execute([$userId]);
+        $unreadStmt = $pdo->prepare(
+            "SELECT COUNT(*)
+             FROM notifications n
+             JOIN orders o ON o.id = n.order_id
+             WHERE n.user_id = ? AND n.is_read = 0$scopeSql"
+        );
+        $unreadStmt->execute($scopeParams);
         $unreadCount = (int)$unreadStmt->fetchColumn();
 
         // Incomplete orders to watch for 2-day-prior delivery reminders
         $watchOrders = [];
-        if (in_array($role, ['owner', 'admin', 'production'], true)) {
+        if (in_array($role, ['owner', 'admin', 'sales', 'production'], true)) {
             $wSql = 'SELECT o.id, o.job_id, o.woodwork_category, o.wood_species, o.created_at, o.expected_delivery_date,
                             o.current_stage, o.current_stage_name, o.production_place, o.assigned_production_user_id,
                             DATEDIFF(o.expected_delivery_date, CURDATE()) AS days_left'
@@ -75,7 +94,10 @@ function handleNotificationsRoutes(string $method, array $segments): void {
                 . ' WHERE o.is_dispatched = 1 AND o.current_stage < 8';
             $wParams = [];
             if ($isProduction) {
-                $wSql .= ' AND (o.assigned_production_user_id = ? OR o.assigned_production_user_id IS NULL)';
+                $wSql .= ' AND o.assigned_production_user_id = ?';
+                $wParams[] = $userId;
+            } elseif ($isSales) {
+                $wSql .= ' AND o.sales_user_id = ?';
                 $wParams[] = $userId;
             }
             $wSql .= ' ORDER BY o.expected_delivery_date ASC LIMIT 100';

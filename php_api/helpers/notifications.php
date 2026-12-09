@@ -9,7 +9,16 @@ function resolveProductionRecipientsPhp(array $orderRow, array $prodUsers, array
     if ($assignedProdId !== null && isset($activeProdSet[$assignedProdId])) {
         return [$assignedProdId];
     }
-    return array_map('intval', $prodUsers);
+    // Strictly send ONLY to the specifically assigned production member (never broadcast unassigned jobs)
+    return [];
+}
+
+function resolveSalesRecipientPhp(array $orderRow, array $activeSalesSet): array {
+    $salesUserId = !empty($orderRow['sales_user_id']) ? (int)$orderRow['sales_user_id'] : null;
+    if ($salesUserId !== null && isset($activeSalesSet[$salesUserId])) {
+        return [$salesUserId];
+    }
+    return [];
 }
 
 function getOrderScheduledNotificationsPhp(PDO $pdo, int $orderId): array {
@@ -57,6 +66,7 @@ function syncProcessAndScheduledNotificationsPhp(PDO $pdo): void {
     $owners = $pdo->query("SELECT id FROM users WHERE role IN ('owner', 'admin') AND is_active = 1")->fetchAll(PDO::FETCH_COLUMN);
     $salesUsers = $pdo->query("SELECT id FROM users WHERE role = 'sales' AND is_active = 1")->fetchAll(PDO::FETCH_COLUMN);
     $prodUsers = $pdo->query("SELECT id FROM users WHERE role = 'production' AND is_active = 1")->fetchAll(PDO::FETCH_COLUMN);
+    $activeSalesSet = array_flip(array_map('intval', $salesUsers));
     $activeProdSet = array_flip(array_map('intval', $prodUsers));
 
     $ins = $pdo->prepare(
@@ -180,7 +190,7 @@ function syncProcessAndScheduledNotificationsPhp(PDO $pdo): void {
     if ($currentHour >= PROCESS_DEADLINE_HOUR) {
         $redSql = "SELECT s.order_id, s.s_no, s.process_name, s.planning_date, s.planned_date_iso,
                           o.job_id, o.woodwork_category, o.wood_species, o.production_place,
-                          o.assigned_production_user_id, o.is_dispatched,
+                          o.sales_user_id, o.assigned_production_user_id, o.is_dispatched,
                           c.name AS customer_name,
                           pu.name AS assigned_production_user_name
                    FROM order_process_steps s
@@ -194,7 +204,7 @@ function syncProcessAndScheduledNotificationsPhp(PDO $pdo): void {
     } else {
         $redSql = "SELECT s.order_id, s.s_no, s.process_name, s.planning_date, s.planned_date_iso,
                           o.job_id, o.woodwork_category, o.wood_species, o.production_place,
-                          o.assigned_production_user_id, o.is_dispatched,
+                          o.sales_user_id, o.assigned_production_user_id, o.is_dispatched,
                           c.name AS customer_name,
                           pu.name AS assigned_production_user_name
                    FROM order_process_steps s
@@ -241,9 +251,9 @@ function syncProcessAndScheduledNotificationsPhp(PDO $pdo): void {
             $ins->execute([$pid, $orderId, $sNo, $type, $title, $prodMsg, $today]);
         }
 
-        // Send Red Alert notification to Sales Team
-        foreach ($salesUsers as $sid) {
-            $ins->execute([(int)$sid, $orderId, $sNo, $type, $title, $staffMsg, $today]);
+        // Send Red Alert notification ONLY to the Sales user who created this order
+        foreach (resolveSalesRecipientPhp($row, $activeSalesSet) as $sid) {
+            $ins->execute([$sid, $orderId, $sNo, $type, $title, $staffMsg, $today]);
         }
 
         // Send Red Alert notification to Owner & Admin
@@ -283,7 +293,10 @@ function getActiveProcessAlertsForUserPhp(PDO $pdo, array $authUser): array {
     $params = [$today];
 
     if ($isProduction) {
-        $sql .= ' AND o.is_dispatched = 1 AND (o.assigned_production_user_id = ? OR o.assigned_production_user_id IS NULL)';
+        $sql .= ' AND o.is_dispatched = 1 AND o.assigned_production_user_id = ?';
+        $params[] = $userId;
+    } elseif ($role === 'sales') {
+        $sql .= ' AND o.sales_user_id = ?';
         $params[] = $userId;
     }
 
@@ -333,7 +346,7 @@ function syncDeliveryNotificationsPhp(PDO $pdo): void {
 
     $ordersStmt = $pdo->query(
         'SELECT o.id, o.job_id, o.woodwork_category, o.wood_species, o.expected_delivery_date,
-                o.current_stage, o.current_stage_name, o.assigned_production_user_id, o.production_place,
+                o.current_stage, o.current_stage_name, o.sales_user_id, o.assigned_production_user_id, o.production_place,
                 o.is_dispatched,
                 c.name AS customer_name,
                 pu.name AS assigned_production_user_name,
@@ -350,7 +363,9 @@ function syncDeliveryNotificationsPhp(PDO $pdo): void {
     }
 
     $owners = $pdo->query("SELECT id FROM users WHERE role IN ('owner', 'admin') AND is_active = 1")->fetchAll(PDO::FETCH_COLUMN);
+    $salesUsers = $pdo->query("SELECT id FROM users WHERE role = 'sales' AND is_active = 1")->fetchAll(PDO::FETCH_COLUMN);
     $prodUsers = $pdo->query("SELECT id FROM users WHERE role = 'production' AND is_active = 1")->fetchAll(PDO::FETCH_COLUMN);
+    $activeSalesSet = array_flip(array_map('intval', $salesUsers));
     $activeProdSet = array_flip(array_map('intval', $prodUsers));
 
     $ins = $pdo->prepare(
@@ -386,6 +401,10 @@ function syncDeliveryNotificationsPhp(PDO $pdo): void {
 
         foreach ($owners as $ownerId) {
             $ins->execute([(int)$ownerId, $orderId, $type, $ownerTitle, $ownerMsg, $deliveryDate]);
+        }
+
+        foreach (resolveSalesRecipientPhp($o, $activeSalesSet) as $sid) {
+            $ins->execute([$sid, $orderId, $type, $ownerTitle, $ownerMsg, $deliveryDate]);
         }
 
         foreach (resolveProductionRecipientsPhp($o, $prodUsers, $activeProdSet) as $pid) {

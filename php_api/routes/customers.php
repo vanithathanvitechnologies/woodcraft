@@ -7,14 +7,24 @@ function handleCustomersRoutes(string $method, array $segments): void {
 
     if ($method === 'GET' && $id === null) {
         $search = trim((string)($_GET['search'] ?? ''));
-        $sql = 'SELECT c.*,
+        $isSales = ((string)($authUser['role'] ?? '') === 'sales');
+        $params = [];
+        $orderJoin = 'LEFT JOIN orders o ON o.customer_id = c.id';
+        if ($isSales) {
+            $orderJoin .= ' AND o.sales_user_id = ?';
+            $params[] = (int)$authUser['id'];
+        }
+        $sql = "SELECT c.*,
                        COUNT(o.id) AS order_count,
                        COALESCE(SUM(o.total_cost), 0) AS total_spent,
                        COALESCE(SUM(o.balance_amount), 0) AS total_balance
                 FROM customers c
-                LEFT JOIN orders o ON o.customer_id = c.id
-                WHERE 1=1';
-        $params = [];
+                $orderJoin
+                WHERE 1=1";
+        if ($isSales) {
+            $sql .= ' AND (c.created_by = ? OR o.id IS NOT NULL)';
+            $params[] = (int)$authUser['id'];
+        }
         if ($search !== '') {
             $sql .= ' AND (c.name LIKE ? OR c.mobile LIKE ? OR c.delivery_address LIKE ?)';
             $like = "%$search%";

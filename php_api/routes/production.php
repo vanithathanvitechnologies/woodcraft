@@ -59,6 +59,28 @@ function enrichRestrictedJobPhp(PDO $pdo, array $job): array {
     return attachAiStyleGuideMetaPhp($job);
 }
 
+function assertProductionJobAccessPhp(PDO $pdo, array $authUser, int $orderId): void {
+    $role = (string)($authUser['role'] ?? '');
+    if ($role !== 'production' && $role !== 'sales') {
+        return;
+    }
+    $chk = $pdo->prepare('SELECT is_dispatched, assigned_production_user_id, sales_user_id FROM orders WHERE id = ? LIMIT 1');
+    $chk->execute([$orderId]);
+    $row = $chk->fetch();
+    if (!$row) {
+        jsonResponse(['success' => false, 'message' => 'Job not found'], 404);
+    }
+    if ($role === 'production') {
+        if (empty($row['is_dispatched']) || (int)($row['assigned_production_user_id'] ?? 0) !== (int)$authUser['id']) {
+            jsonResponse(['success' => false, 'message' => 'Access denied: this job is not assigned to you'], 403);
+        }
+    } elseif ($role === 'sales') {
+        if ((int)($row['sales_user_id'] ?? 0) !== (int)$authUser['id']) {
+            jsonResponse(['success' => false, 'message' => 'Access denied: you can only view jobs for orders created by you'], 403);
+        }
+    }
+}
+
 function handleProductionRoutes(string $method, array $segments): void {
     $pdo = getDb();
 
@@ -94,8 +116,12 @@ function handleProductionRoutes(string $method, array $segments): void {
                 LEFT JOIN users pu ON pu.id = o.assigned_production_user_id
                 WHERE o.is_dispatched = 1';
         $params = [];
-        if (($authUser['role'] ?? '') === 'production') {
-            $sql .= ' AND (o.assigned_production_user_id = ? OR o.assigned_production_user_id IS NULL)';
+        $role = (string)($authUser['role'] ?? '');
+        if ($role === 'production') {
+            $sql .= ' AND o.assigned_production_user_id = ?';
+            $params[] = (int)$authUser['id'];
+        } elseif ($role === 'sales') {
+            $sql .= ' AND o.sales_user_id = ?';
             $params[] = (int)$authUser['id'];
         }
         if ($filter === 'new') $sql .= ' AND o.current_stage = 1';
@@ -144,9 +170,20 @@ function handleProductionRoutes(string $method, array $segments): void {
 
     // GET /api/production/jobs/by-job-id/:jobId
     if ($method === 'GET' && ($segments[1] ?? '') === 'by-job-id' && !empty($segments[2])) {
-        requireRoles(['production', 'owner', 'sales', 'admin']);
-        $stmt = $pdo->prepare('SELECT ' . RESTRICTED_JOB_COLS . ' FROM orders o LEFT JOIN users pu ON pu.id = o.assigned_production_user_id WHERE o.job_id = ? LIMIT 1');
-        $stmt->execute([trim($segments[2])]);
+        $authUser = requireRoles(['production', 'owner', 'sales', 'admin']);
+        $role = (string)($authUser['role'] ?? '');
+        $sql = 'SELECT ' . RESTRICTED_JOB_COLS . ' FROM orders o LEFT JOIN users pu ON pu.id = o.assigned_production_user_id WHERE o.job_id = ?';
+        $params = [trim($segments[2])];
+        if ($role === 'production') {
+            $sql .= ' AND o.is_dispatched = 1 AND o.assigned_production_user_id = ?';
+            $params[] = (int)$authUser['id'];
+        } elseif ($role === 'sales') {
+            $sql .= ' AND o.sales_user_id = ?';
+            $params[] = (int)$authUser['id'];
+        }
+        $sql .= ' LIMIT 1';
+        $stmt = $pdo->prepare($sql);
+        $stmt->execute($params);
         $job = $stmt->fetch();
         if (!$job) jsonResponse(['success' => false, 'message' => 'Job ID not found'], 404);
         jsonResponse(['success' => true, 'job' => enrichRestrictedJobPhp($pdo, $job)]);
@@ -156,7 +193,8 @@ function handleProductionRoutes(string $method, array $segments): void {
 
     // GET /api/production/jobs/:id
     if ($method === 'GET' && $id !== null && !isset($segments[2])) {
-        requireRoles(['production', 'owner', 'sales', 'admin']);
+        $authUser = requireRoles(['production', 'owner', 'sales', 'admin']);
+        assertProductionJobAccessPhp($pdo, $authUser, $id);
         $stmt = $pdo->prepare('SELECT ' . RESTRICTED_JOB_COLS . ' FROM orders o LEFT JOIN users pu ON pu.id = o.assigned_production_user_id WHERE o.id = ? LIMIT 1');
         $stmt->execute([$id]);
         $job = $stmt->fetch();
@@ -166,7 +204,8 @@ function handleProductionRoutes(string $method, array $segments): void {
 
     // PATCH /api/production/jobs/:id/assign
     if (($method === 'PATCH' || $method === 'POST') && $id !== null && ($segments[2] ?? '') === 'assign') {
-        requireRoles(['owner', 'admin', 'sales']);
+        $authUser = requireRoles(['owner', 'admin', 'sales']);
+        assertProductionJobAccessPhp($pdo, $authUser, $id);
         $body = getJsonBody();
         $fields = [];
         $params = [];
@@ -201,6 +240,7 @@ function handleProductionRoutes(string $method, array $segments): void {
     // PATCH /api/production/jobs/:id/stage
     if (($method === 'PATCH' || $method === 'POST') && $id !== null && ($segments[2] ?? '') === 'stage') {
         $authUser = requireRoles(['production', 'admin']);
+        assertProductionJobAccessPhp($pdo, $authUser, $id);
         $body = getJsonBody();
         $stageNum = (int)($body['stage_number'] ?? 0);
         $notes = (string)($body['notes'] ?? '');
@@ -235,6 +275,7 @@ function handleProductionRoutes(string $method, array $segments): void {
     // PATCH or POST /api/production/jobs/:id/process — Update Planning Date & Actual Date on rows 6..36
     if (($method === 'PATCH' || $method === 'POST') && $id !== null && ($segments[2] ?? '') === 'process') {
         $authUser = requireRoles(['production', 'admin']);
+        assertProductionJobAccessPhp($pdo, $authUser, $id);
         $body = getJsonBody();
 
         $stepsInput = [];
@@ -285,6 +326,7 @@ function handleProductionRoutes(string $method, array $segments): void {
     // POST /api/production/jobs/:id/blocker
     if ($method === 'POST' && $id !== null && ($segments[2] ?? '') === 'blocker') {
         $authUser = requireRoles(['production', 'admin']);
+        assertProductionJobAccessPhp($pdo, $authUser, $id);
         $body = getJsonBody();
         $resolved = !empty($body['resolved']);
         $note = trim((string)($body['blocker_note'] ?? ''));
@@ -313,6 +355,7 @@ function handleProductionRoutes(string $method, array $segments): void {
     // POST /api/production/jobs/:id/photos
     if ($method === 'POST' && $id !== null && ($segments[2] ?? '') === 'photos') {
         $authUser = requireRoles(['production', 'admin']);
+        assertProductionJobAccessPhp($pdo, $authUser, $id);
         if (empty($_FILES['photo']) || $_FILES['photo']['error'] !== UPLOAD_ERR_OK) {
             jsonResponse(['success' => false, 'message' => 'Photo file is required'], 400);
         }

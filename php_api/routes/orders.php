@@ -47,8 +47,25 @@ function attachOrderRelationsPhp(PDO $pdo, array $order): array {
     return attachAiStyleGuideMetaPhp($order);
 }
 
+function assertSalesOrderAccessPhp(PDO $pdo, array $authUser, int $orderId): void {
+    if ((string)($authUser['role'] ?? '') !== 'sales') {
+        return;
+    }
+    $chk = $pdo->prepare('SELECT sales_user_id FROM orders WHERE id = ? LIMIT 1');
+    $chk->execute([$orderId]);
+    $row = $chk->fetch();
+    if (!$row) {
+        jsonResponse(['success' => false, 'message' => 'Order not found'], 404);
+    }
+    if ((int)($row['sales_user_id'] ?? 0) !== (int)$authUser['id']) {
+        jsonResponse(['success' => false, 'message' => 'Access denied: you can only access orders created by you'], 403);
+    }
+}
+
 function handleOrdersRoutes(string $method, array $segments): void {
     $authUser = requireRoles(['admin', 'owner', 'sales']);
+    $isSales = ((string)($authUser['role'] ?? '') === 'sales');
+    $authUserId = (int)$authUser['id'];
     $pdo = getDb();
 
     // POST /api/orders/estimate
@@ -131,6 +148,7 @@ function handleOrdersRoutes(string $method, array $segments): void {
         if (!in_array((string)($authUser['role'] ?? ''), ['sales', 'admin'], true)) {
             jsonResponse(['success' => false, 'message' => 'Only Sales Team or Admin can set process dates & notifications'], 403);
         }
+        assertSalesOrderAccessPhp($pdo, $authUser, $id);
         $chk = $pdo->prepare('SELECT id FROM orders WHERE id = ? LIMIT 1');
         $chk->execute([$id]);
         if (!$chk->fetch()) {
@@ -176,6 +194,7 @@ function handleOrdersRoutes(string $method, array $segments): void {
 
     // GET /api/orders/:id/notifications — List scheduled custom notifications for an order
     if ($method === 'GET' && $id !== null && ($segments[1] ?? '') === 'notifications' && !isset($segments[2])) {
+        assertSalesOrderAccessPhp($pdo, $authUser, $id);
         jsonResponse([
             'success' => true,
             'scheduled_notifications' => getOrderScheduledNotificationsPhp($pdo, $id),
@@ -187,6 +206,7 @@ function handleOrdersRoutes(string $method, array $segments): void {
         if (!in_array((string)($authUser['role'] ?? ''), ['sales', 'admin'], true)) {
             jsonResponse(['success' => false, 'message' => 'Only Sales Team or Admin can create order notifications'], 403);
         }
+        assertSalesOrderAccessPhp($pdo, $authUser, $id);
         $chk = $pdo->prepare('SELECT id, job_id FROM orders WHERE id = ? LIMIT 1');
         $chk->execute([$id]);
         $ord = $chk->fetch();
@@ -272,6 +292,7 @@ function handleOrdersRoutes(string $method, array $segments): void {
         if (!in_array((string)($authUser['role'] ?? ''), ['sales', 'admin'], true)) {
             jsonResponse(['success' => false, 'message' => 'Only Sales Team or Admin can remove scheduled notifications'], 403);
         }
+        assertSalesOrderAccessPhp($pdo, $authUser, $id);
         $notifId = (int)$segments[2];
         $pdo->prepare('DELETE FROM order_scheduled_notifications WHERE id = ? AND order_id = ?')->execute([$notifId, $id]);
         jsonResponse([
@@ -283,6 +304,7 @@ function handleOrdersRoutes(string $method, array $segments): void {
 
     // POST /api/orders/:id/dispatch
     if ($method === 'POST' && $id !== null && ($segments[1] ?? '') === 'dispatch') {
+        assertSalesOrderAccessPhp($pdo, $authUser, $id);
         $body = getJsonBody();
         $fields = ['is_dispatched = 1'];
         $params = [];
@@ -337,6 +359,12 @@ function handleOrdersRoutes(string $method, array $segments): void {
                 LEFT JOIN users pu ON pu.id = o.assigned_production_user_id
                 WHERE 1=1';
         $params = [];
+
+        // Sales team members strictly see ONLY orders created by themselves
+        if ($isSales) {
+            $sql .= ' AND o.sales_user_id = ?';
+            $params[] = $authUserId;
+        }
 
         if (!empty($_GET['search'])) {
             $sql .= ' AND (o.job_id LIKE ? OR c.name LIKE ? OR c.mobile LIKE ? OR o.woodwork_category LIKE ? OR o.wood_species LIKE ? OR o.production_place LIKE ? OR pu.name LIKE ?)';
@@ -416,6 +444,7 @@ function handleOrdersRoutes(string $method, array $segments): void {
 
     // GET /api/orders/:id
     if ($method === 'GET' && $id !== null && !isset($segments[1])) {
+        assertSalesOrderAccessPhp($pdo, $authUser, $id);
         $stmt = $pdo->prepare(
             'SELECT o.*,
                     c.name AS customer_name,
@@ -556,6 +585,7 @@ function handleOrdersRoutes(string $method, array $segments): void {
 
     // PUT /api/orders/:id
     if ($method === 'PUT' && $id !== null && !isset($segments[1])) {
+        assertSalesOrderAccessPhp($pdo, $authUser, $id);
         $body = getJsonBody();
         $fields = [];
         $params = [];
