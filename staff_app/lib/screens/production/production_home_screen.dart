@@ -87,20 +87,24 @@ class _ProductionHomeScreenState extends State<ProductionHomeScreen> with Single
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('QR / Job ID Quick Open'),
+        title: const Text('Search Job by ID'),
         content: TextField(
           controller: ctrl,
+          autofocus: true,
+          textInputAction: TextInputAction.search,
           decoration: const InputDecoration(
-            labelText: 'Enter or Scan Job ID (e.g. SUW-2026-0001)',
-            prefixIcon: Icon(Icons.qr_code_rounded),
+            labelText: 'Enter Job ID (e.g. SUW-2026-0001)',
+            prefixIcon: Icon(Icons.search_rounded),
           ),
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
           ElevatedButton(
             onPressed: () async {
+              final q = ctrl.text.trim();
+              if (q.isEmpty) return;
               try {
-                final res = await ApiService.instance.get('/production/jobs/by-job-id/${ctrl.text.trim()}');
+                final res = await ApiService.instance.get('/production/jobs/by-job-id/$q');
                 final job = res['job'] as Map<String, dynamic>;
                 if (ctx.mounted) Navigator.pop(ctx);
                 if (!mounted) return;
@@ -164,7 +168,7 @@ class _ProductionHomeScreenState extends State<ProductionHomeScreen> with Single
         ),
         actions: [
           UiKit.notificationBellButton(unreadCount: _unreadCount, onPressed: _openNotifications),
-          IconButton(tooltip: 'QR / Job ID Lookup', onPressed: _openJobIdLookup, icon: const Icon(Icons.qr_code_scanner_rounded)),
+          IconButton(tooltip: 'Search Job', onPressed: _openJobIdLookup, icon: const Icon(Icons.search_rounded)),
           IconButton(tooltip: 'Logout', onPressed: _logout, icon: const Icon(Icons.logout_rounded)),
         ],
         bottom: TabBar(
