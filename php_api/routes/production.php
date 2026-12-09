@@ -303,6 +303,7 @@ function handleProductionRoutes(string $method, array $segments): void {
             $pdo->prepare('UPDATE orders SET has_blocker = 1, blocker_note = ? WHERE id = ?')->execute([$note, $id]);
             $pdo->prepare('INSERT INTO order_stage_history (order_id, stage_number, stage_name, updated_by, notes, is_blocker) VALUES (?, ?, ?, ?, ?, 1)')
                 ->execute([$id, $row['current_stage'], $row['current_stage_name'], $authUser['id'], "HOLD / BLOCKER: $note"]);
+            notifyBlockerFlaggedPhp($pdo, $id, $note);
         }
 
         $stmt = $pdo->prepare('SELECT ' . RESTRICTED_JOB_COLS . ' FROM orders o LEFT JOIN users pu ON pu.id = o.assigned_production_user_id WHERE o.id = ?');
