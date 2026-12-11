@@ -399,7 +399,162 @@ function handleOrdersRoutes(string $method, array $segments): void {
         ]);
     }
 
+    // POST / PATCH /api/orders/bulk-price — Admin / Owner updates Total & Advance for multiple orders at once
+    if (in_array($method, ['POST', 'PATCH', 'PUT'], true) && ($segments[0] ?? '') === 'bulk-price') {
+        if (!in_array((string)($authUser['role'] ?? ''), ['admin', 'owner'], true)) {
+            jsonResponse(['success' => false, 'message' => 'Only Admin or Owner can bulk-update order prices'], 403);
+        }
+        $body = getJsonBody();
+        $items = [];
+        if (!empty($body['items']) && is_array($body['items'])) {
+            $items = $body['items'];
+        } elseif (!empty($body['order_ids']) && is_array($body['order_ids'])) {
+            $hasTotal = array_key_exists('total_cost', $body) && $body['total_cost'] !== '' && $body['total_cost'] !== null;
+            $hasAdv = array_key_exists('advance_amount', $body) && $body['advance_amount'] !== '' && $body['advance_amount'] !== null;
+            if (!$hasTotal && !$hasAdv) {
+                jsonResponse(['success' => false, 'message' => 'Enter Total Cost or Advance Amount to apply'], 400);
+            }
+            foreach ($body['order_ids'] as $oid) {
+                $oidInt = (int)$oid;
+                if ($oidInt > 0) {
+                    $entry = ['order_id' => $oidInt];
+                    if ($hasTotal) $entry['total_cost'] = (float)$body['total_cost'];
+                    if ($hasAdv) $entry['advance_amount'] = (float)$body['advance_amount'];
+                    $items[] = $entry;
+                }
+            }
+        }
+
+        if (empty($items)) {
+            jsonResponse(['success' => false, 'message' => 'Select at least one order to update price'], 400);
+        }
+
+        $updatedCount = 0;
+        $selStmt = $pdo->prepare('SELECT id, job_id, total_cost, advance_amount, current_stage FROM orders WHERE id = ? LIMIT 1');
+        $updStmt = $pdo->prepare('UPDATE orders SET total_cost = ?, advance_amount = ?, balance_amount = ? WHERE id = ?');
+        $histStmt = $pdo->prepare(
+            'INSERT INTO order_stage_history (order_id, stage_number, stage_name, updated_by, notes, is_blocker)
+             VALUES (?, ?, ?, ?, ?, 0)'
+        );
+
+        $pdo->beginTransaction();
+        try {
+            foreach ($items as $it) {
+                if (!is_array($it)) continue;
+                $oid = (int)($it['order_id'] ?? $it['id'] ?? 0);
+                if ($oid <= 0) continue;
+                $selStmt->execute([$oid]);
+                $ord = $selStmt->fetch();
+                if (!$ord) continue;
+
+                $newTotal = array_key_exists('total_cost', $it) && $it['total_cost'] !== '' && $it['total_cost'] !== null
+                    ? max(0, (float)$it['total_cost'])
+                    : (float)$ord['total_cost'];
+                $newAdv = array_key_exists('advance_amount', $it) && $it['advance_amount'] !== '' && $it['advance_amount'] !== null
+                    ? max(0, (float)$it['advance_amount'])
+                    : (float)$ord['advance_amount'];
+                $newBal = max(0, $newTotal - $newAdv);
+
+                $updStmt->execute([$newTotal, $newAdv, $newBal, $oid]);
+                $histStmt->execute([
+                    $oid,
+                    (int)$ord['current_stage'],
+                    'Bulk Price Updated',
+                    (int)$authUser['id'],
+                    sprintf('Bulk price updated: Total ₹%s • Advance ₹%s • Balance ₹%s', number_format($newTotal, 0), number_format($newAdv, 0), number_format($newBal, 0)),
+                ]);
+                $updatedCount++;
+            }
+            $pdo->commit();
+        } catch (Throwable $e) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            jsonResponse(['success' => false, 'message' => 'Failed to save bulk price: ' . $e->getMessage()], 500);
+        }
+
+        jsonResponse([
+            'success' => true,
+            'message' => "Price updated for $updatedCount order(s).",
+            'updated_count' => $updatedCount,
+        ]);
+    }
+
     $id = isset($segments[0]) && is_numeric($segments[0]) ? (int)$segments[0] : null;
+
+    // PATCH / POST /api/orders/:id/delivery — Update Half Delivery / Full Delivery / Pending status
+    if (in_array($method, ['PATCH', 'POST', 'PUT'], true) && $id !== null && ($segments[1] ?? '') === 'delivery') {
+        if (!in_array((string)($authUser['role'] ?? ''), ['admin', 'owner', 'production'], true)) {
+            jsonResponse(['success' => false, 'message' => 'Permission denied to update delivery status'], 403);
+        }
+        $chk = $pdo->prepare('SELECT id, job_id, quantity, current_stage FROM orders WHERE id = ? LIMIT 1');
+        $chk->execute([$id]);
+        $ord = $chk->fetch();
+        if (!$ord) {
+            jsonResponse(['success' => false, 'message' => 'Order not found'], 404);
+        }
+
+        $body = getJsonBody();
+        $rawStatus = strtolower(trim((string)($body['delivery_status'] ?? '')));
+        $allowedStatuses = ['pending', 'half_delivery', 'full_delivery'];
+        if (!in_array($rawStatus, $allowedStatuses, true)) {
+            jsonResponse(['success' => false, 'message' => 'Invalid delivery_status (use pending, half_delivery, or full_delivery)'], 400);
+        }
+
+        $totalQty = max(1, (int)($ord['quantity'] ?? 1));
+        if ($rawStatus === 'full_delivery') {
+            $delQty = array_key_exists('delivered_qty', $body) && is_numeric($body['delivered_qty'])
+                ? max(1, (int)$body['delivered_qty'])
+                : $totalQty;
+        } elseif ($rawStatus === 'pending') {
+            $delQty = 0;
+        } else {
+            $delQty = array_key_exists('delivered_qty', $body) && is_numeric($body['delivered_qty'])
+                ? max(0, (int)$body['delivered_qty'])
+                : 0;
+        }
+        $delNotes = trim((string)($body['delivery_notes'] ?? ''));
+
+        $pdo->prepare(
+            'UPDATE orders
+             SET delivery_status = ?,
+                 delivered_qty = ?,
+                 delivery_notes = ?,
+                 delivery_updated_at = NOW()
+             WHERE id = ?'
+        )->execute([
+            $rawStatus,
+            $delQty,
+            $delNotes !== '' ? substr($delNotes, 0, 255) : null,
+            $id,
+        ]);
+
+        $label = $rawStatus === 'full_delivery'
+            ? 'Full Delivery'
+            : ($rawStatus === 'half_delivery' ? 'Half Delivery' : 'Delivery Pending');
+        $note = "Delivery Status updated: $label"
+            . ($delQty > 0 ? " (Qty: $delQty/$totalQty)" : '')
+            . ($delNotes !== '' ? " — $delNotes" : '');
+        $pdo->prepare(
+            'INSERT INTO order_stage_history (order_id, stage_number, stage_name, updated_by, notes, is_blocker)
+             VALUES (?, ?, ?, ?, ?, 0)'
+        )->execute([$id, (int)$ord['current_stage'], $label, (int)$authUser['id'], $note]);
+
+        $get = $pdo->prepare(
+            'SELECT o.*, c.name AS customer_name, c.mobile AS customer_mobile, c.delivery_address AS customer_address,
+                    u.name AS sales_user_name, pu.name AS assigned_production_user_name,
+                    DATEDIFF(o.expected_delivery_date, CURDATE()) AS days_left
+             FROM orders o
+             JOIN customers c ON c.id = o.customer_id
+             LEFT JOIN users u ON u.id = o.sales_user_id
+             LEFT JOIN users pu ON pu.id = o.assigned_production_user_id
+             WHERE o.id = ? LIMIT 1'
+        );
+        $get->execute([$id]);
+        jsonResponse([
+            'success' => true,
+            'message' => "$label updated",
+            'order' => attachOrderRelationsPhp($pdo, $get->fetch()),
+        ]);
+    }
 
     // GET /api/orders/:id/pricing — Admin / Owner fetches saved order pricing breakdown + master rate card
     if ($method === 'GET' && $id !== null && ($segments[1] ?? '') === 'pricing' && !isset($segments[2])) {

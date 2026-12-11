@@ -33,6 +33,34 @@ export default function OrdersPage() {
   const [assignMsg, setAssignMsg] = useState('');
   const [lightboxImage, setLightboxImage] = useState(null);
 
+  // Price Unlock Code guard (hidden in normal Order view until secret code is entered)
+  const [priceUnlocked, setPriceUnlocked] = useState(false);
+  const [showUnlockModal, setShowUnlockModal] = useState(false);
+  const [unlockCodeInput, setUnlockCodeInput] = useState('');
+  const [unlockError, setUnlockError] = useState('');
+  const [unlockLoading, setUnlockLoading] = useState(false);
+  const [pendingAfterUnlock, setPendingAfterUnlock] = useState(null);
+
+  // Bulk Select & Bulk Price Update
+  const [selectedIds, setSelectedIds] = useState([]);
+  const [showBulkModal, setShowBulkModal] = useState(false);
+  const [bulkMode, setBulkMode] = useState('uniform'); // uniform | per_order
+  const [bulkTotal, setBulkTotal] = useState('');
+  const [bulkAdvance, setBulkAdvance] = useState('');
+  const [bulkRows, setBulkRows] = useState([]);
+  const [bulkSaving, setBulkSaving] = useState(false);
+  const [bulkSuccess, setBulkSuccess] = useState('');
+
+  // Half Delivery & Full Delivery Update state
+  const [deliveryModalOrder, setDeliveryModalOrder] = useState(null);
+  const [deliveryStatusForm, setDeliveryStatusForm] = useState('pending');
+  const [deliveredQtyForm, setDeliveredQtyForm] = useState('0');
+  const [deliveryNotesForm, setDeliveryNotesForm] = useState('');
+  const [deliverySaving, setDeliverySaving] = useState(false);
+  const [detailDeliveryStatus, setDetailDeliveryStatus] = useState('pending');
+  const [detailDeliveredQty, setDetailDeliveredQty] = useState('0');
+  const [detailDeliveryNotes, setDetailDeliveryNotes] = useState('');
+
   async function loadProductionTeam() {
     try {
       const data = await apiRequest('/production/team');
@@ -78,6 +106,9 @@ export default function OrdersPage() {
       setSelectedOrder(ord);
       setAssignUserId(ord?.assigned_production_user_id ? String(ord.assigned_production_user_id) : '');
       setAssignPlace(ord?.production_place || '');
+      setDetailDeliveryStatus(ord?.delivery_status || 'pending');
+      setDetailDeliveredQty(String(ord?.delivered_qty ?? 0));
+      setDetailDeliveryNotes(ord?.delivery_notes || '');
     } catch (err) {
       setError(err.message);
     } finally {
@@ -106,6 +137,205 @@ export default function OrdersPage() {
     } finally {
       setAssignSaving(false);
     }
+  }
+
+  function requirePriceUnlock(afterAction) {
+    if (priceUnlocked) {
+      if (afterAction) afterAction();
+      return;
+    }
+    setUnlockCodeInput('');
+    setUnlockError('');
+    setPendingAfterUnlock(() => afterAction || null);
+    setShowUnlockModal(true);
+  }
+
+  async function submitUnlockCode(e) {
+    e.preventDefault();
+    if (!unlockCodeInput.trim()) {
+      setUnlockError('Enter Price Unlock Code');
+      return;
+    }
+    setUnlockLoading(true);
+    setUnlockError('');
+    try {
+      await apiRequest('/master-settings/verify-price-code', {
+        method: 'POST',
+        body: JSON.stringify({ code: unlockCodeInput.trim() }),
+      });
+      setPriceUnlocked(true);
+      setShowUnlockModal(false);
+      setUnlockCodeInput('');
+      const cb = pendingAfterUnlock;
+      setPendingAfterUnlock(null);
+      if (typeof cb === 'function') cb();
+    } catch (err) {
+      setUnlockError(err.message || 'Incorrect Price Unlock Code');
+    } finally {
+      setUnlockLoading(false);
+    }
+  }
+
+  function toggleOrderSelection(id) {
+    setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  }
+
+  function toggleSelectAll() {
+    if (orders.length > 0 && selectedIds.length === orders.length) {
+      setSelectedIds([]);
+    } else {
+      setSelectedIds(orders.map((o) => o.id));
+    }
+  }
+
+  function openBulkPriceModal() {
+    if (selectedIds.length === 0) return;
+    requirePriceUnlock(() => {
+      const chosen = orders.filter((o) => selectedIds.includes(o.id));
+      setBulkRows(
+        chosen.map((o) => ({
+          order_id: o.id,
+          job_id: o.job_id,
+          customer_name: o.customer_name,
+          woodwork_category: o.woodwork_category,
+          quantity: o.quantity,
+          total_cost: Number(o.total_cost) > 0 ? String(o.total_cost) : '',
+          advance_amount: Number(o.advance_amount) > 0 ? String(o.advance_amount) : '',
+        }))
+      );
+      setBulkMode('uniform');
+      setBulkTotal('');
+      setBulkAdvance('');
+      setBulkSuccess('');
+      setError('');
+      setShowBulkModal(true);
+    });
+  }
+
+  async function submitBulkPrice(e) {
+    e.preventDefault();
+    setBulkSaving(true);
+    setError('');
+    try {
+      if (bulkMode === 'uniform') {
+        await apiRequest('/orders/bulk-price', {
+          method: 'POST',
+          body: JSON.stringify({
+            order_ids: selectedIds,
+            ...(bulkTotal !== '' ? { total_cost: Number(bulkTotal) } : {}),
+            ...(bulkAdvance !== '' ? { advance_amount: Number(bulkAdvance) } : {}),
+          }),
+        });
+      } else {
+        await apiRequest('/orders/bulk-price', {
+          method: 'POST',
+          body: JSON.stringify({
+            items: bulkRows.map((r) => ({
+              order_id: r.order_id,
+              ...(r.total_cost !== '' ? { total_cost: Number(r.total_cost) } : {}),
+              ...(r.advance_amount !== '' ? { advance_amount: Number(r.advance_amount) } : {}),
+            })),
+          }),
+        });
+      }
+      setShowBulkModal(false);
+      setBulkSuccess(`Price updated for ${selectedIds.length} selected order(s).`);
+      setSelectedIds([]);
+      await loadOrders();
+    } catch (err) {
+      setError(err.message || 'Failed to update bulk pricing');
+    } finally {
+      setBulkSaving(false);
+    }
+  }
+
+  function openDeliveryModal(o) {
+    setDeliveryModalOrder(o);
+    setDeliveryStatusForm(o.delivery_status || 'pending');
+    setDeliveredQtyForm(String(o.delivered_qty ?? 0));
+    setDeliveryNotesForm(o.delivery_notes || '');
+  }
+
+  async function submitDeliveryUpdate(orderId, statusVal, qtyVal, notesVal, closeModal = false) {
+    setDeliverySaving(true);
+    setError('');
+    try {
+      const res = await apiRequest(`/orders/${orderId}/delivery`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          delivery_status: statusVal,
+          delivered_qty: Number(qtyVal) || 0,
+          delivery_notes: notesVal.trim(),
+        }),
+      });
+      if (closeModal) setDeliveryModalOrder(null);
+      if (selectedOrder && selectedOrder.id === orderId && res.order) {
+        setSelectedOrder(res.order);
+        setDetailDeliveryStatus(res.order.delivery_status || 'pending');
+        setDetailDeliveredQty(String(res.order.delivered_qty ?? 0));
+        setDetailDeliveryNotes(res.order.delivery_notes || '');
+      }
+      await loadOrders();
+    } catch (err) {
+      setError(err.message || 'Failed to update delivery status');
+    } finally {
+      setDeliverySaving(false);
+    }
+  }
+
+  function renderDeliveryBadge(status, qty, totalQty) {
+    if (status === 'full_delivery') {
+      return <span className="badge badge-active">Full Delivery</span>;
+    }
+    if (status === 'half_delivery') {
+      return (
+        <span className="badge badge-warning">
+          Half Delivery{Number(qty) > 0 ? ` (${qty}/${totalQty || qty})` : ''}
+        </span>
+      );
+    }
+    return <span className="badge" style={{ background: '#f3efe9', color: '#6f6256' }}>Pending</span>;
+  }
+
+  function renderUnlockModal() {
+    if (!showUnlockModal) return null;
+    return (
+      <div className="modal-backdrop" style={{ zIndex: 1200 }} onClick={() => setShowUnlockModal(false)}>
+        <div className="modal" style={{ maxWidth: 420 }} onClick={(e) => e.stopPropagation()}>
+          <div className="modal-header">
+            <h3>🔒 Enter Price Unlock Code</h3>
+            <button className="btn btn-outline btn-sm" onClick={() => setShowUnlockModal(false)}>
+              Close
+            </button>
+          </div>
+          <form onSubmit={submitUnlockCode} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <p style={{ margin: 0, fontSize: 13.5, color: '#6f6256' }}>
+              Price details are hidden in standard Order View. Enter your Admin Price Unlock Code to view or update prices.
+            </p>
+            {unlockError && <div className="alert-error">{unlockError}</div>}
+            <div className="form-field">
+              <label>Price Unlock Code *</label>
+              <input
+                type="password"
+                className="input"
+                autoFocus
+                placeholder="Enter Price Unlock Code"
+                value={unlockCodeInput}
+                onChange={(e) => setUnlockCodeInput(e.target.value)}
+              />
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+              <button type="button" className="btn btn-outline" onClick={() => setShowUnlockModal(false)}>
+                Cancel
+              </button>
+              <button type="submit" className="btn btn-primary" disabled={unlockLoading}>
+                {unlockLoading ? 'Verifying...' : '🔓 Unlock Prices'}
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+    );
   }
 
   function getLatestProcessInfo(order) {
@@ -238,26 +468,43 @@ export default function OrdersPage() {
                 </button>
               </div>
 
-              {/* TAB: PRICE & QUOTATION CALCULATOR */}
+              {/* TAB: PRICE & QUOTATION CALCULATOR (Protected by Price Unlock Code) */}
               {detailTab === 'pricing' && (
-                <OrderPriceCalculator
-                  order={selectedOrder}
-                  onSaved={(est) => {
-                    if (est) {
-                      setSelectedOrder((prev) =>
-                        prev
-                          ? {
-                              ...prev,
-                              total_cost: est.final_agreed_price,
-                              advance_amount: est.advance_amount,
-                              balance_amount: est.balance_amount,
-                            }
-                          : prev
-                      );
-                    }
-                    loadOrders();
-                  }}
-                />
+                !priceUnlocked ? (
+                  <div className="card" style={{ padding: 28, textAlign: 'center', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12 }}>
+                    <div style={{ fontSize: 34 }}>🔒</div>
+                    <h3 style={{ margin: 0, color: '#3b210e' }}>Price Details Locked</h3>
+                    <p style={{ margin: 0, color: '#6f6256', maxWidth: 460 }}>
+                      Enter the Price Unlock Code to inspect or calculate pricing, advance, and balance amounts for this order.
+                    </p>
+                    <button
+                      type="button"
+                      className="btn btn-primary"
+                      onClick={() => requirePriceUnlock(null)}
+                    >
+                      🔓 Enter Code to Unlock Price
+                    </button>
+                  </div>
+                ) : (
+                  <OrderPriceCalculator
+                    order={selectedOrder}
+                    onSaved={(est) => {
+                      if (est) {
+                        setSelectedOrder((prev) =>
+                          prev
+                            ? {
+                                ...prev,
+                                total_cost: est.final_agreed_price,
+                                advance_amount: est.advance_amount,
+                                balance_amount: est.balance_amount,
+                              }
+                            : prev
+                        );
+                      }
+                      loadOrders();
+                    }}
+                  />
+                )
               )}
 
               {/* TAB: ORDER SPECS & PRODUCTION ASSIGNMENT */}
@@ -303,8 +550,33 @@ export default function OrdersPage() {
                       <div><strong>Hardware:</strong> {selectedOrder.hardware || '—'}</div>
                       <div><strong>Order Date:</strong> {selectedOrder.created_at ? String(selectedOrder.created_at).slice(0, 10) : '—'}</div>
                       <div><strong>Delivery Date:</strong> {selectedOrder.expected_delivery_date}</div>
-                      <div><strong>Total Agreed:</strong> {Number(selectedOrder.total_cost) > 0 ? formatINR(selectedOrder.total_cost) : 'Not Set'}</div>
-                      <div><strong>Advance / Balance:</strong> {Number(selectedOrder.total_cost) > 0 ? `${formatINR(selectedOrder.advance_amount)} / ${formatINR(selectedOrder.balance_amount)}` : '—'}</div>
+                      <div>
+                        <strong>Delivery Status:</strong>{' '}
+                        {renderDeliveryBadge(selectedOrder.delivery_status, selectedOrder.delivered_qty, selectedOrder.quantity)}
+                      </div>
+                      <div>
+                        <strong>Total Agreed:</strong>{' '}
+                        {priceUnlocked ? (
+                          Number(selectedOrder.total_cost) > 0 ? formatINR(selectedOrder.total_cost) : 'Not Set'
+                        ) : (
+                          <button
+                            type="button"
+                            className="btn btn-outline btn-sm"
+                            style={{ padding: '2px 8px', fontSize: 11.5 }}
+                            onClick={() => requirePriceUnlock(null)}
+                          >
+                            🔒 Enter Code
+                          </button>
+                        )}
+                      </div>
+                      <div>
+                        <strong>Advance / Balance:</strong>{' '}
+                        {priceUnlocked
+                          ? (Number(selectedOrder.total_cost) > 0
+                              ? `${formatINR(selectedOrder.advance_amount)} / ${formatINR(selectedOrder.balance_amount)}`
+                              : '—')
+                          : '🔒 Locked'}
+                      </div>
                       {(selectedOrder.custom_fields || []).map((cf, idx) => (
                         <div key={`ocf_${idx}`}><strong>{cf.label}:</strong> {cf.value}</div>
                       ))}
@@ -453,6 +725,75 @@ export default function OrdersPage() {
                     </button>
                   </form>
                   {assignMsg && <div className="alert-success">{assignMsg}</div>}
+
+                  {/* Half Delivery & Full Delivery Update Control */}
+                  <div
+                    style={{
+                      padding: 14,
+                      borderRadius: 10,
+                      background: '#f5f9f6',
+                      border: '1px solid #d5e5da',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 10,
+                    }}
+                  >
+                    <h4 style={{ margin: 0, color: '#1b5e37' }}>🚚 Delivery Status Update (Half / Full Delivery)</h4>
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 130px 1.4fr auto', gap: 10, alignItems: 'end' }}>
+                      <div className="form-field">
+                        <label>Delivery Status</label>
+                        <select
+                          className="select"
+                          value={detailDeliveryStatus}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setDetailDeliveryStatus(val);
+                            if (val === 'full_delivery') setDetailDeliveredQty(String(selectedOrder.quantity || 1));
+                            if (val === 'pending') setDetailDeliveredQty('0');
+                          }}
+                        >
+                          <option value="pending">Pending (Not Delivered)</option>
+                          <option value="half_delivery">Half Delivery (Partial)</option>
+                          <option value="full_delivery">Full Delivery (Completed)</option>
+                        </select>
+                      </div>
+                      <div className="form-field">
+                        <label>Delivered Qty</label>
+                        <input
+                          type="number"
+                          min={0}
+                          className="input"
+                          value={detailDeliveredQty}
+                          onChange={(e) => setDetailDeliveredQty(e.target.value)}
+                        />
+                      </div>
+                      <div className="form-field">
+                        <label>Delivery Notes (Optional)</label>
+                        <input
+                          className="input"
+                          placeholder="e.g. 2 Doors delivered, Windows pending"
+                          value={detailDeliveryNotes}
+                          onChange={(e) => setDetailDeliveryNotes(e.target.value)}
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        className="btn btn-primary"
+                        disabled={deliverySaving}
+                        onClick={() =>
+                          submitDeliveryUpdate(
+                            selectedOrder.id,
+                            detailDeliveryStatus,
+                            detailDeliveredQty,
+                            detailDeliveryNotes,
+                            false
+                          )
+                        }
+                      >
+                        {deliverySaving ? 'Saving...' : 'Save Delivery'}
+                      </button>
+                    </div>
+                  </div>
 
                   {Boolean(selectedOrder.has_blocker) && (
                     <div className="alert-error">
@@ -647,6 +988,7 @@ export default function OrdersPage() {
             </div>
           </div>
         )}
+        {renderUnlockModal()}
       </div>
     );
   }
@@ -656,12 +998,50 @@ export default function OrdersPage() {
       <div className="page-header">
         <div>
           <h2>Orders &amp; Live Production List</h2>
-          <p>All custom door &amp; woodwork orders with auto price calculation, workshop assignment &amp; delivery tracking</p>
+          <p>All custom door &amp; woodwork orders with protected pricing, bulk price update, delivery tracking &amp; workshop assignment</p>
         </div>
-        <button className="btn btn-outline" onClick={loadOrders}>Refresh Orders</button>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <button
+            className={`btn ${priceUnlocked ? 'btn-primary' : 'btn-outline'}`}
+            onClick={() => (priceUnlocked ? setPriceUnlocked(false) : requirePriceUnlock(null))}
+          >
+            {priceUnlocked ? '🔓 Price Unlocked (Click to Lock)' : '🔒 Unlock Price View'}
+          </button>
+          <button className="btn btn-outline" onClick={loadOrders}>Refresh Orders</button>
+        </div>
       </div>
 
       {error && <div className="alert-error">{error}</div>}
+      {bulkSuccess && <div className="alert-success">{bulkSuccess}</div>}
+
+      {selectedIds.length > 0 && (
+        <div
+          className="card"
+          style={{
+            marginBottom: 12,
+            padding: '10px 14px',
+            background: '#fff8ec',
+            border: '1px solid #d4af37',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: 10,
+          }}
+        >
+          <strong style={{ color: '#3b210e' }}>
+            ☑ {selectedIds.length} Order(s) Selected
+          </strong>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <button type="button" className="btn btn-primary btn-sm" onClick={openBulkPriceModal}>
+              💰 Bulk Add / Update Price ({selectedIds.length})
+            </button>
+            <button type="button" className="btn btn-outline btn-sm" onClick={() => setSelectedIds([])}>
+              Clear Selection
+            </button>
+          </div>
+        </div>
+      )}
 
       <div className="card">
         <div className="toolbar">
@@ -691,11 +1071,30 @@ export default function OrdersPage() {
           <table>
             <thead>
               <tr>
+                <th style={{ width: 34 }}>
+                  <input
+                    type="checkbox"
+                    checked={orders.length > 0 && selectedIds.length === orders.length}
+                    onChange={toggleSelectAll}
+                    title="Select all visible orders"
+                  />
+                </th>
                 <th>Design</th>
                 <th>Job ID</th>
                 <th>Customer</th>
                 <th>Woodwork Specs</th>
-                <th>Price / Balance</th>
+                <th>
+                  Price / Balance{' '}
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-sm"
+                    style={{ padding: '1px 6px', fontSize: 10.5, marginLeft: 4 }}
+                    onClick={() => (priceUnlocked ? setPriceUnlocked(false) : requirePriceUnlock(null))}
+                  >
+                    {priceUnlocked ? '🔓' : '🔒'}
+                  </button>
+                </th>
+                <th>Delivery Status</th>
                 <th>Production / Place</th>
                 <th>Order / Delivery Date</th>
                 <th>Live Stage</th>
@@ -704,15 +1103,23 @@ export default function OrdersPage() {
             </thead>
             <tbody>
               {loading ? (
-                <tr><td colSpan={9}>Loading orders...</td></tr>
+                <tr><td colSpan={11}>Loading orders...</td></tr>
               ) : orders.length === 0 ? (
-                <tr><td colSpan={9}>No orders found.</td></tr>
+                <tr><td colSpan={11}>No orders found.</td></tr>
               ) : (
                 orders.map((o) => {
                   const isReached = Boolean(o.is_delivery_reached || o.is_delayed);
                   const hasPrice = Number(o.total_cost) > 0;
+                  const isChecked = selectedIds.includes(o.id);
                   return (
-                    <tr key={o.id}>
+                    <tr key={o.id} style={isChecked ? { background: '#fffaf0' } : undefined}>
+                      <td>
+                        <input
+                          type="checkbox"
+                          checked={isChecked}
+                          onChange={() => toggleOrderSelection(o.id)}
+                        />
+                      </td>
                       <td>
                         {o.ai_output_image_url ? (
                           <img
@@ -758,7 +1165,16 @@ export default function OrdersPage() {
                         </div>
                       </td>
                       <td>
-                        {hasPrice ? (
+                        {!priceUnlocked ? (
+                          <button
+                            type="button"
+                            className="btn btn-outline btn-sm"
+                            style={{ fontSize: 11.5, padding: '4px 8px' }}
+                            onClick={() => requirePriceUnlock(null)}
+                          >
+                            🔒 Enter Code
+                          </button>
+                        ) : hasPrice ? (
                           <div>
                             <div style={{ fontWeight: 800, color: '#3b210e', fontFamily: 'Consolas, monospace' }}>
                               {formatINR(o.total_cost)}
@@ -770,6 +1186,19 @@ export default function OrdersPage() {
                         ) : (
                           <span className="badge badge-warning">Not Priced</span>
                         )}
+                      </td>
+                      <td>
+                        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 4 }}>
+                          {renderDeliveryBadge(o.delivery_status, o.delivered_qty, o.quantity)}
+                          <button
+                            type="button"
+                            className="btn-link"
+                            style={{ fontSize: 11.5 }}
+                            onClick={() => openDeliveryModal(o)}
+                          >
+                            Update Delivery
+                          </button>
+                        </div>
                       </td>
                       <td>
                         <div style={{ fontWeight: 600 }}>{o.assigned_production_user_name || 'Unassigned'}</div>
@@ -800,10 +1229,10 @@ export default function OrdersPage() {
                         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                           <button
                             className="btn btn-primary btn-sm"
-                            onClick={() => openOrderDetail(o.id, 'pricing')}
-                            title="Calculate & save price from order details"
+                            onClick={() => requirePriceUnlock(() => openOrderDetail(o.id, 'pricing'))}
+                            title="Unlock & calculate price"
                           >
-                            💰 Price
+                            {priceUnlocked ? '💰 Price' : '🔒 Price'}
                           </button>
                           <button
                             className="btn btn-outline btn-sm"
@@ -821,6 +1250,208 @@ export default function OrdersPage() {
           </table>
         </div>
       </div>
+
+      {/* BULK PRICE UPDATE MODAL */}
+      {showBulkModal && (
+        <div className="modal-backdrop" style={{ zIndex: 1150 }} onClick={() => setShowBulkModal(false)}>
+          <div className="modal modal-lg" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <h3>💰 Bulk Add / Update Price ({selectedIds.length} Orders)</h3>
+              <button className="btn btn-outline btn-sm" onClick={() => setShowBulkModal(false)}>
+                Close
+              </button>
+            </div>
+            <form onSubmit={submitBulkPrice} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  className={`btn btn-sm ${bulkMode === 'uniform' ? 'btn-primary' : 'btn-outline'}`}
+                  onClick={() => setBulkMode('uniform')}
+                >
+                  Apply Same Price / Advance to All Selected
+                </button>
+                <button
+                  type="button"
+                  className={`btn btn-sm ${bulkMode === 'per_order' ? 'btn-primary' : 'btn-outline'}`}
+                  onClick={() => setBulkMode('per_order')}
+                >
+                  Edit Individual Order Prices ({bulkRows.length})
+                </button>
+              </div>
+
+              {bulkMode === 'uniform' ? (
+                <div className="form-grid">
+                  <div className="form-field">
+                    <label>Total Cost (₹) for all {selectedIds.length} selected orders</label>
+                    <input
+                      type="number"
+                      min={0}
+                      className="input"
+                      placeholder="Leave blank to keep existing"
+                      value={bulkTotal}
+                      onChange={(e) => setBulkTotal(e.target.value)}
+                    />
+                  </div>
+                  <div className="form-field">
+                    <label>Advance Paid (₹) for all selected orders</label>
+                    <input
+                      type="number"
+                      min={0}
+                      className="input"
+                      placeholder="Leave blank to keep existing"
+                      value={bulkAdvance}
+                      onChange={(e) => setBulkAdvance(e.target.value)}
+                    />
+                  </div>
+                </div>
+              ) : (
+                <div className="table-wrap" style={{ maxHeight: 340, overflowY: 'auto' }}>
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Job ID</th>
+                        <th>Customer / Specs</th>
+                        <th>Total Cost (₹)</th>
+                        <th>Advance Paid (₹)</th>
+                        <th>Balance (₹)</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {bulkRows.map((row, idx) => {
+                        const bal = Math.max(0, (Number(row.total_cost) || 0) - (Number(row.advance_amount) || 0));
+                        return (
+                          <tr key={row.order_id}>
+                            <td style={{ fontWeight: 700 }}>{row.job_id}</td>
+                            <td style={{ fontSize: 12.5 }}>
+                              <strong>{row.customer_name}</strong>
+                              <div style={{ color: '#6f6256' }}>{row.woodwork_category} • Qty {row.quantity}</div>
+                            </td>
+                            <td>
+                              <input
+                                type="number"
+                                min={0}
+                                className="input"
+                                style={{ width: 125 }}
+                                value={row.total_cost}
+                                onChange={(e) => {
+                                  const next = [...bulkRows];
+                                  next[idx] = { ...next[idx], total_cost: e.target.value };
+                                  setBulkRows(next);
+                                }}
+                              />
+                            </td>
+                            <td>
+                              <input
+                                type="number"
+                                min={0}
+                                className="input"
+                                style={{ width: 125 }}
+                                value={row.advance_amount}
+                                onChange={(e) => {
+                                  const next = [...bulkRows];
+                                  next[idx] = { ...next[idx], advance_amount: e.target.value };
+                                  setBulkRows(next);
+                                }}
+                              />
+                            </td>
+                            <td style={{ fontWeight: 700, fontFamily: 'Consolas, monospace' }}>{formatINR(bal)}</td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+                <button type="button" className="btn btn-outline" onClick={() => setShowBulkModal(false)}>
+                  Cancel
+                </button>
+                <button type="submit" className="btn btn-success" disabled={bulkSaving}>
+                  {bulkSaving ? 'Saving Prices...' : `Save Prices for ${selectedIds.length} Order(s)`}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* HALF / FULL DELIVERY MODAL */}
+      {deliveryModalOrder && (
+        <div className="modal-backdrop" style={{ zIndex: 1150 }} onClick={() => setDeliveryModalOrder(null)}>
+          <div className="modal" style={{ maxWidth: 460 }} onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <h3>🚚 Update Delivery — {deliveryModalOrder.job_id}</h3>
+              <button className="btn btn-outline btn-sm" onClick={() => setDeliveryModalOrder(null)}>
+                Close
+              </button>
+            </div>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                submitDeliveryUpdate(
+                  deliveryModalOrder.id,
+                  deliveryStatusForm,
+                  deliveredQtyForm,
+                  deliveryNotesForm,
+                  true
+                );
+              }}
+              style={{ display: 'flex', flexDirection: 'column', gap: 12 }}
+            >
+              <div style={{ fontSize: 13, color: '#6f6256' }}>
+                Customer: <strong>{deliveryModalOrder.customer_name}</strong> • Total Order Qty: <strong>{deliveryModalOrder.quantity}</strong>
+              </div>
+              <div className="form-field">
+                <label>Delivery Status *</label>
+                <select
+                  className="select"
+                  value={deliveryStatusForm}
+                  onChange={(e) => {
+                    const v = e.target.value;
+                    setDeliveryStatusForm(v);
+                    if (v === 'full_delivery') setDeliveredQtyForm(String(deliveryModalOrder.quantity || 1));
+                    if (v === 'pending') setDeliveredQtyForm('0');
+                  }}
+                >
+                  <option value="pending">Pending (Not Delivered)</option>
+                  <option value="half_delivery">Half Delivery (Partial)</option>
+                  <option value="full_delivery">Full Delivery (Completed)</option>
+                </select>
+              </div>
+              <div className="form-field">
+                <label>Delivered Quantity</label>
+                <input
+                  type="number"
+                  min={0}
+                  className="input"
+                  value={deliveredQtyForm}
+                  onChange={(e) => setDeliveredQtyForm(e.target.value)}
+                />
+              </div>
+              <div className="form-field">
+                <label>Delivery Notes</label>
+                <input
+                  className="input"
+                  placeholder="e.g. Sent 2 items by lorry, remaining 3 next week"
+                  value={deliveryNotesForm}
+                  onChange={(e) => setDeliveryNotesForm(e.target.value)}
+                />
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+                <button type="button" className="btn btn-outline" onClick={() => setDeliveryModalOrder(null)}>
+                  Cancel
+                </button>
+                <button type="submit" className="btn btn-primary" disabled={deliverySaving}>
+                  {deliverySaving ? 'Saving...' : 'Save Delivery Status'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {renderUnlockModal()}
 
       {lightboxImage && (
         <div

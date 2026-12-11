@@ -517,6 +517,9 @@ function getMasterSettingsPhp(PDO $pdo, bool $includeInactiveBranches = false, b
         $result['gemini_api_key_masked'] = $effectiveKey !== ''
             ? (substr($effectiveKey, 0, 6) . '••••' . substr($effectiveKey, -4))
             : '';
+        $storedCode = trim((string)($row['price_unlock_code'] ?? '1234'));
+        $result['has_price_unlock_code'] = true;
+        $result['is_price_code_default'] = ($storedCode === '' || $storedCode === '1234');
     }
 
     return $result;
@@ -696,6 +699,23 @@ function handleMasterSettingsRoutes(string $method, array $segments): void {
 
     $authUser = requireRoles(['admin', 'owner']);
 
+    if ($method === 'POST' && ($segments[0] ?? '') === 'verify-price-code') {
+        $body = getJsonBody();
+        $entered = trim((string)($body['code'] ?? ''));
+        if ($entered === '') {
+            jsonResponse(['success' => false, 'message' => 'Please enter the Price Unlock Code'], 400);
+        }
+        $cur = $pdo->query('SELECT price_unlock_code FROM master_settings WHERE id = 1 LIMIT 1')->fetch();
+        $expected = trim((string)($cur['price_unlock_code'] ?? '1234'));
+        if ($expected === '') {
+            $expected = '1234';
+        }
+        if (!hash_equals($expected, $entered)) {
+            jsonResponse(['success' => false, 'message' => 'Invalid Price Unlock Code'], 403);
+        }
+        jsonResponse(['success' => true, 'unlocked' => true]);
+    }
+
     if (in_array($method, ['PUT', 'POST', 'PATCH'], true) && (($segments[0] ?? '') === '' || ($segments[0] ?? '') === 'settings')) {
         $body = getJsonBody();
         $cur = $pdo->query('SELECT * FROM master_settings WHERE id = 1 LIMIT 1')->fetch();
@@ -708,7 +728,7 @@ function handleMasterSettingsRoutes(string $method, array $segments): void {
             ? sanitizeOrderFormFieldsPhp($body['order_form_fields'], $selectMasters)
             : sanitizeOrderFormFieldsPhp(parseJsonField($cur['order_form_fields_json'] ?? null, getDefaultOrderFormFieldsPhp()), $selectMasters);
 
-        $geminiKeySql = '';
+        $extraSql = '';
         $params = [
             json_encode($orderFormFields, JSON_UNESCAPED_UNICODE),
             json_encode($selectMasters, JSON_UNESCAPED_UNICODE),
@@ -716,13 +736,21 @@ function handleMasterSettingsRoutes(string $method, array $segments): void {
 
         if (array_key_exists('gemini_api_key', $body)) {
             $newKey = trim((string)$body['gemini_api_key']);
-            $geminiKeySql = ', gemini_api_key = ?';
+            $extraSql .= ', gemini_api_key = ?';
             $params[] = $newKey !== '' ? $newKey : null;
+        }
+        if (array_key_exists('price_unlock_code', $body)) {
+            $newCode = trim((string)$body['price_unlock_code']);
+            if ($newCode === '' || strlen($newCode) < 3) {
+                jsonResponse(['success' => false, 'message' => 'Price Unlock Code must be at least 3 characters'], 400);
+            }
+            $extraSql .= ', price_unlock_code = ?';
+            $params[] = substr($newCode, 0, 80);
         }
         $params[] = (int)$authUser['id'];
 
         $pdo->prepare(
-            "UPDATE master_settings SET order_form_fields_json = ?, select_masters_json = ?$geminiKeySql, updated_by = ? WHERE id = 1"
+            "UPDATE master_settings SET order_form_fields_json = ?, select_masters_json = ?$extraSql, updated_by = ? WHERE id = 1"
         )->execute($params);
 
         jsonResponse([

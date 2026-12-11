@@ -43,6 +43,10 @@ function ensureAppSchemaPhp(PDO $pdo): void {
     ensureColumnExistsPhp($pdo, 'orders', 'job_count', 'INT NOT NULL DEFAULT 1 AFTER quantity');
     ensureColumnExistsPhp($pdo, 'orders', 'custom_fields_json', 'LONGTEXT NULL AFTER workshop_notes');
     ensureColumnExistsPhp($pdo, 'orders', 'job_sheet_url', 'VARCHAR(500) NULL AFTER ai_output_image_url');
+    ensureColumnExistsPhp($pdo, 'orders', 'delivery_status', "VARCHAR(30) NOT NULL DEFAULT 'pending' AFTER expected_delivery_date");
+    ensureColumnExistsPhp($pdo, 'orders', 'delivered_qty', 'INT NOT NULL DEFAULT 0 AFTER delivery_status');
+    ensureColumnExistsPhp($pdo, 'orders', 'delivery_notes', 'VARCHAR(255) NULL AFTER delivered_qty');
+    ensureColumnExistsPhp($pdo, 'orders', 'delivery_updated_at', 'DATETIME NULL AFTER delivery_notes');
 
     // Allow custom Select Box values for leaf_type, priority, frame_section, door_thickness, etc.
     try {
@@ -102,6 +106,7 @@ function ensureAppSchemaPhp(PDO $pdo): void {
               order_form_fields_json LONGTEXT NOT NULL,
               select_masters_json LONGTEXT NOT NULL,
               gemini_api_key VARCHAR(255) NULL,
+              price_unlock_code VARCHAR(80) NOT NULL DEFAULT "1234",
               updated_by INT NULL,
               updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
@@ -109,6 +114,7 @@ function ensureAppSchemaPhp(PDO $pdo): void {
     } catch (Throwable $e) {
         // Ignore
     }
+    ensureColumnExistsPhp($pdo, 'master_settings', 'price_unlock_code', "VARCHAR(80) NOT NULL DEFAULT '1234' AFTER gemini_api_key");
 
     try {
         $pdo->exec(

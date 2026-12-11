@@ -67,11 +67,13 @@ export default function MasterSettingsPage() {
   const [editingOptionsFieldKey, setEditingOptionsFieldKey] = useState(null);
   const [optionsModalText, setOptionsModalText] = useState('');
 
-  // Gemini AI OCR state
+  // Gemini AI OCR & Price Unlock Code state
   const [hasGeminiKey, setHasGeminiKey] = useState(false);
   const [geminiKeySource, setGeminiKeySource] = useState('none');
   const [geminiKeyMasked, setGeminiKeyMasked] = useState('');
   const [geminiApiKeyInput, setGeminiApiKeyInput] = useState('');
+  const [isPriceCodeDefault, setIsPriceCodeDefault] = useState(true);
+  const [priceUnlockCodeInput, setPriceUnlockCodeInput] = useState('');
 
   async function loadAll() {
     setLoading(true);
@@ -85,6 +87,7 @@ export default function MasterSettingsPage() {
       setHasGeminiKey(Boolean(s.has_gemini_api_key));
       setGeminiKeySource(s.gemini_key_source || 'none');
       setGeminiKeyMasked(s.gemini_api_key_masked || '');
+      setIsPriceCodeDefault(s.is_price_code_default !== false);
     } catch (err) {
       setError(err.message || 'Failed to load master settings');
     } finally {
@@ -351,6 +354,9 @@ export default function MasterSettingsPage() {
       if (includeGeminiKey) {
         payload.gemini_api_key = geminiApiKeyInput.trim();
       }
+      if (priceUnlockCodeInput.trim()) {
+        payload.price_unlock_code = priceUnlockCodeInput.trim();
+      }
 
       const res = await apiRequest('/master-settings', {
         method: 'PUT',
@@ -363,8 +369,10 @@ export default function MasterSettingsPage() {
       setHasGeminiKey(Boolean(s.has_gemini_api_key));
       setGeminiKeySource(s.gemini_key_source || 'none');
       setGeminiKeyMasked(s.gemini_api_key_masked || '');
+      setIsPriceCodeDefault(s.is_price_code_default !== false);
       if (includeGeminiKey) setGeminiApiKeyInput('');
-      setSuccessMsg('Master Settings saved! Sales App Order Form labels, select box values & prefixes are updated.');
+      if (priceUnlockCodeInput.trim()) setPriceUnlockCodeInput('');
+      setSuccessMsg('Master Settings saved! Sales App Order Form labels, select box values & security code updated.');
     } catch (err) {
       setError(err.message || 'Failed to save master settings');
     } finally {
@@ -442,7 +450,7 @@ export default function MasterSettingsPage() {
           className={`pricing-tab ${activeTab === 'ocr' ? 'active' : ''}`}
           onClick={() => setActiveTab('ocr')}
         >
-          4. 📄 Job Sheet Upload / AI OCR
+          4. 🔒 Price Lock Code &amp; AI OCR
         </button>
       </div>
 
@@ -836,9 +844,54 @@ export default function MasterSettingsPage() {
             </div>
           )}
 
-          {/* TAB 4: JOB SHEET UPLOAD / AI OCR */}
+          {/* TAB 4: PRICE UNLOCK CODE & JOB SHEET UPLOAD / AI OCR */}
           {activeTab === 'ocr' && (
-            <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+              <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                <div>
+                  <h3 style={{ margin: 0, color: 'var(--wood-dark)' }}>🔒 Order Price Visibility Lock Code</h3>
+                  <p style={{ marginTop: 4, fontSize: 13.5, color: 'var(--muted)' }}>
+                    Order prices (Total Cost, Advance, Balance &amp; Payment amounts) remain hidden in normal Order &amp; Report views
+                    until the user enters this Price Unlock Code.
+                  </p>
+                </div>
+                <div
+                  style={{
+                    padding: 10,
+                    borderRadius: 10,
+                    background: isPriceCodeDefault ? '#fff8e6' : '#eaf7ef',
+                    border: `1px solid ${isPriceCodeDefault ? '#ebd29b' : '#a5d6b8'}`,
+                    fontSize: 13,
+                  }}
+                >
+                  <strong>Current Code Status:</strong>{' '}
+                  {isPriceCodeDefault
+                    ? 'Default Code active (1234) — recommended to set your own secret code below.'
+                    : 'Custom Secret Code configured & active.'}
+                </div>
+                <div style={{ display: 'flex', gap: 10, alignItems: 'end', flexWrap: 'wrap' }}>
+                  <div className="form-field" style={{ minWidth: 260, flex: '0 1 320px' }}>
+                    <label>Set New Price Unlock Code (min 3 characters)</label>
+                    <input
+                      type="password"
+                      className="input"
+                      placeholder="Enter new secret code (e.g. WC2026)"
+                      value={priceUnlockCodeInput}
+                      onChange={(e) => setPriceUnlockCodeInput(e.target.value)}
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    disabled={saving || priceUnlockCodeInput.trim().length < 3}
+                    onClick={() => saveMasterSettings(false)}
+                  >
+                    {saving ? 'Saving...' : 'Update Price Unlock Code'}
+                  </button>
+                </div>
+              </div>
+
+              <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
               <div>
                 <h3 style={{ margin: 0, color: 'var(--wood-dark)' }}>Job Sheet Upload &amp; Auto-Extraction Settings</h3>
                 <p style={{ marginTop: 4, fontSize: 13.5, color: 'var(--muted)' }}>
@@ -897,6 +950,7 @@ export default function MasterSettingsPage() {
                   </button>
                 )}
               </div>
+            </div>
             </div>
           )}
         </>

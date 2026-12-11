@@ -1,6 +1,49 @@
 <?php
 require_once __DIR__ . '/../helpers/door_generator.php';
 
+function optimizeCatalogImagePhp(string $absPath, string $ext, int $maxDim = 1440, int $quality = 82): void {
+    if (!function_exists('getimagesize') || !function_exists('imagecreatefromstring')) {
+        return;
+    }
+    $info = @getimagesize($absPath);
+    if (!$info || empty($info[0]) || empty($info[1])) {
+        return;
+    }
+    $w = (int)$info[0];
+    $h = (int)$info[1];
+    $fsize = @filesize($absPath) ?: 0;
+    // Skip re-encoding if already within target dimensions and lightweight
+    if ($w <= $maxDim && $h <= $maxDim && $fsize <= 550 * 1024) {
+        return;
+    }
+
+    $raw = @file_get_contents($absPath);
+    if ($raw === false) return;
+    $src = @imagecreatefromstring($raw);
+    if (!$src) return;
+
+    $scale = min(1.0, $maxDim / max($w, $h));
+    $dstW = max(1, (int)round($w * $scale));
+    $dstH = max(1, (int)round($h * $scale));
+    $dst = imagecreatetruecolor($dstW, $dstH);
+    if ($ext === 'png' || $ext === 'webp') {
+        imagealphablending($dst, false);
+        imagesavealpha($dst, true);
+        $trans = imagecolorallocatealpha($dst, 255, 255, 255, 127);
+        imagefilledrectangle($dst, 0, 0, $dstW, $dstH, $trans);
+    }
+    imagecopyresampled($dst, $src, 0, 0, 0, 0, $dstW, $dstH, $w, $h);
+    if ($ext === 'png') {
+        @imagepng($dst, $absPath, 7);
+    } elseif ($ext === 'webp' && function_exists('imagewebp')) {
+        @imagewebp($dst, $absPath, $quality);
+    } else {
+        @imagejpeg($dst, $absPath, $quality);
+    }
+    imagedestroy($dst);
+    imagedestroy($src);
+}
+
 function saveUploadedCatalogImages(array $files): array {
     $allowedExts = ['jpg', 'jpeg', 'png', 'webp', 'gif'];
     $targetDir = __DIR__ . '/../uploads/catalog';
@@ -17,7 +60,9 @@ function saveUploadedCatalogImages(array $files): array {
                     $ext = 'jpg';
                 }
                 $fname = 'catalog-' . time() . '-' . random_int(1000, 9999) . '.' . $ext;
-                if (move_uploaded_file($files['tmp_name'][$i], "$targetDir/$fname")) {
+                $dest = "$targetDir/$fname";
+                if (move_uploaded_file($files['tmp_name'][$i], $dest)) {
+                    optimizeCatalogImagePhp($dest, $ext);
                     $uploadedUrls[] = "/uploads/catalog/$fname";
                 }
             }
@@ -28,7 +73,9 @@ function saveUploadedCatalogImages(array $files): array {
             $ext = 'jpg';
         }
         $fname = 'catalog-' . time() . '-' . random_int(1000, 9999) . '.' . $ext;
-        if (move_uploaded_file($files['tmp_name'], "$targetDir/$fname")) {
+        $dest = "$targetDir/$fname";
+        if (move_uploaded_file($files['tmp_name'], $dest)) {
+            optimizeCatalogImagePhp($dest, $ext);
             $uploadedUrls[] = "/uploads/catalog/$fname";
         }
     }

@@ -27,14 +27,19 @@ function fetchReportOrdersPhp(PDO $pdo, array $authUser, array $query): array {
     $cols = $isWorkshop
         ? 'o.id, o.job_id, o.branch_id, o.branch_name, o.woodwork_category, o.wood_species,
            o.leaf_type, o.width_inches, o.height_inches, o.quantity, COALESCE(o.job_count, 1) AS job_count,
-           o.expected_delivery_date, o.current_stage, o.current_stage_name, o.priority,
+           o.expected_delivery_date, COALESCE(o.delivery_status, "pending") AS delivery_status,
+           COALESCE(o.delivered_qty, 0) AS delivered_qty, o.delivery_notes,
+           o.current_stage, o.current_stage_name, o.priority,
            o.has_blocker, o.production_place, o.created_at, o.updated_at,
            COALESCE(pu.name, "Unassigned") AS assigned_production_user_name,
            (SELECT COUNT(*) FROM order_process_steps s WHERE s.order_id = o.id AND s.s_no >= 6 AND s.actual_date IS NOT NULL AND TRIM(s.actual_date) != "" AND TRIM(s.actual_date) != "-") AS process_done_count'
         : 'o.id, o.job_id, o.branch_id, o.branch_name, o.woodwork_category, o.wood_species,
            o.leaf_type, o.width_inches, o.height_inches, o.quantity, COALESCE(o.job_count, 1) AS job_count,
-           o.expected_delivery_date, o.current_stage, o.current_stage_name, o.priority,
-           o.has_blocker, o.production_place, o.total_cost, o.created_at, o.updated_at,
+           o.expected_delivery_date, COALESCE(o.delivery_status, "pending") AS delivery_status,
+           COALESCE(o.delivered_qty, 0) AS delivered_qty, o.delivery_notes,
+           o.current_stage, o.current_stage_name, o.priority,
+           o.has_blocker, o.production_place, o.total_cost, o.advance_amount, o.balance_amount,
+           o.created_at, o.updated_at,
            c.name AS customer_name, c.mobile AS customer_mobile,
            COALESCE(pu.name, "Unassigned") AS assigned_production_user_name,
            (SELECT COUNT(*) FROM order_process_steps s WHERE s.order_id = o.id AND s.s_no >= 6 AND s.actual_date IS NOT NULL AND TRIM(s.actual_date) != "" AND TRIM(s.actual_date) != "-") AS process_done_count';
@@ -72,6 +77,14 @@ function fetchReportOrdersPhp(PDO $pdo, array $authUser, array $query): array {
         $sql .= ' AND o.has_blocker = 1';
     }
 
+    $deliveryFilter = trim((string)($query['delivery_status'] ?? 'all'));
+    if (in_array($deliveryFilter, ['pending', 'half_delivery', 'full_delivery'], true)) {
+        $sql .= ' AND COALESCE(o.delivery_status, "pending") = ?';
+        $params[] = $deliveryFilter;
+    }
+
+    $paymentFilter = trim((string)($query['payment_status'] ?? 'all'));
+
     if ($search !== '') {
         $like = "%$search%";
         if ($isWorkshop) {
@@ -95,8 +108,22 @@ function fetchReportOrdersPhp(PDO $pdo, array $authUser, array $query): array {
     $out = [];
     foreach ($rows as $r) {
         $oid = (int)$r['id'];
-        $r['jobs'] = !empty($jobsMap[$oid]) ? $jobsMap[$oid] : [];
-        $r['job_count'] = !empty($r['jobs']) ? count($r['jobs']) : max(1, (int)($r['job_count'] ?? 1));
+        $r['jobs'] = !empty($jobsMap[$oid]) ? $jobsMap[$oid] : [[
+            'id' => null,
+            'order_id' => $oid,
+            'job_index' => 1,
+            'job_code' => (string)($r['job_id'] ?? ''),
+            'woodwork_category' => (string)($r['woodwork_category'] ?? 'Door'),
+            'width_inches' => $r['width_inches'] ?? 36,
+            'height_inches' => $r['height_inches'] ?? 84,
+            'frame_section' => '5 x 3 inch',
+            'door_thickness' => '1.75 inch (45mm)',
+            'leaf_type' => (string)($r['leaf_type'] ?? 'Single Leaf'),
+            'wood_species' => (string)($r['wood_species'] ?? 'Burma Teak'),
+            'polish_shade' => 'Natural Teak Matte',
+            'quantity' => (int)($r['quantity'] ?? 1),
+        ]];
+        $r['job_count'] = count($r['jobs']);
         $r['process_total_steps'] = $r['job_count'] * count(TRACKABLE_PROCESS_STEPS);
         $am = $alertMap[$oid] ?? null;
         $r['process_planned_count'] = $am ? $am['process_planned_count'] : 0;
@@ -106,35 +133,114 @@ function fetchReportOrdersPhp(PDO $pdo, array $authUser, array $query): array {
             continue;
         }
         $r['order_date'] = substr((string)($r['created_at'] ?? ''), 0, 10);
-        if (!empty($r['jobs'])) {
-            $jobStrings = [];
-            foreach ($r['jobs'] as $idx => $ji) {
-                $n = $idx + 1;
-                $jobStrings[] = "Job $n: {$ji['woodwork_category']} ({$ji['width_inches']}x{$ji['height_inches']}, Qty {$ji['quantity']})";
+
+        if (!$isWorkshop) {
+            $tot = (float)($r['total_cost'] ?? 0);
+            $adv = (float)($r['advance_amount'] ?? 0);
+            $bal = max(0.0, $tot - $adv);
+            $r['balance_amount'] = $bal;
+            if ($tot > 0 && $bal <= 0.01) {
+                $pStatus = 'full_payment';
+            } elseif ($tot > 0 && $adv > 0 && $bal > 0.01) {
+                $pStatus = 'half_payment';
+            } else {
+                $pStatus = 'unpaid';
             }
-            $r['jobs_summary'] = implode(' | ', $jobStrings);
-        } else {
-            $r['jobs_summary'] = "{$r['woodwork_category']} ({$r['width_inches']}x{$r['height_inches']}, Qty {$r['quantity']})";
+            $r['payment_status'] = $pStatus;
+            if (in_array($paymentFilter, ['half_payment', 'full_payment', 'unpaid'], true) && $pStatus !== $paymentFilter) {
+                continue;
+            }
         }
+
+        $jobStrings = [];
+        foreach ($r['jobs'] as $idx => $ji) {
+            $n = $idx + 1;
+            $jobStrings[] = "Job $n: {$ji['woodwork_category']} ({$ji['width_inches']}x{$ji['height_inches']}, Qty {$ji['quantity']})";
+        }
+        $r['jobs_summary'] = implode(' | ', $jobStrings);
         $out[] = $r;
     }
     return $out;
 }
 
-function buildReportExportTablePhp(array $orders, bool $isWorkshop): array {
+function buildReportExportTablePhp(array $orders, bool $isWorkshop, string $exportType = 'orders'): array {
+    if ($exportType === 'jobs') {
+        $headers = $isWorkshop
+            ? ['Order ID', 'Job #', 'Branch', 'Category', 'Wood Species', 'Width (in)', 'Height (in)', 'Frame', 'Thickness', 'Leaf', 'Polish', 'Qty', 'Order Date', 'Delivery Date', 'Delivery Status', 'Stage']
+            : ['Order ID', 'Job #', 'Branch', 'Customer', 'Mobile', 'Category', 'Wood Species', 'Width (in)', 'Height (in)', 'Frame', 'Thickness', 'Leaf', 'Polish', 'Qty', 'Order Date', 'Delivery Date', 'Delivery Status', 'Payment Status', 'Stage'];
+        $rows = [];
+        foreach ($orders as $o) {
+            foreach (($o['jobs'] ?? []) as $idx => $j) {
+                $delLabel = ($o['delivery_status'] ?? 'pending') === 'full_delivery'
+                    ? 'Full Delivery'
+                    : (($o['delivery_status'] ?? 'pending') === 'half_delivery' ? 'Half Delivery' : 'Pending');
+                if ($isWorkshop) {
+                    $rows[] = [
+                        (string)($o['job_id'] ?? ''),
+                        (int)($j['job_index'] ?? ($idx + 1)),
+                        (string)($o['branch_name'] ?? 'Main Branch'),
+                        (string)($j['woodwork_category'] ?? ''),
+                        (string)($j['wood_species'] ?? ''),
+                        (float)($j['width_inches'] ?? 0),
+                        (float)($j['height_inches'] ?? 0),
+                        (string)($j['frame_section'] ?? ''),
+                        (string)($j['door_thickness'] ?? ''),
+                        (string)($j['leaf_type'] ?? ''),
+                        (string)($j['polish_shade'] ?? ''),
+                        (int)($j['quantity'] ?? 1),
+                        (string)($o['order_date'] ?? ''),
+                        (string)($o['expected_delivery_date'] ?? ''),
+                        $delLabel,
+                        (string)($o['current_stage_name'] ?? ''),
+                    ];
+                } else {
+                    $payLabel = ($o['payment_status'] ?? 'unpaid') === 'full_payment'
+                        ? 'Full Payment'
+                        : (($o['payment_status'] ?? 'unpaid') === 'half_payment' ? 'Half Payment' : 'Unpaid');
+                    $rows[] = [
+                        (string)($o['job_id'] ?? ''),
+                        (int)($j['job_index'] ?? ($idx + 1)),
+                        (string)($o['branch_name'] ?? 'Main Branch'),
+                        (string)($o['customer_name'] ?? ''),
+                        (string)($o['customer_mobile'] ?? ''),
+                        (string)($j['woodwork_category'] ?? ''),
+                        (string)($j['wood_species'] ?? ''),
+                        (float)($j['width_inches'] ?? 0),
+                        (float)($j['height_inches'] ?? 0),
+                        (string)($j['frame_section'] ?? ''),
+                        (string)($j['door_thickness'] ?? ''),
+                        (string)($j['leaf_type'] ?? ''),
+                        (string)($j['polish_shade'] ?? ''),
+                        (int)($j['quantity'] ?? 1),
+                        (string)($o['order_date'] ?? ''),
+                        (string)($o['expected_delivery_date'] ?? ''),
+                        $delLabel,
+                        $payLabel,
+                        (string)($o['current_stage_name'] ?? ''),
+                    ];
+                }
+            }
+        }
+        return [$headers, $rows];
+    }
+
     if ($isWorkshop) {
         $headers = [
-            'Order / Job ID', 'Branch', 'Order Date', 'Delivery Date', 'Jobs Count',
+            'Order / Job ID', 'Branch', 'Order Date', 'Delivery Date', 'Delivery Status', 'Jobs Count',
             'Job Breakdown', 'Wood Species', 'Total Qty', 'Dates Set', 'Done Steps',
             'Red Alerts', 'Production Stage', 'Priority', 'Production Place',
         ];
         $rows = [];
         foreach ($orders as $o) {
+            $delLabel = ($o['delivery_status'] ?? 'pending') === 'full_delivery'
+                ? 'Full Delivery'
+                : (($o['delivery_status'] ?? 'pending') === 'half_delivery' ? 'Half Delivery' : 'Pending');
             $rows[] = [
                 (string)($o['job_id'] ?? ''),
                 (string)($o['branch_name'] ?? 'Main Branch'),
                 (string)($o['order_date'] ?? ''),
                 (string)($o['expected_delivery_date'] ?? ''),
+                $delLabel,
                 (int)($o['job_count'] ?? 1),
                 (string)($o['jobs_summary'] ?? ''),
                 (string)($o['wood_species'] ?? ''),
@@ -153,11 +259,17 @@ function buildReportExportTablePhp(array $orders, bool $isWorkshop): array {
     $headers = [
         'Job ID', 'Branch', 'Order Date', 'Customer Name', 'Mobile', 'Category',
         'Wood Species', 'Jobs Count', 'Job Breakdown', 'Total Qty',
-        'Production Member', 'Production Place', 'Delivery Date',
-        'Dates Set', 'Done Steps', 'Red Alerts', 'Production Stage', 'Priority',
+        'Production Member', 'Production Place', 'Delivery Date', 'Delivery Status',
+        'Payment Status', 'Dates Set', 'Done Steps', 'Red Alerts', 'Production Stage', 'Priority',
     ];
     $rows = [];
     foreach ($orders as $o) {
+        $delLabel = ($o['delivery_status'] ?? 'pending') === 'full_delivery'
+            ? 'Full Delivery'
+            : (($o['delivery_status'] ?? 'pending') === 'half_delivery' ? 'Half Delivery' : 'Pending');
+        $payLabel = ($o['payment_status'] ?? 'unpaid') === 'full_payment'
+            ? 'Full Payment'
+            : (($o['payment_status'] ?? 'unpaid') === 'half_payment' ? 'Half Payment' : 'Unpaid');
         $rows[] = [
             (string)($o['job_id'] ?? ''),
             (string)($o['branch_name'] ?? 'Main Branch'),
@@ -172,6 +284,8 @@ function buildReportExportTablePhp(array $orders, bool $isWorkshop): array {
             (string)($o['assigned_production_user_name'] ?? 'Unassigned'),
             (string)($o['production_place'] ?? ''),
             (string)($o['expected_delivery_date'] ?? ''),
+            $delLabel,
+            $payLabel,
             (int)($o['process_planned_count'] ?? 0),
             ((int)($o['process_done_count'] ?? 0)) . ' / ' . ((int)($o['process_total_steps'] ?? 31)),
             (int)($o['red_alert_count'] ?? 0),
@@ -185,27 +299,101 @@ function buildReportExportTablePhp(array $orders, bool $isWorkshop): array {
 function handleReportsRoutes(string $method, array $segments): void {
     $authUser = requireRoles(['admin', 'owner', 'production']);
     $pdo = getDb();
+    $isWorkshop = ((string)($authUser['role'] ?? '')) === 'production';
 
-    // GET /api/reports/orders — Date-wise filterable orders table (Privacy-protected for production role)
+    // GET /api/reports/orders — Date-wise filterable orders table + flattened jobs_list + payment_summary
     if ($method === 'GET' && ($segments[0] ?? '') === 'orders') {
         $orders = fetchReportOrdersPhp($pdo, $authUser, $_GET);
-        jsonResponse([
+        $jobsList = [];
+        $deliverySummary = ['pending' => 0, 'half_delivery' => 0, 'full_delivery' => 0];
+        $paymentSummary = [
+            'half_payment_count' => 0,
+            'half_payment_total' => 0.0,
+            'half_payment_paid' => 0.0,
+            'half_payment_balance' => 0.0,
+            'full_payment_count' => 0,
+            'full_payment_total' => 0.0,
+            'unpaid_count' => 0,
+        ];
+
+        foreach ($orders as $o) {
+            $ds = $o['delivery_status'] ?? 'pending';
+            if (isset($deliverySummary[$ds])) {
+                $deliverySummary[$ds]++;
+            }
+            if (!$isWorkshop) {
+                $ps = $o['payment_status'] ?? 'unpaid';
+                $tot = (float)($o['total_cost'] ?? 0);
+                $adv = (float)($o['advance_amount'] ?? 0);
+                $bal = (float)($o['balance_amount'] ?? 0);
+                if ($ps === 'half_payment') {
+                    $paymentSummary['half_payment_count']++;
+                    $paymentSummary['half_payment_total'] += $tot;
+                    $paymentSummary['half_payment_paid'] += $adv;
+                    $paymentSummary['half_payment_balance'] += $bal;
+                } elseif ($ps === 'full_payment') {
+                    $paymentSummary['full_payment_count']++;
+                    $paymentSummary['full_payment_total'] += $tot;
+                } else {
+                    $paymentSummary['unpaid_count']++;
+                }
+            }
+            foreach (($o['jobs'] ?? []) as $idx => $j) {
+                $item = [
+                    'order_id' => (int)$o['id'],
+                    'job_id' => $o['job_id'],
+                    'branch_name' => $o['branch_name'] ?? 'Main Branch',
+                    'job_index' => (int)($j['job_index'] ?? ($idx + 1)),
+                    'job_code' => $j['job_code'] ?? $o['job_id'],
+                    'woodwork_category' => $j['woodwork_category'] ?? '',
+                    'wood_species' => $j['wood_species'] ?? '',
+                    'width_inches' => $j['width_inches'] ?? 0,
+                    'height_inches' => $j['height_inches'] ?? 0,
+                    'frame_section' => $j['frame_section'] ?? '',
+                    'door_thickness' => $j['door_thickness'] ?? '',
+                    'leaf_type' => $j['leaf_type'] ?? '',
+                    'polish_shade' => $j['polish_shade'] ?? '',
+                    'quantity' => (int)($j['quantity'] ?? 1),
+                    'order_date' => $o['order_date'],
+                    'expected_delivery_date' => $o['expected_delivery_date'],
+                    'delivery_status' => $ds,
+                    'current_stage' => $o['current_stage'],
+                    'current_stage_name' => $o['current_stage_name'],
+                ];
+                if (!$isWorkshop) {
+                    $item['customer_name'] = $o['customer_name'] ?? '';
+                    $item['customer_mobile'] = $o['customer_mobile'] ?? '';
+                    $item['payment_status'] = $o['payment_status'] ?? 'unpaid';
+                }
+                $jobsList[] = $item;
+            }
+        }
+
+        $resp = [
             'success' => true,
             'total' => count($orders),
             'orders' => $orders,
-        ]);
+            'jobs_list' => $jobsList,
+            'delivery_summary' => $deliverySummary,
+        ];
+        if (!$isWorkshop) {
+            $resp['payment_summary'] = $paymentSummary;
+        }
+        jsonResponse($resp);
     }
 
     // GET /api/reports/export/excel (or xlsx) — Genuine OOXML .xlsx workbook with Date-wise filter
     if ($method === 'GET' && ($segments[0] ?? '') === 'export' && in_array($segments[1] ?? '', ['excel', 'xlsx'], true)) {
-        $isWorkshop = ((string)($authUser['role'] ?? '')) === 'production';
+        $exportType = ($_GET['export_type'] ?? 'orders') === 'jobs' ? 'jobs' : 'orders';
         $orders = fetchReportOrdersPhp($pdo, $authUser, $_GET);
-        [$headers, $rows] = buildReportExportTablePhp($orders, $isWorkshop);
-        $xlsxBytes = buildSimpleXlsxPhp('WoodCraft Orders Report', $headers, $rows);
+        [$headers, $rows] = buildReportExportTablePhp($orders, $isWorkshop, $exportType);
+        $sheetTitle = $exportType === 'jobs' ? 'WoodCraft Jobs Report' : 'WoodCraft Orders Report';
+        $xlsxBytes = buildSimpleXlsxPhp($sheetTitle, $headers, $rows);
 
         $dateSuffix = date('Y-m-d');
+        $fnamePrefix = $exportType === 'jobs' ? 'woodcraft-jobs-report' : 'woodcraft-orders-report';
         header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-        header("Content-Disposition: attachment; filename=\"woodcraft-orders-report-$dateSuffix.xlsx\"");
+        header("Content-Disposition: attachment; filename=\"$fnamePrefix-$dateSuffix.xlsx\"");
         header('Content-Length: ' . strlen($xlsxBytes));
         echo $xlsxBytes;
         exit;
@@ -213,9 +401,9 @@ function handleReportsRoutes(string $method, array $segments): void {
 
     // GET /api/reports/export/csv
     if ($method === 'GET' && ($segments[0] ?? '') === 'export' && ($segments[1] ?? '') === 'csv') {
-        $isWorkshop = ((string)($authUser['role'] ?? '')) === 'production';
+        $exportType = ($_GET['export_type'] ?? 'orders') === 'jobs' ? 'jobs' : 'orders';
         $orders = fetchReportOrdersPhp($pdo, $authUser, $_GET);
-        [$headers, $rows] = buildReportExportTablePhp($orders, $isWorkshop);
+        [$headers, $rows] = buildReportExportTablePhp($orders, $isWorkshop, $exportType);
 
         header('Content-Type: text/csv; charset=utf-8');
         header('Content-Disposition: attachment; filename="wooden-door-orders-report.csv"');

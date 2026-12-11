@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { API_BASE, apiRequest, getToken } from '../api';
+import { formatINR } from '../utils/pricingCalculator';
 
 export default function ReportsPage() {
   const [report, setReport] = useState(null);
@@ -7,14 +8,26 @@ export default function ReportsPage() {
   const [error, setError] = useState('');
   const [drillModal, setDrillModal] = useState(null); // { title, loading, orders, error }
 
-  // Order Table with Date-wise Filter & Excel Export
+  // Order & Job & Half/Full Payment Report Tables with Date-wise Filter & Excel Export
   const [tableOrders, setTableOrders] = useState([]);
+  const [tableJobs, setTableJobs] = useState([]);
+  const [paymentSummary, setPaymentSummary] = useState(null);
+  const [deliverySummary, setDeliverySummary] = useState(null);
   const [tableLoading, setTableLoading] = useState(true);
+  const [reportViewTab, setReportViewTab] = useState('orders'); // orders | jobs | half_payment | full_payment
   const [dateField, setDateField] = useState('created_at');
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
   const [tableFilter, setTableFilter] = useState('all');
+  const [deliveryFilter, setDeliveryFilter] = useState('all');
   const [tableSearch, setTableSearch] = useState('');
+
+  // Price Unlock Code guard for viewing Half/Full Payment rupee totals
+  const [priceUnlocked, setPriceUnlocked] = useState(false);
+  const [showUnlockModal, setShowUnlockModal] = useState(false);
+  const [unlockCodeInput, setUnlockCodeInput] = useState('');
+  const [unlockError, setUnlockError] = useState('');
+  const [unlockLoading, setUnlockLoading] = useState(false);
 
   async function openOrdersDrilldown(title, query, filterFn) {
     setDrillModal({ title, loading: true, orders: [], error: '' });
@@ -41,13 +54,17 @@ export default function ReportsPage() {
     }
   }
 
-  function buildOrderReportParams() {
+  function buildOrderReportParams(extra = {}) {
     const qs = new URLSearchParams();
     qs.set('date_field', dateField);
     qs.set('filter', tableFilter);
+    if (deliveryFilter !== 'all') qs.set('delivery_status', deliveryFilter);
     if (fromDate) qs.set('from_date', fromDate);
     if (toDate) qs.set('to_date', toDate);
     if (tableSearch.trim()) qs.set('search', tableSearch.trim());
+    for (const [k, v] of Object.entries(extra)) {
+      if (v) qs.set(k, v);
+    }
     return qs.toString();
   }
 
@@ -56,6 +73,9 @@ export default function ReportsPage() {
     try {
       const data = await apiRequest(`/reports/orders?${buildOrderReportParams()}`);
       setTableOrders(data.orders || []);
+      setTableJobs(data.jobs_list || []);
+      setPaymentSummary(data.payment_summary || null);
+      setDeliverySummary(data.delivery_summary || null);
     } catch (err) {
       setError(err.message || 'Failed to load order report table');
     } finally {
@@ -69,13 +89,37 @@ export default function ReportsPage() {
 
   useEffect(() => {
     loadOrderTable();
-  }, [dateField, fromDate, toDate, tableFilter]);
+  }, [dateField, fromDate, toDate, tableFilter, deliveryFilter]);
 
-  async function downloadExport(kind) {
+  async function submitUnlockCode(e) {
+    e.preventDefault();
+    if (!unlockCodeInput.trim()) {
+      setUnlockError('Enter Price Unlock Code');
+      return;
+    }
+    setUnlockLoading(true);
+    setUnlockError('');
+    try {
+      await apiRequest('/master-settings/verify-price-code', {
+        method: 'POST',
+        body: JSON.stringify({ code: unlockCodeInput.trim() }),
+      });
+      setPriceUnlocked(true);
+      setShowUnlockModal(false);
+      setUnlockCodeInput('');
+    } catch (err) {
+      setUnlockError(err.message || 'Incorrect Price Unlock Code');
+    } finally {
+      setUnlockLoading(false);
+    }
+  }
+
+  async function downloadExport(kind, exportType = 'orders', extraParams = {}) {
     try {
       const ext = kind === 'excel' ? 'xlsx' : 'csv';
       const endpoint = kind === 'excel' ? 'excel' : 'csv';
-      const res = await fetch(`${API_BASE}/reports/export/${endpoint}?${buildOrderReportParams()}`, {
+      const qs = buildOrderReportParams({ export_type: exportType, ...extraParams });
+      const res = await fetch(`${API_BASE}/reports/export/${endpoint}?${qs}`, {
         headers: {
           Authorization: `Bearer ${getToken()}`,
           'X-Auth-Token': getToken() || '',
@@ -85,12 +129,36 @@ export default function ReportsPage() {
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `woodcraft-orders-report.${ext}`;
+      a.download = `woodcraft-${exportType}-report.${ext}`;
       a.click();
       URL.revokeObjectURL(url);
     } catch {
       setError(`Failed to export ${kind.toUpperCase()} report`);
     }
+  }
+
+  function renderDeliveryBadge(status, qty, totalQty) {
+    if (status === 'full_delivery') {
+      return <span className="badge badge-active">Full Delivery</span>;
+    }
+    if (status === 'half_delivery') {
+      return (
+        <span className="badge badge-warning">
+          Half Delivery{Number(qty) > 0 ? ` (${qty}/${totalQty || qty})` : ''}
+        </span>
+      );
+    }
+    return <span className="badge" style={{ background: '#f3efe9', color: '#6f6256' }}>Pending</span>;
+  }
+
+  function renderPaymentBadge(status) {
+    if (status === 'full_payment') {
+      return <span className="badge badge-active">Full Payment</span>;
+    }
+    if (status === 'half_payment') {
+      return <span className="badge badge-warning">Half Payment</span>;
+    }
+    return <span className="badge" style={{ background: '#f3efe9', color: '#6f6256' }}>Unpaid / N/A</span>;
   }
 
   if (loading) return <div className="card">Loading WoodCraft dashboard...</div>;
@@ -266,7 +334,7 @@ export default function ReportsPage() {
         </div>
       </div>
 
-      {/* Order Table with Date-wise Filter & Excel Export */}
+      {/* Order List, Job List & Half / Full Payment Report Section (Date-wise Filter + Excel Export) */}
       <div className="card" style={{ marginTop: 18 }}>
         <div
           style={{
@@ -279,15 +347,24 @@ export default function ReportsPage() {
           }}
         >
           <div>
-            <h3 style={{ margin: 0, color: '#3b210e' }}>Orders Report Table ({tableOrders.length})</h3>
+            <h3 style={{ margin: 0, color: '#3b210e' }}>
+              Orders, Jobs &amp; Payment Reports ({tableOrders.length} Orders • {tableJobs.length} Jobs)
+            </h3>
             <div style={{ fontSize: 12, color: '#6f6256' }}>
-              Filter by Order Date or Delivery Date and export the filtered rows directly to Excel (.xlsx)
+              Date-wise filter across Orders, Individual Jobs, Half Payments &amp; Full Payments with Excel (.xlsx) export
             </div>
           </div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+            <button
+              type="button"
+              className={`btn btn-sm ${priceUnlocked ? 'btn-primary' : 'btn-outline'}`}
+              onClick={() => (priceUnlocked ? setPriceUnlocked(false) : setShowUnlockModal(true))}
+            >
+              {priceUnlocked ? '🔓 Lock Payment Amounts' : '🔒 Unlock Payment Amounts'}
+            </button>
             <select
               className="input"
-              style={{ width: 150 }}
+              style={{ width: 140 }}
               value={dateField}
               onChange={(e) => setDateField(e.target.value)}
             >
@@ -297,7 +374,7 @@ export default function ReportsPage() {
             <input
               type="date"
               className="input"
-              style={{ width: 150 }}
+              style={{ width: 145 }}
               value={fromDate}
               onChange={(e) => setFromDate(e.target.value)}
               title="From Date"
@@ -306,25 +383,36 @@ export default function ReportsPage() {
             <input
               type="date"
               className="input"
-              style={{ width: 150 }}
+              style={{ width: 145 }}
               value={toDate}
               onChange={(e) => setToDate(e.target.value)}
               title="To Date"
             />
             <select
               className="input"
-              style={{ width: 135 }}
+              style={{ width: 130 }}
               value={tableFilter}
               onChange={(e) => setTableFilter(e.target.value)}
             >
-              <option value="all">All Status</option>
+              <option value="all">All Stages</option>
               <option value="pending">Pending</option>
               <option value="red_alert">Red Alert</option>
               <option value="completed">Completed</option>
             </select>
+            <select
+              className="input"
+              style={{ width: 145 }}
+              value={deliveryFilter}
+              onChange={(e) => setDeliveryFilter(e.target.value)}
+            >
+              <option value="all">All Delivery</option>
+              <option value="pending">Delivery Pending</option>
+              <option value="half_delivery">Half Delivery</option>
+              <option value="full_delivery">Full Delivery</option>
+            </select>
             <input
               className="input"
-              style={{ width: 170 }}
+              style={{ width: 165 }}
               placeholder="Search Job ID / Customer..."
               value={tableSearch}
               onChange={(e) => setTableSearch(e.target.value)}
@@ -335,7 +423,7 @@ export default function ReportsPage() {
             <button type="button" className="btn btn-outline btn-sm" onClick={loadOrderTable}>
               Filter
             </button>
-            {(fromDate || toDate || tableSearch || tableFilter !== 'all') && (
+            {(fromDate || toDate || tableSearch || tableFilter !== 'all' || deliveryFilter !== 'all') && (
               <button
                 type="button"
                 className="btn btn-outline btn-sm"
@@ -344,6 +432,7 @@ export default function ReportsPage() {
                   setToDate('');
                   setTableSearch('');
                   setTableFilter('all');
+                  setDeliveryFilter('all');
                 }}
               >
                 Reset
@@ -353,63 +442,246 @@ export default function ReportsPage() {
               type="button"
               className="btn btn-primary btn-sm"
               style={{ background: '#1d6f42', borderColor: '#1d6f42' }}
-              onClick={() => downloadExport('excel')}
+              onClick={() =>
+                downloadExport(
+                  'excel',
+                  reportViewTab === 'jobs' ? 'jobs' : 'orders',
+                  reportViewTab === 'half_payment'
+                    ? { payment_status: 'half_payment' }
+                    : reportViewTab === 'full_payment'
+                    ? { payment_status: 'full_payment' }
+                    : {}
+                )
+              }
             >
-              Excel (.xlsx)
+              {reportViewTab === 'jobs' ? 'Export Jobs Excel' : 'Export Excel (.xlsx)'}
             </button>
           </div>
         </div>
 
-        {tableLoading ? (
-          <p style={{ color: '#6f6256' }}>Loading order table...</p>
-        ) : tableOrders.length === 0 ? (
-          <p style={{ color: '#6f6256' }}>No orders match the selected date filter.</p>
-        ) : (
-          <div className="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Job ID</th>
-                  <th>Branch</th>
-                  <th>Order Date</th>
-                  <th>Delivery Date</th>
-                  <th>Customer</th>
-                  <th>Jobs Breakdown</th>
-                  <th>Qty</th>
-                  <th>Dates Set</th>
-                  <th>Done Steps</th>
-                  <th>Stage</th>
-                  <th>Priority</th>
-                </tr>
-              </thead>
-              <tbody>
-                {tableOrders.map((o) => (
-                  <tr key={o.id}>
-                    <td style={{ fontWeight: 700, color: '#3b210e' }}>{o.job_id}</td>
-                    <td>{o.branch_name || 'Main Branch'}</td>
-                    <td>{o.order_date || (o.created_at ? String(o.created_at).slice(0, 10) : '-')}</td>
-                    <td style={{ fontWeight: 600 }}>{o.expected_delivery_date}</td>
-                    <td>
-                      <div style={{ fontWeight: 600 }}>{o.customer_name}</div>
-                      <div style={{ fontSize: 11.5, color: '#6f6256' }}>{o.customer_mobile}</div>
-                    </td>
-                    <td style={{ maxWidth: 260, fontSize: 12.5 }}>{o.jobs_summary || o.woodwork_category}</td>
-                    <td>{o.quantity}</td>
-                    <td>{o.process_planned_count ?? 0}</td>
-                    <td>
-                      {o.process_done_count ?? 0} / {o.process_total_steps ?? 31}
-                    </td>
-                    <td>
-                      <span className="badge badge-stage">{o.current_stage_name}</span>
-                    </td>
-                    <td>{o.priority}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+        {/* Summary Pills for Delivery & Payment Split */}
+        {paymentSummary && (
+          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 14 }}>
+            <div style={{ padding: '8px 12px', borderRadius: 8, background: '#fff8e6', border: '1px solid #ebd29b', fontSize: 12.5 }}>
+              <strong>💳 Half Payment Orders:</strong> {paymentSummary.half_payment_count}{' '}
+              {priceUnlocked
+                ? `(Paid: ${formatINR(paymentSummary.half_payment_paid)} • Balance: ${formatINR(paymentSummary.half_payment_balance)})`
+                : '• 🔒 Amounts Locked'}
+            </div>
+            <div style={{ padding: '8px 12px', borderRadius: 8, background: '#eaf7ef', border: '1px solid #a5d6b8', fontSize: 12.5 }}>
+              <strong>✅ Full Payment Orders:</strong> {paymentSummary.full_payment_count}{' '}
+              {priceUnlocked
+                ? `(Total Collected: ${formatINR(paymentSummary.full_payment_total)})`
+                : '• 🔒 Amounts Locked'}
+            </div>
+            {deliverySummary && (
+              <div style={{ padding: '8px 12px', borderRadius: 8, background: '#f5f2ed', border: '1px solid #dfd7cc', fontSize: 12.5 }}>
+                <strong>🚚 Delivery:</strong> Full {deliverySummary.full_delivery} • Half {deliverySummary.half_delivery} • Pending {deliverySummary.pending}
+              </div>
+            )}
           </div>
         )}
+
+        {/* Sub-Tabs: Orders List | Jobs List | Half Payment | Full Payment */}
+        <div className="pricing-tabs" style={{ marginBottom: 14 }}>
+          <button
+            type="button"
+            className={`pricing-tab ${reportViewTab === 'orders' ? 'active' : ''}`}
+            onClick={() => setReportViewTab('orders')}
+          >
+            📦 Orders List ({tableOrders.length})
+          </button>
+          <button
+            type="button"
+            className={`pricing-tab ${reportViewTab === 'jobs' ? 'active' : ''}`}
+            onClick={() => setReportViewTab('jobs')}
+          >
+            🪵 Job List Details ({tableJobs.length})
+          </button>
+          <button
+            type="button"
+            className={`pricing-tab ${reportViewTab === 'half_payment' ? 'active' : ''}`}
+            onClick={() => setReportViewTab('half_payment')}
+          >
+            💳 Half Payment ({tableOrders.filter((o) => o.payment_status === 'half_payment').length})
+          </button>
+          <button
+            type="button"
+            className={`pricing-tab ${reportViewTab === 'full_payment' ? 'active' : ''}`}
+            onClick={() => setReportViewTab('full_payment')}
+          >
+            ✅ Full Payment ({tableOrders.filter((o) => o.payment_status === 'full_payment').length})
+          </button>
+        </div>
+
+        {tableLoading ? (
+          <p style={{ color: '#6f6256' }}>Loading report data...</p>
+        ) : reportViewTab === 'jobs' ? (
+          tableJobs.length === 0 ? (
+            <p style={{ color: '#6f6256' }}>No jobs match the selected date filter.</p>
+          ) : (
+            <div className="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Order ID</th>
+                    <th>Job #</th>
+                    <th>Branch</th>
+                    <th>Customer</th>
+                    <th>Category</th>
+                    <th>Wood &amp; Size</th>
+                    <th>Qty</th>
+                    <th>Order Date</th>
+                    <th>Delivery Date</th>
+                    <th>Delivery</th>
+                    <th>Payment</th>
+                    <th>Stage</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {tableJobs.map((j, idx) => (
+                    <tr key={`${j.order_id}_${j.job_index}_${idx}`}>
+                      <td style={{ fontWeight: 700, color: '#3b210e' }}>{j.job_id}</td>
+                      <td><strong>Job #{j.job_index}</strong></td>
+                      <td>{j.branch_name || 'Main Branch'}</td>
+                      <td>
+                        <div style={{ fontWeight: 600 }}>{j.customer_name}</div>
+                        <div style={{ fontSize: 11.5, color: '#6f6256' }}>{j.customer_mobile}</div>
+                      </td>
+                      <td style={{ fontWeight: 600 }}>{j.woodwork_category}</td>
+                      <td style={{ fontSize: 12.5 }}>
+                        {j.wood_species} • {j.width_inches}&quot;×{j.height_inches}&quot;
+                        <div style={{ fontSize: 11, color: '#6f6256' }}>
+                          {j.frame_section} • {j.leaf_type} • {j.polish_shade}
+                        </div>
+                      </td>
+                      <td><strong>{j.quantity}</strong></td>
+                      <td>{j.order_date}</td>
+                      <td>{j.expected_delivery_date}</td>
+                      <td>{renderDeliveryBadge(j.delivery_status)}</td>
+                      <td>{renderPaymentBadge(j.payment_status)}</td>
+                      <td><span className="badge badge-stage">{j.current_stage_name}</span></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )
+        ) : (() => {
+          const rows =
+            reportViewTab === 'half_payment'
+              ? tableOrders.filter((o) => o.payment_status === 'half_payment')
+              : reportViewTab === 'full_payment'
+              ? tableOrders.filter((o) => o.payment_status === 'full_payment')
+              : tableOrders;
+          if (rows.length === 0) {
+            return <p style={{ color: '#6f6256' }}>No orders match this view and date filter.</p>;
+          }
+          return (
+            <div className="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Job ID</th>
+                    <th>Branch</th>
+                    <th>Order Date</th>
+                    <th>Delivery Date</th>
+                    <th>Customer</th>
+                    <th>Jobs Breakdown</th>
+                    <th>Qty</th>
+                    <th>Delivery Status</th>
+                    <th>Payment Status</th>
+                    {(reportViewTab === 'half_payment' || reportViewTab === 'full_payment') && (
+                      <>
+                        <th>Total</th>
+                        <th>Paid (Advance)</th>
+                        <th>Balance</th>
+                      </>
+                    )}
+                    <th>Done Steps</th>
+                    <th>Stage</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((o) => (
+                    <tr key={o.id}>
+                      <td style={{ fontWeight: 700, color: '#3b210e' }}>{o.job_id}</td>
+                      <td>{o.branch_name || 'Main Branch'}</td>
+                      <td>{o.order_date || (o.created_at ? String(o.created_at).slice(0, 10) : '-')}</td>
+                      <td style={{ fontWeight: 600 }}>{o.expected_delivery_date}</td>
+                      <td>
+                        <div style={{ fontWeight: 600 }}>{o.customer_name}</div>
+                        <div style={{ fontSize: 11.5, color: '#6f6256' }}>{o.customer_mobile}</div>
+                      </td>
+                      <td style={{ maxWidth: 250, fontSize: 12.5 }}>{o.jobs_summary || o.woodwork_category}</td>
+                      <td>{o.quantity}</td>
+                      <td>{renderDeliveryBadge(o.delivery_status, o.delivered_qty, o.quantity)}</td>
+                      <td>{renderPaymentBadge(o.payment_status)}</td>
+                      {(reportViewTab === 'half_payment' || reportViewTab === 'full_payment') && (
+                        <>
+                          <td style={{ fontFamily: 'Consolas, monospace', fontWeight: 700 }}>
+                            {priceUnlocked ? formatINR(o.total_cost) : '🔒'}
+                          </td>
+                          <td style={{ fontFamily: 'Consolas, monospace', color: '#1f7a4c', fontWeight: 700 }}>
+                            {priceUnlocked ? formatINR(o.advance_amount) : '🔒'}
+                          </td>
+                          <td style={{ fontFamily: 'Consolas, monospace', color: '#b26a00', fontWeight: 700 }}>
+                            {priceUnlocked ? formatINR(o.balance_amount) : '🔒'}
+                          </td>
+                        </>
+                      )}
+                      <td>
+                        {o.process_done_count ?? 0} / {o.process_total_steps ?? 31}
+                      </td>
+                      <td>
+                        <span className="badge badge-stage">{o.current_stage_name}</span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          );
+        })()}
       </div>
+
+      {showUnlockModal && (
+        <div className="modal-backdrop" style={{ zIndex: 1200 }} onClick={() => setShowUnlockModal(false)}>
+          <div className="modal" style={{ maxWidth: 420 }} onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <h3>🔒 Enter Price Unlock Code</h3>
+              <button className="btn btn-outline btn-sm" onClick={() => setShowUnlockModal(false)}>
+                Close
+              </button>
+            </div>
+            <form onSubmit={submitUnlockCode} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <p style={{ margin: 0, fontSize: 13.5, color: '#6f6256' }}>
+                Enter the Price Unlock Code to reveal Half Payment &amp; Full Payment rupee totals.
+              </p>
+              {unlockError && <div className="alert-error">{unlockError}</div>}
+              <div className="form-field">
+                <label>Price Unlock Code *</label>
+                <input
+                  type="password"
+                  className="input"
+                  autoFocus
+                  placeholder="Enter Price Unlock Code"
+                  value={unlockCodeInput}
+                  onChange={(e) => setUnlockCodeInput(e.target.value)}
+                />
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+                <button type="button" className="btn btn-outline" onClick={() => setShowUnlockModal(false)}>
+                  Cancel
+                </button>
+                <button type="submit" className="btn btn-primary" disabled={unlockLoading}>
+                  {unlockLoading ? 'Verifying...' : '🔓 Unlock'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {drillModal && (
         <div className="modal-backdrop" onClick={() => setDrillModal(null)}>

@@ -94,6 +94,7 @@ CREATE TABLE IF NOT EXISTS master_settings (
   order_form_fields_json LONGTEXT NOT NULL,
   select_masters_json LONGTEXT NOT NULL,
   gemini_api_key VARCHAR(255) NULL,
+  price_unlock_code VARCHAR(80) NOT NULL DEFAULT '1234',
   updated_by INT NULL,
   updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -134,6 +135,10 @@ CREATE TABLE IF NOT EXISTS orders (
   balance_amount DECIMAL(12, 2) NOT NULL DEFAULT 0.00,
 
   expected_delivery_date DATE NOT NULL,
+  delivery_status VARCHAR(30) NOT NULL DEFAULT 'pending',
+  delivered_qty INT NOT NULL DEFAULT 0,
+  delivery_notes VARCHAR(255) NULL,
+  delivery_updated_at DATETIME NULL,
   priority VARCHAR(60) NOT NULL DEFAULT 'Normal',
   current_stage TINYINT NOT NULL DEFAULT 1,
   current_stage_name VARCHAR(80) NOT NULL DEFAULT 'Pending / New Job',
