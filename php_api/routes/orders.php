@@ -208,11 +208,19 @@ function attachOrderRelationsPhp(PDO $pdo, array $order): array {
         false
     );
     $order['jobs'] = getOrderJobsListPhp($pdo, $order, false, true);
+    foreach ($order['jobs'] as $idx => $ji) {
+        $jiId = (int)($ji['id'] ?? 0);
+        $steps = getOrderProcessStepsPhp($pdo, (int)$order['id'], false, $order, $jiId);
+        $order['jobs'][$idx]['process_steps'] = $steps;
+        $order['jobs'][$idx]['process_summary'] = summarizeProcessProgressPhp($steps);
+    }
     $order['job_count'] = count($order['jobs']);
     $order['stage_history'] = $hStmt->fetchAll();
     $order['progress_photos'] = $pStmt->fetchAll();
-    $order['process_steps'] = getOrderProcessStepsPhp($pdo, (int)$order['id'], false, $order);
-    $order['process_summary'] = summarizeProcessProgressPhp($order['process_steps']);
+    $order['process_steps'] = !empty($order['jobs'][0]['process_steps'])
+        ? $order['jobs'][0]['process_steps']
+        : getOrderProcessStepsPhp($pdo, (int)$order['id'], false, $order);
+    $order['process_summary'] = summarizeOrderAllJobsProgressPhp($pdo, (int)$order['id'], false, $order);
     $order['process_planned_count'] = $order['process_summary']['planned_count'];
     $order['red_alert_count'] = $order['process_summary']['red_alert_count'];
     $order['red_alert_steps'] = $order['process_summary']['red_alert_steps'];
@@ -424,12 +432,20 @@ function handleOrdersRoutes(string $method, array $segments): void {
         ]);
     }
 
-    // POST / PUT / PATCH /api/orders/:id/process-schedule — Sales/Admin sets dates & notification preferences for processes 6..36
+    // POST / PUT / PATCH /api/orders/:id/process-schedule — Production Team or Admin sets process dates & notification preferences for processes 6..36 (per job_item_id)
     if (in_array($method, ['POST', 'PUT', 'PATCH'], true) && $id !== null && ($segments[1] ?? '') === 'process-schedule') {
-        if (!in_array((string)($authUser['role'] ?? ''), ['sales', 'admin'], true)) {
-            jsonResponse(['success' => false, 'message' => 'Only Sales Team or Admin can set process dates & notifications'], 403);
+        $role = (string)($authUser['role'] ?? '');
+        if (!in_array($role, ['production', 'admin'], true)) {
+            jsonResponse(['success' => false, 'message' => 'Only Production Team or Admin can set process dates'], 403);
         }
-        assertSalesOrderAccessPhp($pdo, $authUser, $id);
+        if ($role === 'production') {
+            $pChk = $pdo->prepare('SELECT is_dispatched, assigned_production_user_id FROM orders WHERE id = ? LIMIT 1');
+            $pChk->execute([$id]);
+            $pRow = $pChk->fetch();
+            if (!$pRow || empty($pRow['is_dispatched']) || (int)($pRow['assigned_production_user_id'] ?? 0) !== (int)$authUser['id']) {
+                jsonResponse(['success' => false, 'message' => 'Access denied: this job is not assigned to you'], 403);
+            }
+        }
         $chk = $pdo->prepare('SELECT id FROM orders WHERE id = ? LIMIT 1');
         $chk->execute([$id]);
         if (!$chk->fetch()) {
@@ -437,6 +453,7 @@ function handleOrdersRoutes(string $method, array $segments): void {
         }
 
         $body = getJsonBody();
+        $jobItemId = (int)($body['job_item_id'] ?? 0);
         $stepsInput = [];
         if (!empty($body['steps']) && is_array($body['steps'])) {
             $stepsInput = $body['steps'];
@@ -447,7 +464,7 @@ function handleOrdersRoutes(string $method, array $segments): void {
         }
 
         try {
-            $summary = saveOrderProcessSchedulePhp($pdo, $id, $stepsInput, (int)$authUser['id']);
+            $summary = saveOrderProcessSchedulePhp($pdo, $id, $stepsInput, (int)$authUser['id'], $jobItemId);
             syncDeliveryNotificationsPhp($pdo);
         } catch (InvalidArgumentException $ie) {
             jsonResponse(['success' => false, 'message' => $ie->getMessage()], 400);

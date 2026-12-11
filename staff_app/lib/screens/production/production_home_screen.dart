@@ -6,6 +6,7 @@ import '../../services/notifications_service.dart';
 import '../../widgets/ui_kit.dart';
 import '../login_screen.dart';
 import '../shared/notifications_screen.dart';
+import '../shared/orders_report_table_tab.dart';
 import 'production_job_detail_screen.dart';
 
 class ProductionHomeScreen extends StatefulWidget {
@@ -29,12 +30,15 @@ class _ProductionHomeScreenState extends State<ProductionHomeScreen> with Single
   @override
   void initState() {
     super.initState();
-    _tabCtrl = TabController(length: 4, vsync: this);
+    _tabCtrl = TabController(length: 5, vsync: this);
     _tabCtrl.addListener(() {
       if (_tabCtrl.indexIsChanging) return;
-      final filters = ['new', 'in_progress', 'red_alert', 'completed'];
+      final filters = ['new', 'in_progress', 'red_alert', 'completed', 'reports'];
       _filter = filters[_tabCtrl.index];
-      _loadJobs();
+      setState(() {});
+      if (_filter != 'reports') {
+        _loadJobs();
+      }
     });
     _loadJobs();
     _refreshNotifications();
@@ -173,6 +177,7 @@ class _ProductionHomeScreenState extends State<ProductionHomeScreen> with Single
         ],
         bottom: TabBar(
           controller: _tabCtrl,
+          isScrollable: true,
           indicatorColor: AppTheme.brass,
           labelColor: Colors.white,
           unselectedLabelColor: Colors.white70,
@@ -189,6 +194,7 @@ class _ProductionHomeScreenState extends State<ProductionHomeScreen> with Single
               text: _redAlertCount > 0 ? 'Red Alert ($_redAlertOrderCount)' : 'Red Alert',
             ),
             const Tab(icon: Icon(Icons.verified_rounded, size: 18), text: 'Completed'),
+            const Tab(icon: Icon(Icons.table_chart_rounded, size: 18), text: 'Reports'),
           ],
         ),
       ),
@@ -251,9 +257,11 @@ class _ProductionHomeScreenState extends State<ProductionHomeScreen> with Single
               ),
             ),
           Expanded(
-            child: _loading
-                ? const Center(child: CircularProgressIndicator())
-                : _jobs.isEmpty
+            child: _filter == 'reports'
+                ? const OrdersReportTableTab(isProductionWorkshop: true)
+                : (_loading
+                    ? const Center(child: CircularProgressIndicator())
+                    : _jobs.isEmpty
                     ? Center(
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
@@ -484,7 +492,7 @@ class _ProductionHomeScreenState extends State<ProductionHomeScreen> with Single
                             );
                           },
                         ),
-                      ),
+                      )),
           ),
         ],
       ),

@@ -205,6 +205,7 @@ function ensureAppSchemaPhp(PDO $pdo): void {
             'CREATE TABLE IF NOT EXISTS order_process_steps (
               id INT AUTO_INCREMENT PRIMARY KEY,
               order_id INT NOT NULL,
+              job_item_id INT NOT NULL DEFAULT 0,
               s_no TINYINT NOT NULL,
               process_name VARCHAR(150) NOT NULL,
               planning_date VARCHAR(40) NULL,
@@ -215,12 +216,16 @@ function ensureAppSchemaPhp(PDO $pdo): void {
               notify_owner TINYINT(1) NOT NULL DEFAULT 1,
               notify_message VARCHAR(255) NULL,
               completed_at DATETIME NULL,
+              revert_reason VARCHAR(500) NULL,
+              reverted_at DATETIME NULL,
+              reverted_by INT NULL,
               is_readonly TINYINT(1) NOT NULL DEFAULT 0,
               updated_by INT NULL,
               notes VARCHAR(255) NULL,
               updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-              UNIQUE KEY uniq_order_sno (order_id, s_no),
+              UNIQUE KEY uniq_order_job_sno (order_id, job_item_id, s_no),
               INDEX idx_process_order (order_id),
+              INDEX idx_process_job_item (job_item_id),
               INDEX idx_process_planned_iso (planned_date_iso),
               CONSTRAINT fk_process_order FOREIGN KEY (order_id) REFERENCES orders(id) ON DELETE CASCADE,
               CONSTRAINT fk_process_user FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE SET NULL
@@ -233,6 +238,7 @@ function ensureAppSchemaPhp(PDO $pdo): void {
                 'CREATE TABLE IF NOT EXISTS order_process_steps (
                   id INT AUTO_INCREMENT PRIMARY KEY,
                   order_id INT NOT NULL,
+                  job_item_id INT NOT NULL DEFAULT 0,
                   s_no TINYINT NOT NULL,
                   process_name VARCHAR(150) NOT NULL,
                   planning_date VARCHAR(40) NULL,
@@ -243,12 +249,16 @@ function ensureAppSchemaPhp(PDO $pdo): void {
                   notify_owner TINYINT(1) NOT NULL DEFAULT 1,
                   notify_message VARCHAR(255) NULL,
                   completed_at DATETIME NULL,
+                  revert_reason VARCHAR(500) NULL,
+                  reverted_at DATETIME NULL,
+                  reverted_by INT NULL,
                   is_readonly TINYINT(1) NOT NULL DEFAULT 0,
                   updated_by INT NULL,
                   notes VARCHAR(255) NULL,
                   updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-                  UNIQUE KEY uniq_order_sno (order_id, s_no),
+                  UNIQUE KEY uniq_order_job_sno (order_id, job_item_id, s_no),
                   INDEX idx_process_order (order_id),
+                  INDEX idx_process_job_item (job_item_id),
                   INDEX idx_process_planned_iso (planned_date_iso)
                 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
             );
@@ -257,12 +267,38 @@ function ensureAppSchemaPhp(PDO $pdo): void {
         }
     }
 
+    ensureColumnExistsPhp($pdo, 'order_process_steps', 'job_item_id', 'INT NOT NULL DEFAULT 0 AFTER order_id');
     ensureColumnExistsPhp($pdo, 'order_process_steps', 'planned_date_iso', 'DATE NULL AFTER planning_date');
     ensureColumnExistsPhp($pdo, 'order_process_steps', 'notify_enabled', 'TINYINT(1) NOT NULL DEFAULT 0 AFTER actual_date');
     ensureColumnExistsPhp($pdo, 'order_process_steps', 'notify_production', 'TINYINT(1) NOT NULL DEFAULT 1 AFTER notify_enabled');
     ensureColumnExistsPhp($pdo, 'order_process_steps', 'notify_owner', 'TINYINT(1) NOT NULL DEFAULT 1 AFTER notify_production');
     ensureColumnExistsPhp($pdo, 'order_process_steps', 'notify_message', 'VARCHAR(255) NULL AFTER notify_owner');
     ensureColumnExistsPhp($pdo, 'order_process_steps', 'completed_at', 'DATETIME NULL AFTER notify_message');
+    ensureColumnExistsPhp($pdo, 'order_process_steps', 'revert_reason', 'VARCHAR(500) NULL AFTER completed_at');
+    ensureColumnExistsPhp($pdo, 'order_process_steps', 'reverted_at', 'DATETIME NULL AFTER revert_reason');
+    ensureColumnExistsPhp($pdo, 'order_process_steps', 'reverted_by', 'INT NULL AFTER reverted_at');
+
+    // Safely migrate unique index from (order_id, s_no) -> (order_id, job_item_id, s_no)
+    try {
+        $idxStmt = $pdo->query("SHOW INDEX FROM order_process_steps WHERE Key_name = 'uniq_order_job_sno'");
+        if (!$idxStmt->fetch()) {
+            try {
+                $pdo->exec('ALTER TABLE order_process_steps ADD INDEX idx_process_order (order_id)');
+            } catch (Throwable $ignored) {
+            }
+            try {
+                $pdo->exec('ALTER TABLE order_process_steps ADD INDEX idx_process_job_item (job_item_id)');
+            } catch (Throwable $ignored) {
+            }
+            try {
+                $pdo->exec('ALTER TABLE order_process_steps DROP INDEX uniq_order_sno');
+            } catch (Throwable $ignored) {
+            }
+            $pdo->exec('ALTER TABLE order_process_steps ADD UNIQUE KEY uniq_order_job_sno (order_id, job_item_id, s_no)');
+        }
+    } catch (Throwable $ignored) {
+        // Ignore if table not created yet
+    }
 
     try {
         $pdo->exec(

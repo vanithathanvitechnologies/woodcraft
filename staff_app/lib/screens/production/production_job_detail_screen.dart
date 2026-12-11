@@ -22,6 +22,7 @@ class _ProductionJobDetailScreenState extends State<ProductionJobDetailScreen> {
   bool _loading = true;
   bool _updating = false;
   int? _busyProcessSno;
+  int _selectedJobIndex = 0;
   final GlobalKey _specsSectionKey = GlobalKey();
 
   String _todayShort() => DateFormat('dd.MM.yy').format(DateTime.now());
@@ -99,23 +100,45 @@ class _ProductionJobDetailScreenState extends State<ProductionJobDetailScreen> {
     }
   }
 
-  Future<void> _updateProcessStep(int sNo, {String? planningDate, String? actualDate}) async {
+  Future<void> _updateProcessStep(
+    int sNo, {
+    String? planningDate,
+    String? actualDate,
+    bool revertToPending = false,
+    String? revertReason,
+    int? jobItemId,
+  }) async {
     setState(() => _busyProcessSno = sNo);
     try {
-      final body = <String, dynamic>{'s_no': sNo};
+      final targetJobItemId = jobItemId ?? _activeJobItemId();
+      final body = <String, dynamic>{
+        's_no': sNo,
+        if (targetJobItemId > 0) 'job_item_id': targetJobItemId,
+      };
       if (planningDate != null) body['planning_date'] = planningDate;
       if (actualDate != null) body['actual_date'] = actualDate;
+      if (revertToPending) {
+        body['revert_to_pending'] = true;
+        if (revertReason != null && revertReason.trim().isNotEmpty) {
+          body['revert_reason'] = revertReason.trim();
+        }
+      }
 
       final res = await ApiService.instance.post('/production/jobs/${widget.jobId}/process', body);
       setState(() => _job = Map<String, dynamic>.from(res['job'] as Map));
       if (mounted) {
-        final savedVal = (actualDate ?? planningDate ?? '').trim();
-        final msg = savedVal.isEmpty
-            ? 'Row $sNo cleared • Status: ${_job?['current_stage_name'] ?? ''}'
-            : 'Row $sNo saved ($savedVal) • Status: ${_job?['current_stage_name'] ?? ''}';
+        final String msg;
+        if (revertToPending) {
+          msg = 'Row $sNo moved back to Pending (${revertReason ?? ''})';
+        } else {
+          final savedVal = (actualDate ?? planningDate ?? '').trim();
+          msg = savedVal.isEmpty
+              ? 'Row $sNo cleared • Status: ${_job?['current_stage_name'] ?? ''}'
+              : 'Row $sNo saved ($savedVal) • Status: ${_job?['current_stage_name'] ?? ''}';
+        }
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            backgroundColor: AppTheme.success,
+            backgroundColor: revertToPending ? AppTheme.warning : AppTheme.success,
             content: Text(msg),
           ),
         );
@@ -125,6 +148,195 @@ class _ProductionJobDetailScreenState extends State<ProductionJobDetailScreen> {
     } finally {
       if (mounted) setState(() => _busyProcessSno = null);
     }
+  }
+
+  int _activeJobItemId() {
+    if (_job == null) return 0;
+    final jobsList = OrderFormHelpers.normalizeOrderJobs(_job!);
+    if (jobsList.isEmpty) return 0;
+    final idx = _selectedJobIndex.clamp(0, jobsList.length - 1);
+    return int.tryParse('${jobsList[idx]['id']}') ?? 0;
+  }
+
+  Future<void> _openBatchScheduleDialog(
+    Map<String, dynamic> activeJobItem,
+    List<Map<String, dynamic>> currentSteps,
+    int jobNumber,
+  ) async {
+    final trackable = currentSteps.where((r) => (int.tryParse('${r['s_no']}') ?? 0) >= 6).toList();
+    if (trackable.isEmpty) return;
+
+    final draftDates = <int, DateTime?>{};
+    for (final r in trackable) {
+      final sNo = int.tryParse('${r['s_no']}') ?? 0;
+      draftDates[sNo] = _parseStepDate(r);
+    }
+    bool saving = false;
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModalState) => DraggableScrollableSheet(
+          expand: false,
+          initialChildSize: 0.85,
+          minChildSize: 0.5,
+          maxChildSize: 0.95,
+          builder: (_, scrollCtrl) => Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
+                child: Row(
+                  children: [
+                    const Icon(Icons.calendar_month_rounded, color: AppTheme.woodPrimary),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Set Process Dates — Job #$jobNumber',
+                            style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800, color: AppTheme.woodDark),
+                          ),
+                          Text(
+                            '${activeJobItem['woodwork_category']} • ${activeJobItem['width_inches']}"×${activeJobItem['height_inches']}" (Qty ${activeJobItem['quantity'] ?? 1})',
+                            style: const TextStyle(fontSize: 11.5, color: AppTheme.textMuted),
+                          ),
+                        ],
+                      ),
+                    ),
+                    IconButton(onPressed: () => Navigator.pop(ctx), icon: const Icon(Icons.close_rounded)),
+                  ],
+                ),
+              ),
+              const Divider(height: 1),
+              Expanded(
+                child: ListView.separated(
+                  controller: scrollCtrl,
+                  padding: const EdgeInsets.all(14),
+                  itemCount: trackable.length,
+                  separatorBuilder: (_, __) => const SizedBox(height: 6),
+                  itemBuilder: (_, idx) {
+                    final r = trackable[idx];
+                    final sNo = int.tryParse('${r['s_no']}') ?? 0;
+                    final isDone = _isStepDone(r);
+                    final dt = draftDates[sNo];
+                    return Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: isDone ? const Color(0xFFEAF7EF) : const Color(0xFFFAF6EE),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: dt != null ? AppTheme.woodPrimary.withValues(alpha: 0.5) : AppTheme.border),
+                      ),
+                      child: Row(
+                        children: [
+                          CircleAvatar(
+                            radius: 13,
+                            backgroundColor: isDone ? AppTheme.success : AppTheme.woodDark,
+                            child: Text('$sNo', style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w800)),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text('${r['process_name']}',
+                                    style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5)),
+                                if (isDone)
+                                  Text('Completed: ${r['actual_date']}',
+                                      style: const TextStyle(fontSize: 11, color: AppTheme.success, fontWeight: FontWeight.w700)),
+                              ],
+                            ),
+                          ),
+                          if (dt != null)
+                            IconButton(
+                              tooltip: 'Clear Date',
+                              onPressed: () => setModalState(() => draftDates[sNo] = null),
+                              icon: const Icon(Icons.close_rounded, size: 17, color: AppTheme.danger),
+                            ),
+                          OutlinedButton.icon(
+                            onPressed: () async {
+                              final picked = await showDatePicker(
+                                context: ctx,
+                                initialDate: dt ?? DateTime.now(),
+                                firstDate: DateTime(2024),
+                                lastDate: DateTime.now().add(const Duration(days: 730)),
+                                helpText: '#$sNo. ${r['process_name']}',
+                              );
+                              if (picked != null) {
+                                setModalState(() => draftDates[sNo] = DateTime(picked.year, picked.month, picked.day));
+                              }
+                            },
+                            icon: const Icon(Icons.event_rounded, size: 15),
+                            label: Text(dt != null ? DateFormat('dd.MM.yy').format(dt) : 'Pick Date'),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.all(14),
+                child: SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton.icon(
+                    style: ElevatedButton.styleFrom(backgroundColor: AppTheme.woodPrimary),
+                    onPressed: saving
+                        ? null
+                        : () async {
+                            setModalState(() => saving = true);
+                            try {
+                              final jobItemId = int.tryParse('${activeJobItem['id']}') ?? 0;
+                              final stepsPayload = draftDates.entries.map((e) {
+                                return {
+                                  's_no': e.key,
+                                  'planning_date': e.value != null ? DateFormat('yyyy-MM-dd').format(e.value!) : '',
+                                  'notify_enabled': e.value != null,
+                                  'notify_production': true,
+                                  'notify_owner': true,
+                                };
+                              }).toList();
+                              final res = await ApiService.instance.post(
+                                '/orders/${widget.jobId}/process-schedule',
+                                {
+                                  if (jobItemId > 0) 'job_item_id': jobItemId,
+                                  'steps': stepsPayload,
+                                },
+                              );
+                              if (res['order'] is Map && mounted) {
+                                // Reload restricted job endpoint to stay strictly workshop-safe
+                                await _load();
+                              }
+                              if (ctx.mounted) Navigator.pop(ctx);
+                              if (mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    backgroundColor: AppTheme.success,
+                                    content: Text('Saved Process Setting Dates for Job #$jobNumber!'),
+                                  ),
+                                );
+                              }
+                            } catch (e) {
+                              if (mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+                              }
+                            } finally {
+                              if (ctx.mounted) setModalState(() => saving = false);
+                            }
+                          },
+                    icon: const Icon(Icons.save_rounded),
+                    label: Text(saving ? 'Saving Dates...' : 'Save Setting Dates (Job #$jobNumber)'),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   Future<void> _reportBlocker() async {
@@ -249,14 +461,31 @@ class _ProductionJobDetailScreenState extends State<ProductionJobDetailScreen> {
     final job = _job!;
     final refDesigns = (job['reference_designs'] as List?) ?? [];
     final photos = (job['progress_photos'] as List?) ?? [];
-    final processSteps = ((job['process_steps'] as List?) ?? [])
+    final jobsList = OrderFormHelpers.normalizeOrderJobs(job);
+    final safeJobIdx = jobsList.isEmpty ? 0 : _selectedJobIndex.clamp(0, jobsList.length - 1);
+    final activeJobItem = jobsList.isNotEmpty ? jobsList[safeJobIdx] : job;
+    final activeJobItemId = int.tryParse('${activeJobItem['id']}') ?? 0;
+
+    final rawActiveSteps = activeJobItem['process_steps'] is List && (activeJobItem['process_steps'] as List).isNotEmpty
+        ? (activeJobItem['process_steps'] as List)
+        : ((job['process_steps'] as List?) ?? []);
+    final processSteps = rawActiveSteps
         .whereType<Map>()
         .map((e) => Map<String, dynamic>.from(e))
         .toList();
     final trackableSteps = processSteps.where((s) => (int.tryParse('${s['s_no']}') ?? 0) >= 6).toList();
     final redAlertSteps = trackableSteps.where(_isStepRedAlert).toList();
     final dueTodaySteps = trackableSteps.where(_isStepDueToday).toList();
-    final aiUrl = ApiService.instance.mediaUrl(job['ai_output_image_url']?.toString());
+    final plannedForActiveJob = trackableSteps.where((r) {
+      final p = (r['planning_date'] ?? '').toString().trim();
+      return p.isNotEmpty && p != '-';
+    }).length;
+    final aiUrl = ApiService.instance.mediaUrl(
+      ((activeJobItem['ai_output_image_url'] ?? '').toString().trim().isNotEmpty
+              ? activeJobItem['ai_output_image_url']
+              : job['ai_output_image_url'])
+          ?.toString(),
+    );
 
     return Scaffold(
       appBar: AppBar(
@@ -329,6 +558,98 @@ class _ProductionJobDetailScreenState extends State<ProductionJobDetailScreen> {
               ),
             ),
             const SizedBox(height: 12),
+
+            // Multi-Job Details & Switcher Card (Always visible so Production sees every job in this Order)
+            UiKit.cardContainer(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  UiKit.sectionHeader(
+                    Icons.layers_rounded,
+                    jobsList.length > 1
+                        ? 'Order Jobs (${jobsList.length}) — Tap a Job to Set Dates & Mark Done'
+                        : 'Job Specifications Overview',
+                  ),
+                  const SizedBox(height: 10),
+                  ...jobsList.asMap().entries.map((entry) {
+                    final idx = entry.key;
+                    final ji = entry.value;
+                    final isSelected = idx == safeJobIdx;
+                    final jiSteps = ((ji['process_steps'] as List?) ?? [])
+                        .whereType<Map>()
+                        .map((e) => Map<String, dynamic>.from(e))
+                        .where((r) => (int.tryParse('${r['s_no']}') ?? 0) >= 6)
+                        .toList();
+                    final jiPlanned = jiSteps.where((r) {
+                      final p = (r['planning_date'] ?? '').toString().trim();
+                      return p.isNotEmpty && p != '-';
+                    }).length;
+                    final jiDone = jiSteps.where(_isStepDone).length;
+
+                    return InkWell(
+                      borderRadius: BorderRadius.circular(12),
+                      onTap: () => setState(() => _selectedJobIndex = idx),
+                      child: Container(
+                        width: double.infinity,
+                        margin: const EdgeInsets.only(bottom: 8),
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: isSelected ? const Color(0xFFFFF5E4) : const Color(0xFFFAF6EE),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: isSelected ? AppTheme.woodPrimary : AppTheme.border,
+                            width: isSelected ? 1.8 : 1,
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            CircleAvatar(
+                              radius: 14,
+                              backgroundColor: isSelected ? AppTheme.woodPrimary : AppTheme.woodDark,
+                              child: Text('${idx + 1}',
+                                  style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w800)),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'Job #${idx + 1}: ${ji['woodwork_category'] ?? 'Door'} • ${ji['width_inches']}"×${ji['height_inches']}" • Qty ${ji['quantity'] ?? 1}',
+                                    style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13, color: AppTheme.woodDark),
+                                  ),
+                                  Text(
+                                    '${ji['wood_species']} • ${ji['frame_section']} • ${ji['door_thickness']} • ${ji['leaf_type']}',
+                                    style: const TextStyle(fontSize: 11.5, color: AppTheme.textMuted),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            Column(
+                              crossAxisAlignment: CrossAxisAlignment.end,
+                              children: [
+                                UiKit.iconChip(
+                                  Icons.calendar_month_rounded,
+                                  '$jiPlanned/31',
+                                  color: jiPlanned > 0 ? AppTheme.woodPrimary : AppTheme.warning,
+                                ),
+                                const SizedBox(height: 4),
+                                UiKit.iconChip(
+                                  Icons.task_alt_rounded,
+                                  '$jiDone Done',
+                                  color: jiDone > 0 ? AppTheme.success : AppTheme.textMuted,
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  }),
+                ],
+              ),
+            ),
 
             // Persistent RED ALERT Card — stays visible until overdue process(es) are marked Done
             if (redAlertSteps.isNotEmpty)
@@ -526,33 +847,80 @@ class _ProductionJobDetailScreenState extends State<ProductionJobDetailScreen> {
                 ),
               ),
 
-            // 36-Row Process List with Set Dates & One-Tap Done (placed right up front!)
+            // 36-Row Process List with Set Dates & One-Tap Done (per selected Job in the Order)
             UiKit.cardContainer(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   UiKit.sectionHeader(
                     Icons.playlist_add_check_rounded,
-                    'Process List & Set Dates',
-                    trailing: TextButton.icon(
-                      onPressed: _reportBlocker,
-                      icon: Icon(
-                        job['has_blocker'] == 1 ? Icons.check_circle_rounded : Icons.report_problem_rounded,
-                        size: 16,
-                        color: job['has_blocker'] == 1 ? AppTheme.success : AppTheme.danger,
-                      ),
-                      label: Text(
-                        job['has_blocker'] == 1 ? 'Resolve' : 'Flag Issue',
-                        style: TextStyle(color: job['has_blocker'] == 1 ? AppTheme.success : AppTheme.danger),
-                      ),
+                    jobsList.length > 1
+                        ? 'Process List & Set Dates (Job #${safeJobIdx + 1})'
+                        : 'Process List & Set Dates',
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        TextButton.icon(
+                          onPressed: () => _openBatchScheduleDialog(activeJobItem, processSteps, safeJobIdx + 1),
+                          icon: const Icon(Icons.edit_calendar_rounded, size: 16, color: AppTheme.woodPrimary),
+                          label: Text(
+                            plannedForActiveJob == 0 ? 'Set All Dates' : 'Edit Dates ($plannedForActiveJob)',
+                            style: const TextStyle(color: AppTheme.woodPrimary, fontWeight: FontWeight.w800),
+                          ),
+                        ),
+                        TextButton.icon(
+                          onPressed: _reportBlocker,
+                          icon: Icon(
+                            job['has_blocker'] == 1 ? Icons.check_circle_rounded : Icons.report_problem_rounded,
+                            size: 16,
+                            color: job['has_blocker'] == 1 ? AppTheme.success : AppTheme.danger,
+                          ),
+                          label: Text(
+                            job['has_blocker'] == 1 ? 'Resolve' : 'Flag Issue',
+                            style: TextStyle(color: job['has_blocker'] == 1 ? AppTheme.success : AppTheme.danger),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
+                  if (plannedForActiveJob == 0) ...[
+                    const SizedBox(height: 8),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFFF8EE),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: AppTheme.brass.withValues(alpha: 0.65)),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.event_note_rounded, color: AppTheme.woodPrimary, size: 18),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'New Order (Job #${safeJobIdx + 1}): Tap any "Set" button below or use "Set All Dates" to pick target process dates.',
+                              style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: AppTheme.woodDark),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 10),
                   ProcessStepsTable(
                     steps: processSteps,
                     editable: true,
                     busySno: _busyProcessSno,
-                    onUpdateStep: _updateProcessStep,
+                    onUpdateStep: (sNo, {planningDate, actualDate, revertToPending = false, revertReason}) =>
+                        _updateProcessStep(
+                      sNo,
+                      planningDate: planningDate,
+                      actualDate: actualDate,
+                      revertToPending: revertToPending,
+                      revertReason: revertReason,
+                      jobItemId: activeJobItemId,
+                    ),
                   ),
                 ],
               ),

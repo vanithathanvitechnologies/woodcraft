@@ -7,6 +7,15 @@ export default function ReportsPage() {
   const [error, setError] = useState('');
   const [drillModal, setDrillModal] = useState(null); // { title, loading, orders, error }
 
+  // Order Table with Date-wise Filter & Excel Export
+  const [tableOrders, setTableOrders] = useState([]);
+  const [tableLoading, setTableLoading] = useState(true);
+  const [dateField, setDateField] = useState('created_at');
+  const [fromDate, setFromDate] = useState('');
+  const [toDate, setToDate] = useState('');
+  const [tableFilter, setTableFilter] = useState('all');
+  const [tableSearch, setTableSearch] = useState('');
+
   async function openOrdersDrilldown(title, query, filterFn) {
     setDrillModal({ title, loading: true, orders: [], error: '' });
     try {
@@ -32,13 +41,41 @@ export default function ReportsPage() {
     }
   }
 
+  function buildOrderReportParams() {
+    const qs = new URLSearchParams();
+    qs.set('date_field', dateField);
+    qs.set('filter', tableFilter);
+    if (fromDate) qs.set('from_date', fromDate);
+    if (toDate) qs.set('to_date', toDate);
+    if (tableSearch.trim()) qs.set('search', tableSearch.trim());
+    return qs.toString();
+  }
+
+  async function loadOrderTable() {
+    setTableLoading(true);
+    try {
+      const data = await apiRequest(`/reports/orders?${buildOrderReportParams()}`);
+      setTableOrders(data.orders || []);
+    } catch (err) {
+      setError(err.message || 'Failed to load order report table');
+    } finally {
+      setTableLoading(false);
+    }
+  }
+
   useEffect(() => {
     loadReport();
   }, []);
 
-  async function downloadCsv() {
+  useEffect(() => {
+    loadOrderTable();
+  }, [dateField, fromDate, toDate, tableFilter]);
+
+  async function downloadExport(kind) {
     try {
-      const res = await fetch(`${API_BASE}/reports/export/csv`, {
+      const ext = kind === 'excel' ? 'xlsx' : 'csv';
+      const endpoint = kind === 'excel' ? 'excel' : 'csv';
+      const res = await fetch(`${API_BASE}/reports/export/${endpoint}?${buildOrderReportParams()}`, {
         headers: {
           Authorization: `Bearer ${getToken()}`,
           'X-Auth-Token': getToken() || '',
@@ -48,11 +85,11 @@ export default function ReportsPage() {
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = 'woodcraft-orders-report.csv';
+      a.download = `woodcraft-orders-report.${ext}`;
       a.click();
       URL.revokeObjectURL(url);
     } catch {
-      setError('Failed to export CSV report');
+      setError(`Failed to export ${kind.toUpperCase()} report`);
     }
   }
 
@@ -83,8 +120,15 @@ export default function ReportsPage() {
           <p>Real-time pending orders, delivery alerts, workshop stage progress, and team activity</p>
         </div>
         <div style={{ display: 'flex', gap: 10 }}>
-          <button className="btn btn-outline" onClick={loadReport}>Refresh</button>
-          <button className="btn btn-primary" onClick={downloadCsv}>Export CSV Report</button>
+          <button className="btn btn-outline" onClick={() => { loadReport(); loadOrderTable(); }}>Refresh</button>
+          <button
+            className="btn btn-primary"
+            style={{ background: '#1d6f42', borderColor: '#1d6f42' }}
+            onClick={() => downloadExport('excel')}
+          >
+            Export Excel (.xlsx)
+          </button>
+          <button className="btn btn-outline" onClick={() => downloadExport('csv')}>Export CSV</button>
         </div>
       </div>
 
@@ -220,6 +264,151 @@ export default function ReportsPage() {
             </tbody>
           </table>
         </div>
+      </div>
+
+      {/* Order Table with Date-wise Filter & Excel Export */}
+      <div className="card" style={{ marginTop: 18 }}>
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            flexWrap: 'wrap',
+            gap: 10,
+            marginBottom: 14,
+          }}
+        >
+          <div>
+            <h3 style={{ margin: 0, color: '#3b210e' }}>Orders Report Table ({tableOrders.length})</h3>
+            <div style={{ fontSize: 12, color: '#6f6256' }}>
+              Filter by Order Date or Delivery Date and export the filtered rows directly to Excel (.xlsx)
+            </div>
+          </div>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+            <select
+              className="input"
+              style={{ width: 150 }}
+              value={dateField}
+              onChange={(e) => setDateField(e.target.value)}
+            >
+              <option value="created_at">Order Date</option>
+              <option value="expected_delivery_date">Delivery Date</option>
+            </select>
+            <input
+              type="date"
+              className="input"
+              style={{ width: 150 }}
+              value={fromDate}
+              onChange={(e) => setFromDate(e.target.value)}
+              title="From Date"
+            />
+            <span style={{ fontSize: 12, color: '#6f6256' }}>to</span>
+            <input
+              type="date"
+              className="input"
+              style={{ width: 150 }}
+              value={toDate}
+              onChange={(e) => setToDate(e.target.value)}
+              title="To Date"
+            />
+            <select
+              className="input"
+              style={{ width: 135 }}
+              value={tableFilter}
+              onChange={(e) => setTableFilter(e.target.value)}
+            >
+              <option value="all">All Status</option>
+              <option value="pending">Pending</option>
+              <option value="red_alert">Red Alert</option>
+              <option value="completed">Completed</option>
+            </select>
+            <input
+              className="input"
+              style={{ width: 170 }}
+              placeholder="Search Job ID / Customer..."
+              value={tableSearch}
+              onChange={(e) => setTableSearch(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') loadOrderTable();
+              }}
+            />
+            <button type="button" className="btn btn-outline btn-sm" onClick={loadOrderTable}>
+              Filter
+            </button>
+            {(fromDate || toDate || tableSearch || tableFilter !== 'all') && (
+              <button
+                type="button"
+                className="btn btn-outline btn-sm"
+                onClick={() => {
+                  setFromDate('');
+                  setToDate('');
+                  setTableSearch('');
+                  setTableFilter('all');
+                }}
+              >
+                Reset
+              </button>
+            )}
+            <button
+              type="button"
+              className="btn btn-primary btn-sm"
+              style={{ background: '#1d6f42', borderColor: '#1d6f42' }}
+              onClick={() => downloadExport('excel')}
+            >
+              Excel (.xlsx)
+            </button>
+          </div>
+        </div>
+
+        {tableLoading ? (
+          <p style={{ color: '#6f6256' }}>Loading order table...</p>
+        ) : tableOrders.length === 0 ? (
+          <p style={{ color: '#6f6256' }}>No orders match the selected date filter.</p>
+        ) : (
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Job ID</th>
+                  <th>Branch</th>
+                  <th>Order Date</th>
+                  <th>Delivery Date</th>
+                  <th>Customer</th>
+                  <th>Jobs Breakdown</th>
+                  <th>Qty</th>
+                  <th>Dates Set</th>
+                  <th>Done Steps</th>
+                  <th>Stage</th>
+                  <th>Priority</th>
+                </tr>
+              </thead>
+              <tbody>
+                {tableOrders.map((o) => (
+                  <tr key={o.id}>
+                    <td style={{ fontWeight: 700, color: '#3b210e' }}>{o.job_id}</td>
+                    <td>{o.branch_name || 'Main Branch'}</td>
+                    <td>{o.order_date || (o.created_at ? String(o.created_at).slice(0, 10) : '-')}</td>
+                    <td style={{ fontWeight: 600 }}>{o.expected_delivery_date}</td>
+                    <td>
+                      <div style={{ fontWeight: 600 }}>{o.customer_name}</div>
+                      <div style={{ fontSize: 11.5, color: '#6f6256' }}>{o.customer_mobile}</div>
+                    </td>
+                    <td style={{ maxWidth: 260, fontSize: 12.5 }}>{o.jobs_summary || o.woodwork_category}</td>
+                    <td>{o.quantity}</td>
+                    <td>{o.process_planned_count ?? 0}</td>
+                    <td>
+                      {o.process_done_count ?? 0} / {o.process_total_steps ?? 31}
+                    </td>
+                    <td>
+                      <span className="badge badge-stage">{o.current_stage_name}</span>
+                    </td>
+                    <td>{o.priority}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
 
       {drillModal && (

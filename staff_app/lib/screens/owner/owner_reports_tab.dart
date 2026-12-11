@@ -4,6 +4,7 @@ import '../../services/api_service.dart';
 import '../../services/pdf_service.dart';
 import '../../widgets/process_steps_table.dart';
 import '../../widgets/ui_kit.dart';
+import '../shared/orders_report_table_tab.dart';
 
 class OwnerReportsTab extends StatefulWidget {
   const OwnerReportsTab({super.key});
@@ -15,6 +16,7 @@ class OwnerReportsTab extends StatefulWidget {
 class _OwnerReportsTabState extends State<OwnerReportsTab> {
   Map<String, dynamic>? _report;
   bool _loading = true;
+  bool _showOrderTable = false;
 
   @override
   void initState() {
@@ -471,8 +473,76 @@ class _OwnerReportsTabState extends State<OwnerReportsTab> {
 
   @override
   Widget build(BuildContext context) {
-    if (_loading) return const Center(child: CircularProgressIndicator());
-    if (_report == null) return Center(child: ElevatedButton(onPressed: _load, child: const Text('Retry')));
+    final switcher = Container(
+      color: Colors.white,
+      padding: const EdgeInsets.fromLTRB(14, 10, 14, 8),
+      child: Row(
+        children: [
+          ChoiceChip(
+            avatar: const Icon(Icons.bar_chart_rounded, size: 16),
+            label: const Text('Analytics Summary'),
+            selected: !_showOrderTable,
+            selectedColor: AppTheme.woodPrimary,
+            labelStyle: TextStyle(
+              color: !_showOrderTable ? Colors.white : AppTheme.woodDark,
+              fontWeight: FontWeight.w700,
+              fontSize: 12,
+            ),
+            onSelected: (_) => setState(() => _showOrderTable = false),
+          ),
+          const SizedBox(width: 8),
+          ChoiceChip(
+            avatar: const Icon(Icons.table_chart_rounded, size: 16),
+            label: const Text('Order Table & Excel'),
+            selected: _showOrderTable,
+            selectedColor: AppTheme.woodPrimary,
+            labelStyle: TextStyle(
+              color: _showOrderTable ? Colors.white : AppTheme.woodDark,
+              fontWeight: FontWeight.w700,
+              fontSize: 12,
+            ),
+            onSelected: (_) => setState(() => _showOrderTable = true),
+          ),
+        ],
+      ),
+    );
+
+    if (_showOrderTable) {
+      return Column(
+        children: [
+          switcher,
+          const Divider(height: 1),
+          Expanded(
+            child: OrdersReportTableTab(
+              isProductionWorkshop: false,
+              onOpenOrder: (o) {
+                final oid = int.tryParse('${o['id']}');
+                if (oid != null) _openOrderDetails(oid);
+              },
+            ),
+          ),
+        ],
+      );
+    }
+
+    if (_loading) {
+      return Column(
+        children: [
+          switcher,
+          const Divider(height: 1),
+          const Expanded(child: Center(child: CircularProgressIndicator())),
+        ],
+      );
+    }
+    if (_report == null) {
+      return Column(
+        children: [
+          switcher,
+          const Divider(height: 1),
+          Expanded(child: Center(child: ElevatedButton(onPressed: _load, child: const Text('Retry')))),
+        ],
+      );
+    }
 
     final kpis = Map<String, dynamic>.from(_report!['kpis'] as Map);
     final byStage = (_report!['by_stage'] as List?) ?? [];
@@ -480,9 +550,14 @@ class _OwnerReportsTabState extends State<OwnerReportsTab> {
     final maxStage = byStage.fold<int>(
         1, (m, e) => (int.tryParse('${e['count']}') ?? 1) > m ? (int.tryParse('${e['count']}') ?? 1) : m);
 
-    return RefreshIndicator(
-      onRefresh: _load,
-      child: ListView(
+    return Column(
+      children: [
+        switcher,
+        const Divider(height: 1),
+        Expanded(
+          child: RefreshIndicator(
+            onRefresh: _load,
+            child: ListView(
         padding: const EdgeInsets.all(14),
         children: [
           LayoutBuilder(
@@ -630,6 +705,9 @@ class _OwnerReportsTabState extends State<OwnerReportsTab> {
           ),
         ],
       ),
+    ),
+    ),
+    ],
     );
   }
 }

@@ -7,7 +7,13 @@ class ProcessStepsTable extends StatefulWidget {
   final List<dynamic> steps;
   final bool editable;
   final int? busySno;
-  final Future<void> Function(int sNo, {String? planningDate, String? actualDate})? onUpdateStep;
+  final Future<void> Function(
+    int sNo, {
+    String? planningDate,
+    String? actualDate,
+    bool revertToPending,
+    String? revertReason,
+  })? onUpdateStep;
 
   const ProcessStepsTable({
     super.key,
@@ -22,7 +28,7 @@ class ProcessStepsTable extends StatefulWidget {
 }
 
 class _ProcessStepsTableState extends State<ProcessStepsTable> {
-  String _filter = 'all'; // all | scheduled | red_alert | done
+  String _filter = 'all'; // all | scheduled | pending | red_alert | done
 
   String _todayShort() => DateFormat('dd.MM.yy').format(DateTime.now());
 
@@ -98,6 +104,28 @@ class _ProcessStepsTableState extends State<ProcessStepsTable> {
     if (sNo < 6) return;
 
     final currentVal = ((isActual ? row['actual_date'] : row['planning_date']) ?? '').toString().trim();
+
+    // Fast path: when tapping an empty Setting Date cell, open Calendar Date Picker directly!
+    if (!isActual && currentVal.isEmpty) {
+      final picked = await showDatePicker(
+        context: context,
+        initialDate: DateTime.now(),
+        firstDate: DateTime(2024),
+        lastDate: DateTime.now().add(const Duration(days: 730)),
+        helpText: 'Set Target Date: $sNo. ${row['process_name']}',
+      );
+      if (picked != null && mounted) {
+        await widget.onUpdateStep!(sNo, planningDate: DateFormat('dd.MM.yy').format(picked));
+      }
+      return;
+    }
+
+    // Completed step -> offer Edit Done Date or Revert Back to Pending with mandatory Reason
+    if (isActual && _isRowDone(row)) {
+      await _showCompletedActionDialog(context, row);
+      return;
+    }
+
     final ctrl = TextEditingController(text: currentVal.isNotEmpty ? currentVal : _todayShort());
     String? errorText;
 
@@ -163,10 +191,7 @@ class _ProcessStepsTableState extends State<ProcessStepsTable> {
                   if (currentVal.isNotEmpty)
                     TextButton(
                       onPressed: () => Navigator.pop(ctx, ''),
-                      child: Text(
-                        isActual ? 'Mark Pending (Undo Done)' : 'Clear Date',
-                        style: const TextStyle(color: AppTheme.danger),
-                      ),
+                      child: const Text('Clear Date', style: TextStyle(color: AppTheme.danger)),
                     ),
                 ],
               ),
@@ -196,6 +221,201 @@ class _ProcessStepsTableState extends State<ProcessStepsTable> {
     } else {
       await widget.onUpdateStep!(sNo, planningDate: result);
     }
+  }
+
+  Future<void> _showCompletedActionDialog(BuildContext context, Map<String, dynamic> row) async {
+    if (!widget.editable || widget.onUpdateStep == null) return;
+    final sNo = int.tryParse('${row['s_no']}') ?? 0;
+    final actualVal = (row['actual_date'] ?? '').toString().trim();
+    final reasonCtrl = TextEditingController();
+    final dateCtrl = TextEditingController(text: actualVal.isNotEmpty ? actualVal : _todayShort());
+    bool showRevertForm = false;
+    String? reasonError;
+
+    const quickReasons = [
+      'Rework required',
+      'Quality check failed',
+      'Wrongly marked Done',
+      'Material / finish issue',
+    ];
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: Text(
+            '$sNo. ${row['process_name']}',
+            style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800),
+          ),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: AppTheme.success.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: AppTheme.success.withValues(alpha: 0.35)),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.check_circle_rounded, color: AppTheme.success, size: 18),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Completed Date: $actualVal',
+                          style: const TextStyle(fontWeight: FontWeight.w800, color: AppTheme.success, fontSize: 13),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 12),
+                if (!showRevertForm) ...[
+                  TextField(
+                    controller: dateCtrl,
+                    decoration: InputDecoration(
+                      labelText: 'Update Completed Date (dd.MM.yy)',
+                      prefixIcon: const Icon(Icons.event_available_rounded),
+                      suffixIcon: IconButton(
+                        tooltip: 'Pick from Calendar',
+                        onPressed: () async {
+                          final picked = await showDatePicker(
+                            context: ctx,
+                            initialDate: DateTime.now(),
+                            firstDate: DateTime(2024),
+                            lastDate: DateTime.now().add(const Duration(days: 730)),
+                          );
+                          if (picked != null) {
+                            setDialogState(() => dateCtrl.text = DateFormat('dd.MM.yy').format(picked));
+                          }
+                        },
+                        icon: const Icon(Icons.calendar_month_rounded),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFFF5F5),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: AppTheme.danger.withValues(alpha: 0.3)),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Need to reopen this process?',
+                          style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12.5, color: AppTheme.danger),
+                        ),
+                        const SizedBox(height: 4),
+                        const Text(
+                          'You can change a Completed process back to Pending with a valid reason.',
+                          style: TextStyle(fontSize: 11.5, color: Colors.black54),
+                        ),
+                        const SizedBox(height: 8),
+                        SizedBox(
+                          width: double.infinity,
+                          child: OutlinedButton.icon(
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: AppTheme.danger,
+                              side: const BorderSide(color: AppTheme.danger),
+                            ),
+                            onPressed: () => setDialogState(() => showRevertForm = true),
+                            icon: const Icon(Icons.restart_alt_rounded, size: 18),
+                            label: const Text('Change to Pending (With Reason)'),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ] else ...[
+                  const Text(
+                    'Move Completed Process Back to Pending *',
+                    style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13, color: AppTheme.danger),
+                  ),
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: quickReasons.map((r) {
+                      return ActionChip(
+                        label: Text(r, style: const TextStyle(fontSize: 11)),
+                        onPressed: () {
+                          setDialogState(() {
+                            reasonCtrl.text = r;
+                            reasonError = null;
+                          });
+                        },
+                      );
+                    }).toList(),
+                  ),
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: reasonCtrl,
+                    maxLines: 3,
+                    autofocus: true,
+                    onChanged: (_) {
+                      if (reasonError != null) setDialogState(() => reasonError = null);
+                    },
+                    decoration: InputDecoration(
+                      labelText: 'Reason for reverting to Pending *',
+                      hintText: 'Enter exact reason (e.g. polish touchup needed, rework)...',
+                      errorText: reasonError,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Cancel'),
+            ),
+            if (!showRevertForm)
+              ElevatedButton(
+                onPressed: () async {
+                  final d = dateCtrl.text.trim();
+                  if (d.isEmpty) return;
+                  Navigator.pop(ctx);
+                  await widget.onUpdateStep!(sNo, actualDate: d);
+                },
+                child: const Text('Save Date'),
+              )
+            else ...[
+              TextButton(
+                onPressed: () => setDialogState(() => showRevertForm = false),
+                child: const Text('Back'),
+              ),
+              ElevatedButton.icon(
+                style: ElevatedButton.styleFrom(backgroundColor: AppTheme.danger),
+                onPressed: () async {
+                  final reason = reasonCtrl.text.trim();
+                  if (reason.length < 3) {
+                    setDialogState(() => reasonError = 'Please enter a valid reason (min 3 characters)');
+                    return;
+                  }
+                  Navigator.pop(ctx);
+                  await widget.onUpdateStep!(
+                    sNo,
+                    revertToPending: true,
+                    revertReason: reason,
+                  );
+                },
+                icon: const Icon(Icons.restart_alt_rounded, size: 17),
+                label: const Text('Confirm Pending'),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
   }
 
   Future<void> _quickMarkDone(Map<String, dynamic> row) async {
@@ -245,6 +465,7 @@ class _ProcessStepsTableState extends State<ProcessStepsTable> {
       final p = (r['planning_date'] ?? '').toString().trim();
       return p.isNotEmpty && p != '-';
     }).length;
+    final pendingCount = trackable.where((r) => !_isRowDone(r)).length;
     final redCount = trackable.where(_isRowRedAlert).length;
 
     final visibleRows = parsed.where((row) {
@@ -256,6 +477,8 @@ class _ProcessStepsTableState extends State<ProcessStepsTable> {
         case 'scheduled':
           final p = (row['planning_date'] ?? '').toString().trim();
           return p.isNotEmpty && p != '-';
+        case 'pending':
+          return !_isRowDone(row);
         case 'red_alert':
           return _isRowRedAlert(row);
         case 'done':
@@ -281,7 +504,7 @@ class _ProcessStepsTableState extends State<ProcessStepsTable> {
         if (widget.editable) ...[
           const SizedBox(height: 6),
           const Text(
-            'Tap "Done" when completed on the set date (before 9:00 PM) to clear alerts. Tap a Done badge to edit/undo.',
+            'Tap "Set" to pick a Setting Date. Tap "Done" when completed, or tap a completed date to revert to Pending with a Reason.',
             style: TextStyle(fontSize: 11, color: AppTheme.textMuted),
           ),
         ],
@@ -293,6 +516,7 @@ class _ProcessStepsTableState extends State<ProcessStepsTable> {
             children: [
               _filterChip('all', 'All (${trackable.length})'),
               _filterChip('scheduled', 'Scheduled ($plannedCount)'),
+              _filterChip('pending', 'Pending ($pendingCount)'),
               if (redCount > 0) _filterChip('red_alert', 'Red Alert ($redCount)', danger: true),
               _filterChip('done', 'Done ($doneCount)'),
             ],
@@ -449,6 +673,21 @@ class _ProcessStepsTableState extends State<ProcessStepsTable> {
                                 child: const Text(
                                   'DUE TODAY • Before 9 PM',
                                   style: TextStyle(color: Color(0xFF9A5B00), fontSize: 9.5, fontWeight: FontWeight.w800),
+                                ),
+                              ),
+                            ],
+                            if (!isDone && (row['revert_reason'] ?? '').toString().trim().isNotEmpty) ...[
+                              const SizedBox(height: 3),
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFFFF3E0),
+                                  borderRadius: BorderRadius.circular(5),
+                                  border: Border.all(color: AppTheme.warning.withValues(alpha: 0.6)),
+                                ),
+                                child: Text(
+                                  'Reverted to Pending: ${row['revert_reason']}',
+                                  style: const TextStyle(color: Color(0xFF8D4004), fontSize: 10, fontWeight: FontWeight.w700),
                                 ),
                               ),
                             ],

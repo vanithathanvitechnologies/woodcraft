@@ -191,8 +191,58 @@ function backfillProcessPlannedDatesIsoPhp(PDO $pdo): void {
     }
 }
 
-function initOrSyncOrderProcessStepsPhp(PDO $pdo, int $orderId, array $orderRow = []): void {
+function resolveTargetJobItemIdPhp(PDO $pdo, int $orderId, int $requestedJobItemId = 0): int {
+    try {
+        $jStmt = $pdo->prepare('SELECT id, job_index FROM order_jobs WHERE order_id = ? ORDER BY job_index ASC, id ASC');
+        $jStmt->execute([$orderId]);
+        $jobs = $jStmt->fetchAll();
+    } catch (Throwable $e) {
+        return 0;
+    }
+
+    if (empty($jobs)) {
+        return 0;
+    }
+
+    $firstJobId = (int)$jobs[0]['id'];
+    $targetId = $requestedJobItemId > 0 ? $requestedJobItemId : $firstJobId;
+
+    // Validate target exists in this order
+    $valid = false;
+    foreach ($jobs as $j) {
+        if ((int)$j['id'] === $targetId) {
+            $valid = true;
+            break;
+        }
+    }
+    if (!$valid) {
+        $targetId = $firstJobId;
+    }
+
+    // One-time migration: if legacy process rows exist with job_item_id = 0, attach them to the first job
+    if ($firstJobId > 0) {
+        try {
+            $leg = $pdo->prepare('SELECT COUNT(*) FROM order_process_steps WHERE order_id = ? AND job_item_id = 0');
+            $leg->execute([$orderId]);
+            if ((int)$leg->fetchColumn() > 0) {
+                $existingFirst = $pdo->prepare('SELECT COUNT(*) FROM order_process_steps WHERE order_id = ? AND job_item_id = ?');
+                $existingFirst->execute([$orderId, $firstJobId]);
+                if ((int)$existingFirst->fetchColumn() === 0) {
+                    $pdo->prepare('UPDATE order_process_steps SET job_item_id = ? WHERE order_id = ? AND job_item_id = 0')
+                        ->execute([$firstJobId, $orderId]);
+                }
+            }
+        } catch (Throwable $ignored) {
+            // Ignore
+        }
+    }
+
+    return $targetId;
+}
+
+function initOrSyncOrderProcessStepsPhp(PDO $pdo, int $orderId, array $orderRow = [], int $jobItemId = 0): int {
     ensureAppSchemaPhp($pdo);
+    $resolvedJobId = resolveTargetJobItemIdPhp($pdo, $orderId, $jobItemId);
 
     if (empty($orderRow['job_id']) || !array_key_exists('customer_name', $orderRow) || !array_key_exists('assigned_production_user_name', $orderRow)) {
         $stmt = $pdo->prepare(
@@ -207,14 +257,28 @@ function initOrSyncOrderProcessStepsPhp(PDO $pdo, int $orderId, array $orderRow 
         $stmt->execute([$orderId]);
         $fetched = $stmt->fetch();
         if (!$fetched) {
-            return;
+            return $resolvedJobId;
         }
         $orderRow = array_merge($fetched, $orderRow);
     }
 
     $jobId = trim((string)($orderRow['job_id'] ?? ('Order #' . $orderId)));
+    if ($resolvedJobId > 0) {
+        try {
+            $jiStmt = $pdo->prepare('SELECT job_index, job_code, woodwork_category FROM order_jobs WHERE id = ? AND order_id = ? LIMIT 1');
+            $jiStmt->execute([$resolvedJobId, $orderId]);
+            $jiRow = $jiStmt->fetch();
+            if ($jiRow) {
+                $code = trim((string)($jiRow['job_code'] ?? $jobId));
+                $cat = trim((string)($jiRow['woodwork_category'] ?? ''));
+                $jobId = $cat !== '' ? "$code ($cat)" : $code;
+            }
+        } catch (Throwable $ignored) {
+            // Ignore
+        }
+    }
     $place = trim((string)($orderRow['production_place'] ?? ''));
-    $branchLabel = $place !== '' ? "$jobId ($place)" : $jobId;
+    $branchLabel = $place !== '' ? "$jobId • $place" : $jobId;
     $orderDate = formatProcessShortDatePhp((string)($orderRow['created_at'] ?? date('Y-m-d')));
     $custName = trim((string)($orderRow['customer_name'] ?? 'Customer'));
     $mgrName = trim((string)($orderRow['assigned_production_user_name'] ?? ''));
@@ -232,38 +296,43 @@ function initOrSyncOrderProcessStepsPhp(PDO $pdo, int $orderId, array $orderRow 
     ];
 
     $upsertHeader = $pdo->prepare(
-        'INSERT INTO order_process_steps (order_id, s_no, process_name, planning_date, actual_date, is_readonly)
-         VALUES (?, ?, ?, NULL, NULL, 1)
+        'INSERT INTO order_process_steps (order_id, job_item_id, s_no, process_name, planning_date, actual_date, is_readonly)
+         VALUES (?, ?, ?, ?, NULL, NULL, 1)
          ON DUPLICATE KEY UPDATE process_name = VALUES(process_name), is_readonly = 1'
     );
     foreach ($headerRows as $sNo => $label) {
-        $upsertHeader->execute([$orderId, $sNo, $label]);
+        $upsertHeader->execute([$orderId, $resolvedJobId, $sNo, $label]);
     }
 
     $insertStep = $pdo->prepare(
-        'INSERT IGNORE INTO order_process_steps (order_id, s_no, process_name, planning_date, actual_date, is_readonly)
-         VALUES (?, ?, ?, NULL, NULL, 0)'
+        'INSERT IGNORE INTO order_process_steps (order_id, job_item_id, s_no, process_name, planning_date, actual_date, is_readonly)
+         VALUES (?, ?, ?, ?, NULL, NULL, 0)'
     );
     foreach (TRACKABLE_PROCESS_STEPS as $sNo => $label) {
-        $insertStep->execute([$orderId, $sNo, $label]);
+        $insertStep->execute([$orderId, $resolvedJobId, $sNo, $label]);
     }
+
+    return $resolvedJobId;
 }
 
-function getOrderProcessStepsPhp(PDO $pdo, int $orderId, bool $maskCustomerForWorkshop = false, array $orderRow = []): array {
-    initOrSyncOrderProcessStepsPhp($pdo, $orderId, $orderRow);
+function getOrderProcessStepsPhp(PDO $pdo, int $orderId, bool $maskCustomerForWorkshop = false, array $orderRow = [], int $jobItemId = 0): array {
+    $resolvedJobId = initOrSyncOrderProcessStepsPhp($pdo, $orderId, $orderRow, $jobItemId);
     backfillProcessPlannedDatesIsoPhp($pdo);
 
     $stmt = $pdo->prepare(
-        'SELECT s.id, s.order_id, s.s_no, s.process_name, s.planning_date, s.planned_date_iso,
+        'SELECT s.id, s.order_id, s.job_item_id, s.s_no, s.process_name, s.planning_date, s.planned_date_iso,
                 s.actual_date, s.notify_enabled, s.notify_production, s.notify_owner, s.notify_message,
-                s.completed_at, s.is_readonly, s.updated_by, s.notes, s.updated_at,
-                u.name AS updated_by_name
+                s.completed_at, s.revert_reason, s.reverted_at, s.reverted_by,
+                s.is_readonly, s.updated_by, s.notes, s.updated_at,
+                u.name AS updated_by_name,
+                ru.name AS reverted_by_name
          FROM order_process_steps s
          LEFT JOIN users u ON u.id = s.updated_by
-         WHERE s.order_id = ?
+         LEFT JOIN users ru ON ru.id = s.reverted_by
+         WHERE s.order_id = ? AND s.job_item_id = ?
          ORDER BY s.s_no ASC'
     );
-    $stmt->execute([$orderId]);
+    $stmt->execute([$orderId, $resolvedJobId]);
     $rows = $stmt->fetchAll();
 
     $todayIso = date('Y-m-d');
@@ -355,6 +424,78 @@ function summarizeProcessProgressPhp(array $steps): array {
     ];
 }
 
+function summarizeOrderAllJobsProgressPhp(PDO $pdo, int $orderId, bool $maskCustomerForWorkshop = false, array $orderRow = []): array {
+    try {
+        $jStmt = $pdo->prepare('SELECT id FROM order_jobs WHERE order_id = ? ORDER BY job_index ASC, id ASC');
+        $jStmt->execute([$orderId]);
+        $jobIds = array_map('intval', $jStmt->fetchAll(PDO::FETCH_COLUMN));
+    } catch (Throwable $e) {
+        $jobIds = [];
+    }
+    if (empty($jobIds)) {
+        $steps = getOrderProcessStepsPhp($pdo, $orderId, $maskCustomerForWorkshop, $orderRow, 0);
+        return summarizeProcessProgressPhp($steps);
+    }
+
+    $totalDone = 0;
+    $totalPlanned = 0;
+    $totalSteps = 0;
+    $allRed = [];
+    $allDue = [];
+    $allCompletedJobs = true;
+    $lastDoneName = '';
+    $lastDoneSno = 0;
+
+    foreach ($jobIds as $jid) {
+        $steps = getOrderProcessStepsPhp($pdo, $orderId, $maskCustomerForWorkshop, $orderRow, $jid);
+        $sub = summarizeProcessProgressPhp($steps);
+        $totalDone += $sub['done_count'];
+        $totalPlanned += $sub['planned_count'];
+        $totalSteps += $sub['total_steps'];
+        if ((int)$sub['stage_number'] !== 8) {
+            $allCompletedJobs = false;
+        }
+        foreach ($sub['red_alert_steps'] as $rs) {
+            $rs['job_item_id'] = $jid;
+            $allRed[] = $rs;
+        }
+        foreach ($sub['due_today_steps'] as $ds) {
+            $ds['job_item_id'] = $jid;
+            $allDue[] = $ds;
+        }
+        foreach ($steps as $st) {
+            $sNo = (int)($st['s_no'] ?? 0);
+            if ($sNo >= 6 && !empty($st['is_done']) && $sNo >= $lastDoneSno) {
+                $lastDoneSno = $sNo;
+                $lastDoneName = (string)($st['process_name'] ?? '');
+            }
+        }
+    }
+
+    if ($allCompletedJobs && $totalSteps > 0) {
+        $stageNum = 8;
+        $stageName = 'Delivery Date in Showroom';
+    } elseif ($totalDone > 0) {
+        $stageNum = min(7, max(2, 2 + (int)floor(($totalDone / max(1, (float)$totalSteps)) * 5)));
+        $stageName = $lastDoneName !== '' ? $lastDoneName : 'In Progress';
+    } else {
+        $stageNum = 1;
+        $stageName = 'Pending / New Job';
+    }
+
+    return [
+        'done_count' => $totalDone,
+        'planned_count' => $totalPlanned,
+        'total_steps' => $totalSteps,
+        'stage_number' => $stageNum,
+        'stage_name' => $stageName,
+        'red_alert_count' => count($allRed),
+        'due_today_count' => count($allDue),
+        'red_alert_steps' => $allRed,
+        'due_today_steps' => $allDue,
+    ];
+}
+
 function getOrderRedAlertMapPhp(PDO $pdo, array $orderIds): array {
     $ids = array_values(array_unique(array_filter(array_map('intval', $orderIds), fn($v) => $v > 0)));
     if (empty($ids)) {
@@ -365,11 +506,11 @@ function getOrderRedAlertMapPhp(PDO $pdo, array $orderIds): array {
 
     $placeholders = implode(',', array_fill(0, count($ids), '?'));
     $stmt = $pdo->prepare(
-        "SELECT order_id, s_no, process_name, planning_date, planned_date_iso, actual_date,
+        "SELECT order_id, job_item_id, s_no, process_name, planning_date, planned_date_iso, actual_date,
                 notify_enabled, notify_production, notify_owner
          FROM order_process_steps
          WHERE order_id IN ($placeholders) AND s_no >= 6
-         ORDER BY order_id ASC, s_no ASC"
+         ORDER BY order_id ASC, job_item_id ASC, s_no ASC"
     );
     $stmt->execute($ids);
     $rows = $stmt->fetchAll();
@@ -423,8 +564,8 @@ function getOrderRedAlertMapPhp(PDO $pdo, array $orderIds): array {
  * Batch saves Sales/Admin process schedule dates and notification settings (rows 6..36).
  * Preserves actual_date / completion status (which is managed by Production).
  */
-function saveOrderProcessSchedulePhp(PDO $pdo, int $orderId, array $stepsInput, int $userId): array {
-    initOrSyncOrderProcessStepsPhp($pdo, $orderId);
+function saveOrderProcessSchedulePhp(PDO $pdo, int $orderId, array $stepsInput, int $userId, int $jobItemId = 0): array {
+    $resolvedJobId = initOrSyncOrderProcessStepsPhp($pdo, $orderId, [], $jobItemId);
 
     $upd = $pdo->prepare(
         'UPDATE order_process_steps
@@ -435,7 +576,7 @@ function saveOrderProcessSchedulePhp(PDO $pdo, int $orderId, array $stepsInput, 
              notify_owner = ?,
              notify_message = ?,
              updated_by = ?
-         WHERE order_id = ? AND s_no = ?'
+         WHERE order_id = ? AND job_item_id = ? AND s_no = ?'
     );
 
     $updatedCount = 0;
@@ -478,15 +619,15 @@ function saveOrderProcessSchedulePhp(PDO $pdo, int $orderId, array $stepsInput, 
             $notifyMsg !== '' ? $notifyMsg : null,
             $userId,
             $orderId,
+            $resolvedJobId,
             $sNo,
         ]);
         $updatedCount++;
     }
 
-    $allSteps = getOrderProcessStepsPhp($pdo, $orderId, false);
-    $summary = summarizeProcessProgressPhp($allSteps);
+    $summary = summarizeOrderAllJobsProgressPhp($pdo, $orderId, false);
 
-    // Only promote Stage 1 -> Stage 2 (Planning Scheduled) if order has no done steps yet; never overwrite assigned_production_user_id
+    // Only promote Stage 1 -> Stage 2 if order has no done steps yet; never overwrite assigned_production_user_id
     $ordStmt = $pdo->prepare('SELECT current_stage FROM orders WHERE id = ? LIMIT 1');
     $ordStmt->execute([$orderId]);
     $ord = $ordStmt->fetch();
@@ -496,7 +637,8 @@ function saveOrderProcessSchedulePhp(PDO $pdo, int $orderId, array $stepsInput, 
     }
 
     if ($updatedCount > 0) {
-        $note = "Process schedule saved ({$summary['planned_count']} process date(s) set)";
+        $jobTag = $resolvedJobId > 0 ? " [Job #$resolvedJobId]" : '';
+        $note = "Process schedule saved{$jobTag} ({$summary['planned_count']} process date(s) set)";
         $pdo->prepare(
             'INSERT INTO order_stage_history (order_id, stage_number, stage_name, updated_by, notes, is_blocker)
              VALUES (?, ?, ?, ?, ?, 0)'
@@ -521,17 +663,21 @@ function updateOrderProcessStepPhp(
     int $userId,
     ?string $notes = null,
     bool $updatePlanning = true,
-    bool $updateActual = true
+    bool $updateActual = true,
+    int $jobItemId = 0,
+    bool $revertToPending = false,
+    ?string $revertReason = null
 ): array {
-    initOrSyncOrderProcessStepsPhp($pdo, $orderId);
+    $resolvedJobId = initOrSyncOrderProcessStepsPhp($pdo, $orderId, [], $jobItemId);
 
-    $ex = $pdo->prepare('SELECT * FROM order_process_steps WHERE order_id = ? AND s_no = ? LIMIT 1');
-    $ex->execute([$orderId, $sNo]);
+    $ex = $pdo->prepare('SELECT * FROM order_process_steps WHERE order_id = ? AND job_item_id = ? AND s_no = ? LIMIT 1');
+    $ex->execute([$orderId, $resolvedJobId, $sNo]);
     $row = $ex->fetch();
     if (!$row) {
         throw new InvalidArgumentException("Process row #$sNo not found");
     }
 
+    $wasDone = isProcessStepDonePhp($row);
     $newPlan = $updatePlanning ? trim((string)$planningDate) : (string)($row['planning_date'] ?? '');
     $newPlanIso = $row['planned_date_iso'] ?? null;
     if ($updatePlanning) {
@@ -548,15 +694,36 @@ function updateOrderProcessStepPhp(
         }
     }
 
+    if ($revertToPending) {
+        $updateActual = true;
+        $actualDate = '';
+    }
+
     $newActual = $updateActual ? trim((string)$actualDate) : (string)($row['actual_date'] ?? '');
     $newCompletedAt = $row['completed_at'] ?? null;
-    if ($updateActual) {
+    $newRevertReason = $row['revert_reason'] ?? null;
+    $newRevertedAt = $row['reverted_at'] ?? null;
+    $newRevertedBy = $row['reverted_by'] ?? null;
+
+    $isReverting = $wasDone && ($revertToPending || ($updateActual && ($newActual === '' || $newActual === '-')));
+    if ($isReverting) {
+        $reasonTrim = trim((string)($revertReason ?? $notes ?? ''));
+        if ($reasonTrim === '') {
+            throw new InvalidArgumentException('Please enter a reason before reverting a completed process back to Pending.');
+        }
+        $newActual = '';
+        $newCompletedAt = null;
+        $newRevertReason = substr($reasonTrim, 0, 500);
+        $newRevertedAt = date('Y-m-d H:i:s');
+        $newRevertedBy = $userId;
+    } elseif ($updateActual) {
         if ($newActual !== '' && $newActual !== '-') {
             $parsedActIso = parseProcessDateToIsoPhp($newActual);
             if ($parsedActIso !== null) {
                 $newActual = formatProcessShortDatePhp($parsedActIso);
             }
             $newCompletedAt = date('Y-m-d H:i:s');
+            $newRevertReason = null;
         } else {
             $newCompletedAt = null;
         }
@@ -570,37 +737,51 @@ function updateOrderProcessStepPhp(
              planned_date_iso = ?,
              actual_date = ?,
              completed_at = ?,
+             revert_reason = ?,
+             reverted_at = ?,
+             reverted_by = ?,
              updated_by = ?,
              notes = ?
-         WHERE order_id = ? AND s_no = ?'
+         WHERE order_id = ? AND job_item_id = ? AND s_no = ?'
     )->execute([
         $newPlan !== '' ? $newPlan : null,
         $newPlanIso,
         $newActual !== '' ? $newActual : null,
         $newCompletedAt,
+        $newRevertReason,
+        $newRevertedAt,
+        $newRevertedBy,
         $userId,
         $newNotes !== '' ? $newNotes : null,
         $orderId,
+        $resolvedJobId,
         $sNo,
     ]);
 
-    // When marked Done, immediately clear unread process due & red-alert notifications for this step
+    // When marked Done, clear unread notifications for this step only if no other job in this order still has it pending+due
     if ($updateActual && $newActual !== '' && $newActual !== '-') {
         try {
-            $pdo->prepare(
-                'UPDATE notifications
-                 SET is_read = 1
-                 WHERE order_id = ?
-                   AND is_read = 0
-                   AND type IN (?, ?)'
-            )->execute([$orderId, "process_red_alert:$sNo", "process_due:$sNo"]);
+            $pendingSame = $pdo->prepare(
+                "SELECT COUNT(*) FROM order_process_steps
+                 WHERE order_id = ? AND s_no = ?
+                   AND (actual_date IS NULL OR TRIM(actual_date) = '' OR TRIM(actual_date) = '-')"
+            );
+            $pendingSame->execute([$orderId, $sNo]);
+            if ((int)$pendingSame->fetchColumn() === 0) {
+                $pdo->prepare(
+                    'UPDATE notifications
+                     SET is_read = 1
+                     WHERE order_id = ?
+                       AND is_read = 0
+                       AND type IN (?, ?)'
+                )->execute([$orderId, "process_red_alert:$sNo", "process_due:$sNo"]);
+            }
         } catch (Throwable $e) {
             // Ignore
         }
     }
 
-    $allSteps = getOrderProcessStepsPhp($pdo, $orderId, false);
-    $summary = summarizeProcessProgressPhp($allSteps);
+    $summary = summarizeOrderAllJobsProgressPhp($pdo, $orderId, false);
 
     $pdo->prepare(
         'UPDATE orders
@@ -620,12 +801,14 @@ function updateOrderProcessStepPhp(
     if ($updatePlanning && $newPlan !== '') {
         $parts[] = "Plan: $newPlan";
     }
-    if ($updateActual && $newActual !== '') {
+    if ($isReverting) {
+        $parts[] = "Reverted to Pending (Reason: $newRevertReason)";
+    } elseif ($updateActual && $newActual !== '') {
         $parts[] = "Done: $newActual";
     } elseif ($updateActual && $newActual === '') {
-        $parts[] = 'Reopened (Pending)';
+        $parts[] = 'Cleared to Pending';
     }
-    if ($newNotes) {
+    if ($newNotes && !$isReverting) {
         $parts[] = $newNotes;
     }
     $histNote = "Row $sNo ($stepLabel)" . (!empty($parts) ? ' — ' . implode(' • ', $parts) : ' updated');

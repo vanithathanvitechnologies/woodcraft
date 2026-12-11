@@ -53,12 +53,20 @@ function enrichRestrictedJobPhp(PDO $pdo, array $job): array {
     unset($job['custom_fields_json']);
     if (function_exists('getOrderJobsListPhp')) {
         $job['jobs'] = getOrderJobsListPhp($pdo, $job, true, true);
+        foreach ($job['jobs'] as $idx => $ji) {
+            $jiId = (int)($ji['id'] ?? 0);
+            $steps = getOrderProcessStepsPhp($pdo, (int)$job['id'], true, $job, $jiId);
+            $job['jobs'][$idx]['process_steps'] = $steps;
+            $job['jobs'][$idx]['process_summary'] = summarizeProcessProgressPhp($steps);
+        }
         $job['job_count'] = count($job['jobs']);
     }
     $job['stage_history'] = $hStmt->fetchAll();
     $job['progress_photos'] = $pStmt->fetchAll();
-    $job['process_steps'] = getOrderProcessStepsPhp($pdo, (int)$job['id'], true, $job);
-    $job['process_summary'] = summarizeProcessProgressPhp($job['process_steps']);
+    $job['process_steps'] = !empty($job['jobs'][0]['process_steps'])
+        ? $job['jobs'][0]['process_steps']
+        : getOrderProcessStepsPhp($pdo, (int)$job['id'], true, $job);
+    $job['process_summary'] = summarizeOrderAllJobsProgressPhp($pdo, (int)$job['id'], true, $job);
     $job['process_planned_count'] = $job['process_summary']['planned_count'];
     $job['red_alert_count'] = $job['process_summary']['red_alert_count'];
     $job['red_alert_steps'] = $job['process_summary']['red_alert_steps'];
@@ -194,7 +202,7 @@ function handleProductionRoutes(string $method, array $segments): void {
             $daysLeft = (int)($r['days_left'] ?? 0);
             $r['is_delivery_reached'] = ($stageNum < 8 && $r['expected_delivery_date'] <= $today);
             $r['is_due_soon'] = ($stageNum < 8 && $r['expected_delivery_date'] > $today && $daysLeft <= 2);
-            $r['process_total_steps'] = count(TRACKABLE_PROCESS_STEPS);
+            $r['process_total_steps'] = max(1, (int)$r['job_count']) * count(TRACKABLE_PROCESS_STEPS);
 
             $am = $alertMap[(int)$r['id']] ?? null;
             $r['process_planned_count'] = $am ? $am['process_planned_count'] : 0;
@@ -315,7 +323,7 @@ function handleProductionRoutes(string $method, array $segments): void {
         jsonResponse(['success' => true, 'job' => enrichRestrictedJobPhp($pdo, $stmt->fetch())]);
     }
 
-    // PATCH or POST /api/production/jobs/:id/process — Update Planning Date & Actual Date on rows 6..36
+    // PATCH or POST /api/production/jobs/:id/process — Update Planning Date, Actual Date, or Revert to Pending (per job_item_id)
     if (($method === 'PATCH' || $method === 'POST') && $id !== null && ($segments[2] ?? '') === 'process') {
         $authUser = requireRoles(['production', 'admin']);
         assertProductionJobAccessPhp($pdo, $authUser, $id);
@@ -328,33 +336,46 @@ function handleProductionRoutes(string $method, array $segments): void {
             $stepsInput = [$body];
         }
 
+        $defaultJobItemId = (int)($body['job_item_id'] ?? 0);
         $summary = null;
-        foreach ($stepsInput as $item) {
-            if (!is_array($item)) continue;
-            $sNo = (int)($item['s_no'] ?? 0);
-            if ($sNo < 6 || $sNo > 36) {
-                jsonResponse(['success' => false, 'message' => 'Rows 1 to 5 are auto-filled. Select process row 6 to 36.'], 400);
+        try {
+            foreach ($stepsInput as $item) {
+                if (!is_array($item)) continue;
+                $sNo = (int)($item['s_no'] ?? 0);
+                if ($sNo < 6 || $sNo > 36) {
+                    jsonResponse(['success' => false, 'message' => 'Rows 1 to 5 are auto-filled. Select process row 6 to 36.'], 400);
+                }
+                $jobItemId = isset($item['job_item_id']) ? (int)$item['job_item_id'] : $defaultJobItemId;
+                $hasPlan = array_key_exists('planning_date', $item);
+                $hasActual = array_key_exists('actual_date', $item);
+                $planDate = $hasPlan ? (string)($item['planning_date'] ?? '') : null;
+                $actualDate = $hasActual ? (string)($item['actual_date'] ?? '') : null;
+                if (!$hasActual && array_key_exists('mark_done', $item)) {
+                    $hasActual = true;
+                    $actualDate = !empty($item['mark_done']) ? date('d.m.y') : '';
+                }
+                $revertToPending = !empty($item['revert_to_pending']);
+                $revertReason = array_key_exists('revert_reason', $item)
+                    ? trim((string)($item['revert_reason'] ?? ''))
+                    : (array_key_exists('reason', $item) ? trim((string)($item['reason'] ?? '')) : null);
+                $notes = array_key_exists('notes', $item) ? (string)($item['notes'] ?? '') : null;
+                $summary = updateOrderProcessStepPhp(
+                    $pdo,
+                    $id,
+                    $sNo,
+                    $planDate,
+                    $actualDate,
+                    (int)$authUser['id'],
+                    $notes,
+                    $hasPlan,
+                    $hasActual,
+                    $jobItemId,
+                    $revertToPending,
+                    $revertReason
+                );
             }
-            $hasPlan = array_key_exists('planning_date', $item);
-            $hasActual = array_key_exists('actual_date', $item);
-            $planDate = $hasPlan ? (string)($item['planning_date'] ?? '') : null;
-            $actualDate = $hasActual ? (string)($item['actual_date'] ?? '') : null;
-            if (!$hasActual && array_key_exists('mark_done', $item)) {
-                $hasActual = true;
-                $actualDate = !empty($item['mark_done']) ? date('d.m.y') : '';
-            }
-            $notes = array_key_exists('notes', $item) ? (string)($item['notes'] ?? '') : null;
-            $summary = updateOrderProcessStepPhp(
-                $pdo,
-                $id,
-                $sNo,
-                $planDate,
-                $actualDate,
-                (int)$authUser['id'],
-                $notes,
-                $hasPlan,
-                $hasActual
-            );
+        } catch (InvalidArgumentException $ie) {
+            jsonResponse(['success' => false, 'message' => $ie->getMessage()], 400);
         }
 
         syncDeliveryNotificationsPhp($pdo);

@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -103,6 +104,21 @@ class ApiService {
       }
     }
     throw Exception('Network error. Please try again.');
+  }
+
+  Future<Uint8List> getBytes(String endpoint) async {
+    final uri = Uri.parse('$apiBase$endpoint');
+    final res = await http.get(uri, headers: _headers(json: false)).timeout(const Duration(seconds: 30));
+    if (res.statusCode >= 200 && res.statusCode < 300) {
+      return res.bodyBytes;
+    }
+    try {
+      final decoded = jsonDecode(res.body);
+      if (decoded is Map && decoded['message'] != null) {
+        throw Exception(decoded['message']);
+      }
+    } catch (_) {}
+    throw Exception('Download failed (${res.statusCode})');
   }
 
   Future<Map<String, dynamic>> post(String endpoint, Map<String, dynamic> body) async {
