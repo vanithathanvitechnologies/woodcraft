@@ -31,6 +31,7 @@ export default function CatalogPage() {
 
   const [designs, setDesigns] = useState([]);
   const [categories, setCategories] = useState([]);
+  const [woodSpeciesOptions, setWoodSpeciesOptions] = useState(WOOD_SPECIES);
   const [categoryFilter, setCategoryFilter] = useState(initialCategory);
   const [woodFilter, setWoodFilter] = useState('All');
   const [search, setSearch] = useState('');
@@ -79,8 +80,15 @@ export default function CatalogPage() {
 
   async function loadCategories() {
     try {
-      const data = await apiRequest('/categories?include_inactive=true');
-      setCategories(data.categories || []);
+      const [catRes, msRes] = await Promise.all([
+        apiRequest('/categories?include_inactive=true'),
+        apiRequest('/master-settings').catch(() => null),
+      ]);
+      setCategories(catRes.categories || []);
+      const msWoods = msRes?.settings?.select_masters?.wood_species;
+      if (Array.isArray(msWoods) && msWoods.length > 0) {
+        setWoodSpeciesOptions(msWoods);
+      }
     } catch {
       // Fallback gracefully if categories API isn't deployed yet
       setCategories(FALLBACK_CATEGORIES.map((name, idx) => ({ id: idx + 1, name, is_active: 1 })));
@@ -375,7 +383,7 @@ export default function CatalogPage() {
           </select>
           <select className="select" value={woodFilter} onChange={(e) => setWoodFilter(e.target.value)}>
             <option value="All">All Wood Species</option>
-            {WOOD_SPECIES.map((w) => (
+            {woodSpeciesOptions.map((w) => (
               <option key={w} value={w}>
                 {w}
               </option>
@@ -585,7 +593,7 @@ export default function CatalogPage() {
                   value={form.wood_species}
                   onChange={(e) => setForm({ ...form, wood_species: e.target.value })}
                 >
-                  {WOOD_SPECIES.map((w) => (
+                  {Array.from(new Set([...woodSpeciesOptions, form.wood_species].filter(Boolean))).map((w) => (
                     <option key={w} value={w}>
                       {w}
                     </option>

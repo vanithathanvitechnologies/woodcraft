@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
+import 'package:syncfusion_flutter_pdf/pdf.dart' as sfpdf;
 import 'package:wooden_staff_app/services/pdf_service.dart';
 import 'package:wooden_staff_app/widgets/door_pictorial_guide.dart';
 
@@ -280,5 +281,76 @@ void main() {
     // Unselected 2 labels MUST NOT appear anywhere!
     expect(find.text('Top Arch & Crown'), findsNothing);
     expect(find.text('Panel Layout'), findsNothing);
+  });
+
+  test('Workshop Job Sheet renders multi-job specs & custom fields while excluding private info', () async {
+    final multiOrder = {
+      'job_id': 'CHN-2026-0001',
+      'branch_name': 'Chennai Branch',
+      'expected_delivery_date': '2026-12-20',
+      'priority': 'High',
+      'customer_name': 'PRIVATE_CUST_NAME',
+      'customer_mobile': '9998887776',
+      'customer_address': 'PRIVATE_STREET_99',
+      'assigned_production_user_name': 'Master Murugan',
+      'production_place': 'Bay 3',
+      'custom_fields': [
+        {'field_key': 'timber_grade', 'label': 'Timber Grade', 'value': 'A-One Teak', 'show_in_workshop': true},
+        {'field_key': 'secret_budget', 'label': 'Secret Budget', 'value': 'SECRET_PRICE_999', 'show_in_workshop': false},
+      ],
+      'jobs': [
+        {
+          'woodwork_category': 'Door',
+          'width_inches': '42',
+          'height_inches': '84',
+          'frame_section': '5" x 3"',
+          'door_thickness': '35mm',
+          'leaf_type': 'Double Leaf',
+          'wood_species': 'Teak Wood',
+          'carving_pattern': 'Lotus Door',
+          'polish_shade': 'Natural Glossy',
+          'hardware': 'Brass',
+          'quantity': 1,
+          'workshop_notes': 'Main entrance door',
+          'custom_fields': [],
+        },
+        {
+          'woodwork_category': 'Window',
+          'width_inches': '48',
+          'height_inches': '48',
+          'frame_section': '4" x 3"',
+          'door_thickness': '30mm',
+          'leaf_type': 'Double Leaf',
+          'wood_species': 'Teak Wood',
+          'carving_pattern': 'Louver Grill',
+          'polish_shade': 'Natural Glossy',
+          'hardware': 'SS Hinges',
+          'quantity': 4,
+          'workshop_notes': 'Hall & Bedroom Windows',
+          'custom_fields': [
+            {'field_key': 'glass_cut', 'label': 'Glass Cut', 'value': 'Frosted 6mm', 'show_in_workshop': true},
+          ],
+        },
+      ],
+    };
+
+    final pdfBytes = await PdfService.buildWorkshopJobSheetPdf(
+      multiOrder,
+      pageFormat: PdfPageFormat.a4,
+    );
+    expect(pdfBytes.isNotEmpty, isTrue);
+    final sfDoc = sfpdf.PdfDocument(inputBytes: pdfBytes);
+    final extracted = sfpdf.PdfTextExtractor(sfDoc).extractText().replaceAll(RegExp(r'\s+'), ' ');
+    sfDoc.dispose();
+    expect(extracted, contains('CHN-2026-0001'));
+    expect(extracted, contains('2 JOBS'));
+    expect(extracted, contains('JOB #1 - Door'));
+    expect(extracted, contains('JOB #2 - Window'));
+    expect(extracted, contains('Timber Grade'));
+    expect(extracted, contains('Frosted 6mm'));
+    expect(extracted, isNot(contains('PRIVATE_CUST_NAME')));
+    expect(extracted, isNot(contains('9998887776')));
+    expect(extracted, isNot(contains('PRIVATE_STREET_99')));
+    expect(extracted, isNot(contains('SECRET_PRICE_999')));
   });
 }

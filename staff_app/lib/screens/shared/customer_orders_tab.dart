@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../../core/app_theme.dart';
 import '../../services/api_service.dart';
 import '../../services/pdf_service.dart';
 import '../../widgets/ui_kit.dart';
+import '../sales/order_form_helpers.dart';
 import 'order_process_schedule_screen.dart';
 
 class CustomerOrdersTab extends StatefulWidget {
@@ -73,8 +75,12 @@ class _CustomerOrdersTabState extends State<CustomerOrdersTab> {
 
       final prodMember = (order['assigned_production_user_name'] ?? '').toString().trim();
       final prodPlace = (order['production_place'] ?? '').toString().trim();
+      final branchName = (order['branch_name'] ?? '').toString().trim();
+      final jobSheetUrl = (order['job_sheet_url'] ?? '').toString().trim();
+      final jobsList = OrderFormHelpers.normalizeOrderJobs(order);
+      final orderCustomFields = OrderFormHelpers.extractCustomFieldsList(order['custom_fields']);
       final role = ApiService.instance.role.toLowerCase();
-      final canSchedule = role == 'sales' || role == 'admin';
+      final canSchedule = role == 'admin';
       final redAlertCount = int.tryParse('${order['red_alert_count']}') ?? 0;
       final redAlertSteps = (order['red_alert_steps'] as List?) ?? [];
       final plannedCount = int.tryParse('${order['process_planned_count']}') ?? 0;
@@ -190,6 +196,10 @@ class _CustomerOrdersTabState extends State<CustomerOrdersTab> {
                     spacing: 8,
                     runSpacing: 8,
                     children: [
+                      if (branchName.isNotEmpty)
+                        UiKit.iconChip(Icons.store_mall_directory_rounded, branchName, color: AppTheme.woodDark),
+                      UiKit.iconChip(Icons.layers_rounded, '${jobsList.length} Job${jobsList.length > 1 ? 's' : ''}',
+                          color: AppTheme.woodPrimary),
                       UiKit.iconChip(Icons.door_front_door_rounded, '${order['woodwork_category']}'),
                       UiKit.iconChip(Icons.forest_rounded, '${order['wood_species']}', color: AppTheme.woodAccent),
                       UiKit.iconChip(Icons.straighten_rounded, '${order['width_inches']}"×${order['height_inches']}"'),
@@ -204,7 +214,83 @@ class _CustomerOrdersTabState extends State<CustomerOrdersTab> {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 14),
+                  if (jobsList.length > 1 || jobsList.any((j) => OrderFormHelpers.extractCustomFieldsList(j['custom_fields']).isNotEmpty)) ...[
+                    UiKit.sectionHeader(Icons.layers_rounded, 'Order Jobs Breakdown (${jobsList.length})'),
+                    const SizedBox(height: 8),
+                    ...jobsList.asMap().entries.map((entry) {
+                      final i = entry.key + 1;
+                      final j = entry.value;
+                      final jCustom = OrderFormHelpers.extractCustomFieldsList(j['custom_fields']);
+                      return Container(
+                        width: double.infinity,
+                        margin: const EdgeInsets.only(bottom: 8),
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFFAF6EE),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: AppTheme.border),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Job $i: ${j['woodwork_category']} • ${j['width_inches']}"×${j['height_inches']}" • Qty ${j['quantity'] ?? 1}',
+                              style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              '${j['wood_species']} • Frame ${j['frame_section']} • ${j['door_thickness']} • ${j['leaf_type']} • ${j['polish_shade']}',
+                              style: const TextStyle(fontSize: 11.5, color: AppTheme.textMuted),
+                            ),
+                            if ((j['carving_pattern'] ?? '').toString().trim().isNotEmpty)
+                              Text('Carving: ${j['carving_pattern']}', style: const TextStyle(fontSize: 11.5)),
+                            if ((j['hardware'] ?? '').toString().trim().isNotEmpty)
+                              Text('Hardware: ${j['hardware']}', style: const TextStyle(fontSize: 11.5)),
+                            if (jCustom.isNotEmpty)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 4),
+                                child: Wrap(
+                                  spacing: 6,
+                                  runSpacing: 4,
+                                  children: jCustom
+                                      .map((cf) => UiKit.iconChip(Icons.label_outline_rounded, '${cf['label']}: ${cf['value']}',
+                                          color: AppTheme.woodPrimary))
+                                      .toList(),
+                                ),
+                              ),
+                          ],
+                        ),
+                      );
+                    }),
+                    const SizedBox(height: 8),
+                  ],
+                  if (orderCustomFields.isNotEmpty) ...[
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: orderCustomFields
+                          .map((cf) => UiKit.iconChip(Icons.tune_rounded, '${cf['label']}: ${cf['value']}',
+                              color: AppTheme.info))
+                          .toList(),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
+                  if (jobSheetUrl.isNotEmpty) ...[
+                    OutlinedButton.icon(
+                      onPressed: () {
+                        final full = ApiService.instance.mediaUrl(jobSheetUrl);
+                        if (full.toLowerCase().endsWith('.pdf')) {
+                          launchUrl(Uri.parse(full), mode: LaunchMode.externalApplication);
+                        } else {
+                          UiKit.showFullImagePopup(context, imageUrl: full, title: 'Uploaded Job Sheet');
+                        }
+                      },
+                      icon: const Icon(Icons.description_rounded, size: 17),
+                      label: const Text('View Uploaded Job Sheet'),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
 
                   if (redAlertCount > 0) ...[
                     Container(
@@ -252,18 +338,18 @@ class _CustomerOrdersTabState extends State<CustomerOrdersTab> {
                     ),
                   ],
 
-                  // Process Dates & Notifications
-                  UiKit.sectionHeader(
-                    Icons.calendar_month_rounded,
-                    'Process Dates & Notifications',
-                    trailing: UiKit.iconChip(
-                      Icons.event_note_rounded,
-                      '$plannedCount/31 Set',
-                      color: AppTheme.woodPrimary,
+                  if (canSchedule) ...[
+                    // Process Dates & Notifications (Admin only)
+                    UiKit.sectionHeader(
+                      Icons.calendar_month_rounded,
+                      'Process Dates & Notifications',
+                      trailing: UiKit.iconChip(
+                        Icons.event_note_rounded,
+                        '$plannedCount/31 Set',
+                        color: AppTheme.woodPrimary,
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 10),
-                  if (canSchedule)
+                    const SizedBox(height: 10),
                     Row(
                       children: [
                         Expanded(
@@ -311,8 +397,9 @@ class _CustomerOrdersTabState extends State<CustomerOrdersTab> {
                           ),
                         ),
                       ],
-                    )
-                  else
+                    ),
+                    const SizedBox(height: 16),
+                  ] else if (role != 'sales' && plannedCount > 0) ...[
                     SizedBox(
                       width: double.infinity,
                       child: OutlinedButton.icon(
@@ -335,7 +422,8 @@ class _CustomerOrdersTabState extends State<CustomerOrdersTab> {
                         label: Text('View Process Dates & Alerts ($plannedCount Set)'),
                       ),
                     ),
-                  const SizedBox(height: 16),
+                    const SizedBox(height: 16),
+                  ],
 
                   // Production Team Member & Place (Read-only display)
                   UiKit.sectionHeader(Icons.engineering_rounded, 'Production Assignment & Place'),
@@ -616,6 +704,12 @@ class _CustomerOrdersTabState extends State<CustomerOrdersTab> {
                                               spacing: 6,
                                               runSpacing: 5,
                                               children: [
+                                                if ((o['branch_name'] ?? '').toString().isNotEmpty)
+                                                  UiKit.iconChip(Icons.store_mall_directory_rounded, '${o['branch_name']}',
+                                                      color: AppTheme.woodDark),
+                                                if ((int.tryParse('${o['job_count'] ?? 1}') ?? 1) > 1)
+                                                  UiKit.iconChip(Icons.layers_rounded, '${o['job_count']} Jobs',
+                                                      color: AppTheme.woodPrimary),
                                                 UiKit.iconChip(Icons.phone_rounded, '${o['customer_mobile']}', color: AppTheme.info),
                                                 UiKit.iconChip(Icons.forest_rounded, '${o['wood_species']}'),
                                                 UiKit.iconChip(UiKit.stageIcon(stage), '${o['current_stage_name']}',

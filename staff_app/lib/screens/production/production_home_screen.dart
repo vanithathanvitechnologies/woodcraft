@@ -413,6 +413,12 @@ class _ProductionHomeScreenState extends State<ProductionHomeScreen> with Single
                                             spacing: 6,
                                             runSpacing: 6,
                                             children: [
+                                              if ((j['branch_name'] ?? '').toString().isNotEmpty)
+                                                UiKit.iconChip(Icons.store_mall_directory_rounded, '${j['branch_name']}',
+                                                    color: AppTheme.woodDark),
+                                              if ((int.tryParse('${j['job_count'] ?? 1}') ?? 1) > 1)
+                                                UiKit.iconChip(Icons.layers_rounded, '${j['job_count']} Jobs',
+                                                    color: AppTheme.woodPrimary),
                                               UiKit.iconChip(Icons.forest_rounded, '${j['wood_species']}'),
                                               UiKit.iconChip(Icons.straighten_rounded, '${j['width_inches']}"×${j['height_inches']}"'),
                                               UiKit.iconChip(Icons.inventory_2_rounded, 'Qty ${j['quantity']}', color: AppTheme.info),

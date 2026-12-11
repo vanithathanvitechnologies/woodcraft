@@ -13,8 +13,35 @@ const PRODUCTION_STAGES = [
 
 const WOODWORK_CATEGORIES = [
     'Door',
+    'Window',
     'Wood Frames',
     'Hard Wood',
+];
+
+const DEFAULT_FRAME_SECTIONS = [
+    '4 x 3 inch',
+    '5 x 3 inch',
+    '5 x 3.5 inch',
+    '6 x 3.5 inch',
+    '6 x 4 inch',
+];
+
+const DEFAULT_DOOR_THICKNESSES = [
+    '1.25 inch (32mm)',
+    '1.5 inch (38mm)',
+    '1.75 inch (45mm)',
+    '2 inch (50mm)',
+];
+
+const DEFAULT_LEAF_TYPES = [
+    'Single Leaf',
+    'Double Leaf',
+];
+
+const DEFAULT_PRIORITIES = [
+    'Normal',
+    'High',
+    'Urgent',
 ];
 
 const WOOD_SPECIES = [

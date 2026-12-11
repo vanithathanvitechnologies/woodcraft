@@ -1,7 +1,176 @@
 <?php
 require_once __DIR__ . '/../helpers/notifications.php';
 require_once __DIR__ . '/../helpers/process_steps.php';
+require_once __DIR__ . '/../helpers/job_sheet_parser.php';
 require_once __DIR__ . '/pricing.php';
+require_once __DIR__ . '/master_settings.php';
+
+function sanitizeCustomFieldEntriesPhp($raw, bool $forWorkshop = false): array {
+    if (!is_array($raw)) return [];
+    $out = [];
+    foreach ($raw as $item) {
+        if (!is_array($item)) continue;
+        $label = trim((string)($item['label'] ?? ''));
+        $value = trim((string)($item['value'] ?? ''));
+        $fieldKey = trim((string)($item['field_key'] ?? ''));
+        $showInWorkshop = !array_key_exists('show_in_workshop', $item) || !empty($item['show_in_workshop']);
+        if ($forWorkshop && !$showInWorkshop) {
+            continue;
+        }
+        if ($label === '' && $fieldKey === '') continue;
+        if ($value === '') continue;
+        $out[] = [
+            'field_key' => $fieldKey,
+            'label' => $label !== '' ? $label : $fieldKey,
+            'value' => $value,
+            'show_in_workshop' => $showInWorkshop,
+        ];
+    }
+    return $out;
+}
+
+function getOrderJobsListPhp(PDO $pdo, array $order, bool $forWorkshop = false, bool $withDesigns = true): array {
+    $orderId = (int)($order['id'] ?? 0);
+    if ($orderId <= 0) return [];
+
+    $stmt = $pdo->prepare('SELECT * FROM order_jobs WHERE order_id = ? ORDER BY job_index ASC, id ASC');
+    $stmt->execute([$orderId]);
+    $rows = $stmt->fetchAll();
+
+    if (empty($rows)) {
+        // Backward compatibility for legacy single-job orders created prior to order_jobs table
+        $refIds = parseJsonField($order['reference_design_ids'] ?? null, []);
+        $refEls = parseJsonField($order['reference_elements'] ?? null, []);
+        $customFields = sanitizeCustomFieldEntriesPhp(
+            parseJsonField($order['custom_fields_json'] ?? null, []),
+            $forWorkshop
+        );
+        $single = [
+            'id' => null,
+            'order_id' => $orderId,
+            'job_index' => 1,
+            'job_code' => (string)($order['job_id'] ?? ('Order #' . $orderId)),
+            'woodwork_category' => (string)($order['woodwork_category'] ?? 'Door'),
+            'width_inches' => $order['width_inches'] ?? 36,
+            'height_inches' => $order['height_inches'] ?? 84,
+            'frame_section' => (string)($order['frame_section'] ?? '5 x 3 inch'),
+            'door_thickness' => (string)($order['door_thickness'] ?? '1.75 inch (45mm)'),
+            'leaf_type' => (string)($order['leaf_type'] ?? 'Single Leaf'),
+            'wood_species' => (string)($order['wood_species'] ?? 'Burma Teak'),
+            'carving_pattern' => (string)($order['carving_pattern'] ?? ''),
+            'polish_shade' => (string)($order['polish_shade'] ?? 'Natural Teak Matte'),
+            'hardware' => (string)($order['hardware'] ?? ''),
+            'quantity' => (int)($order['quantity'] ?? 1),
+            'custom_notes' => $forWorkshop ? '' : (string)($order['custom_notes'] ?? ''),
+            'workshop_notes' => (string)($order['workshop_notes'] ?? ''),
+            'custom_fields' => $customFields,
+            'reference_design_ids' => $refIds,
+            'reference_elements' => $refEls,
+            'ai_output_image_url' => (string)($order['ai_output_image_url'] ?? ''),
+        ];
+        if ($withDesigns) {
+            $single['reference_designs'] = $order['reference_designs'] ?? [];
+            $single = attachAiStyleGuideMetaPhp($single);
+        }
+        return [$single];
+    }
+
+    // Batch-fetch reference designs across all jobs in this order
+    $allRefIds = [];
+    foreach ($rows as $r) {
+        foreach (parseJsonField($r['reference_design_ids'] ?? null, []) as $did) {
+            $idInt = (int)$did;
+            if ($idInt > 0) $allRefIds[$idInt] = true;
+        }
+    }
+    $designsById = [];
+    if ($withDesigns && !empty($allRefIds)) {
+        $ids = array_keys($allRefIds);
+        $ph = implode(',', array_fill(0, count($ids), '?'));
+        $cols = $forWorkshop
+            ? 'id, title, category, carving_style, wood_species, image_url'
+            : 'id, title, category, wood_species, image_url';
+        $dStmt = $pdo->prepare("SELECT $cols FROM design_catalog WHERE id IN ($ph)");
+        $dStmt->execute($ids);
+        foreach ($dStmt->fetchAll() as $d) {
+            $designsById[(int)$d['id']] = $d;
+        }
+    }
+
+    $out = [];
+    foreach ($rows as $r) {
+        $refIds = parseJsonField($r['reference_design_ids'] ?? null, []);
+        $refEls = parseJsonField($r['reference_elements'] ?? null, []);
+        $customFields = sanitizeCustomFieldEntriesPhp(
+            parseJsonField($r['custom_fields_json'] ?? null, []),
+            $forWorkshop
+        );
+        $jobItem = [
+            'id' => (int)$r['id'],
+            'order_id' => $orderId,
+            'job_index' => (int)$r['job_index'],
+            'job_code' => (string)($r['job_code'] ?? ''),
+            'woodwork_category' => (string)$r['woodwork_category'],
+            'width_inches' => $r['width_inches'],
+            'height_inches' => $r['height_inches'],
+            'frame_section' => (string)$r['frame_section'],
+            'door_thickness' => (string)$r['door_thickness'],
+            'leaf_type' => (string)$r['leaf_type'],
+            'wood_species' => (string)$r['wood_species'],
+            'carving_pattern' => (string)($r['carving_pattern'] ?? ''),
+            'polish_shade' => (string)$r['polish_shade'],
+            'hardware' => (string)($r['hardware'] ?? ''),
+            'quantity' => (int)$r['quantity'],
+            'custom_notes' => $forWorkshop ? '' : (string)($r['custom_notes'] ?? ''),
+            'workshop_notes' => (string)($r['workshop_notes'] ?? ''),
+            'custom_fields' => $customFields,
+            'reference_design_ids' => $refIds,
+            'reference_elements' => $refEls,
+            'ai_output_image_url' => (string)($r['ai_output_image_url'] ?? ''),
+        ];
+        if ($withDesigns) {
+            $refDesigns = [];
+            foreach ($refIds as $did) {
+                $idInt = (int)$did;
+                if (isset($designsById[$idInt])) {
+                    $refDesigns[] = $designsById[$idInt];
+                }
+            }
+            $jobItem['reference_designs'] = $refDesigns;
+            $jobItem = attachAiStyleGuideMetaPhp($jobItem);
+        }
+        $out[] = $jobItem;
+    }
+    return $out;
+}
+
+function getOrderJobsMapPhp(PDO $pdo, array $orderIds, bool $forWorkshop = false): array {
+    $ids = array_values(array_unique(array_filter(array_map('intval', $orderIds), fn($v) => $v > 0)));
+    if (empty($ids)) return [];
+    $ph = implode(',', array_fill(0, count($ids), '?'));
+    $stmt = $pdo->prepare("SELECT * FROM order_jobs WHERE order_id IN ($ph) ORDER BY order_id ASC, job_index ASC, id ASC");
+    $stmt->execute($ids);
+    $map = [];
+    foreach ($stmt->fetchAll() as $r) {
+        $oid = (int)$r['order_id'];
+        $r['id'] = (int)$r['id'];
+        $r['order_id'] = $oid;
+        $r['job_index'] = (int)$r['job_index'];
+        $r['quantity'] = (int)$r['quantity'];
+        $r['reference_design_ids'] = parseJsonField($r['reference_design_ids'] ?? null, []);
+        $r['reference_elements'] = parseJsonField($r['reference_elements'] ?? null, []);
+        $r['custom_fields'] = sanitizeCustomFieldEntriesPhp(
+            parseJsonField($r['custom_fields_json'] ?? null, []),
+            $forWorkshop
+        );
+        if ($forWorkshop) {
+            $r['custom_notes'] = '';
+        }
+        unset($r['custom_fields_json']);
+        $map[$oid][] = $r;
+    }
+    return $map;
+}
 
 function attachOrderRelationsPhp(PDO $pdo, array $order): array {
     $refIds = parseJsonField($order['reference_design_ids'] ?? null, []);
@@ -34,6 +203,12 @@ function attachOrderRelationsPhp(PDO $pdo, array $order): array {
     $order['reference_design_ids'] = $refIds;
     $order['reference_elements'] = parseJsonField($order['reference_elements'] ?? null, []);
     $order['reference_designs'] = $refDesigns;
+    $order['custom_fields'] = sanitizeCustomFieldEntriesPhp(
+        parseJsonField($order['custom_fields_json'] ?? null, []),
+        false
+    );
+    $order['jobs'] = getOrderJobsListPhp($pdo, $order, false, true);
+    $order['job_count'] = count($order['jobs']);
     $order['stage_history'] = $hStmt->fetchAll();
     $order['progress_photos'] = $pStmt->fetchAll();
     $order['process_steps'] = getOrderProcessStepsPhp($pdo, (int)$order['id'], false, $order);
@@ -67,6 +242,112 @@ function handleOrdersRoutes(string $method, array $segments): void {
     $isSales = ((string)($authUser['role'] ?? '') === 'sales');
     $authUserId = (int)$authUser['id'];
     $pdo = getDb();
+
+    // POST /api/orders/parse-job-sheet — Upload Job Sheet (PDF/Image/Text) and extract Customer + Multi-Job Order Details
+    if ($method === 'POST' && ($segments[0] ?? '') === 'parse-job-sheet') {
+        $masterSettings = getMasterSettingsPhp($pdo, false, false);
+        $isMultipart = !empty($_POST) || !empty($_FILES);
+        $body = $isMultipart ? $_POST : getJsonBody();
+
+        $clientExtractedText = trim((string)($body['extracted_text'] ?? $body['raw_text'] ?? ''));
+        $jobSheetUrl = '';
+        $savedAbsPath = '';
+        $ext = '';
+        $mimeType = '';
+
+        if (!empty($_FILES['file']) && ($_FILES['file']['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_OK) {
+            $origName = (string)($_FILES['file']['name'] ?? 'jobsheet.pdf');
+            $ext = strtolower(pathinfo($origName, PATHINFO_EXTENSION) ?: 'bin');
+            $allowed = ['pdf', 'jpg', 'jpeg', 'png', 'webp', 'bmp', 'tif', 'tiff', 'txt', 'csv'];
+            if (!in_array($ext, $allowed, true)) {
+                jsonResponse(['success' => false, 'message' => 'Unsupported job sheet file type. Upload PDF, Image (JPG/PNG/WebP), or TXT/CSV.'], 400);
+            }
+            $targetDir = dirname(__DIR__) . '/uploads/job-sheets';
+            if (!is_dir($targetDir)) {
+                mkdir($targetDir, 0755, true);
+            }
+            $fname = 'jobsheet-' . time() . '-' . random_int(1000, 9999) . '.' . $ext;
+            $savedAbsPath = "$targetDir/$fname";
+            if (!move_uploaded_file($_FILES['file']['tmp_name'], $savedAbsPath)) {
+                jsonResponse(['success' => false, 'message' => 'Failed to save uploaded job sheet'], 500);
+            }
+            $jobSheetUrl = "/uploads/job-sheets/$fname";
+            $mimeMap = [
+                'pdf' => 'application/pdf',
+                'jpg' => 'image/jpeg',
+                'jpeg' => 'image/jpeg',
+                'png' => 'image/png',
+                'webp' => 'image/webp',
+                'bmp' => 'image/bmp',
+                'tif' => 'image/tiff',
+                'tiff' => 'image/tiff',
+                'txt' => 'text/plain',
+                'csv' => 'text/csv',
+            ];
+            $mimeType = $mimeMap[$ext] ?? 'application/octet-stream';
+        } elseif ($clientExtractedText === '') {
+            jsonResponse(['success' => false, 'message' => 'Please upload a Job Sheet file (PDF/Image) or paste Job Sheet text'], 400);
+        }
+
+        $extracted = null;
+        $methodUsed = 'text_parser';
+        $rawText = $clientExtractedText;
+
+        // 1. Try Gemini Vision / Multimodal AI first if API key is configured & file was uploaded
+        $geminiKey = getEffectiveGeminiApiKeyPhp($pdo);
+        if ($savedAbsPath !== '' && $geminiKey !== '' && in_array($ext, ['pdf', 'jpg', 'jpeg', 'png', 'webp'], true)) {
+            $geminiRes = tryParseJobSheetWithGeminiPhp($savedAbsPath, $mimeType, $geminiKey, $masterSettings, $clientExtractedText);
+            if ($geminiRes !== null) {
+                $extracted = $geminiRes;
+                $methodUsed = 'gemini_vision';
+                if ($rawText === '' && !empty($geminiRes['raw_text'])) {
+                    $rawText = (string)$geminiRes['raw_text'];
+                }
+            }
+        }
+
+        // 2. Fallback to text extraction (client PDF text, pdftotext, pure PHP PDF, tesseract OCR, or TXT/CSV)
+        if ($extracted === null) {
+            if ($rawText === '' && $savedAbsPath !== '') {
+                $rawText = extractTextWithSystemToolsPhp($savedAbsPath, $ext);
+                if ($rawText !== '') {
+                    $methodUsed = in_array($ext, ['jpg', 'jpeg', 'png', 'webp', 'bmp', 'tif', 'tiff'], true)
+                        ? 'tesseract_ocr'
+                        : 'pdf_text_parser';
+                }
+            } elseif ($rawText !== '' && $ext === 'pdf') {
+                $methodUsed = 'pdf_text_parser';
+            }
+
+            if (trim($rawText) !== '') {
+                $extracted = parseJobSheetTextHeuristicPhp($rawText, $masterSettings);
+            } else {
+                $methodUsed = 'attachment_only';
+                $extracted = normalizeExtractedJobSheetPayloadPhp([
+                    'customer' => [],
+                    'order' => [],
+                    'jobs' => [[]],
+                ], $masterSettings);
+            }
+        }
+
+        $note = match ($methodUsed) {
+            'gemini_vision' => 'Extracted customer & job details automatically using Gemini Vision OCR.',
+            'tesseract_ocr' => 'Extracted customer & job details from Job Sheet image using OCR.',
+            'pdf_text_parser' => 'Extracted customer & job details from Job Sheet PDF.',
+            'text_parser' => 'Extracted customer & job details from Job Sheet text.',
+            default => 'Job Sheet attached! Automatic text was not readable from this scanned/handwritten image (configure Gemini API Key in Admin Master Settings for AI image OCR, or verify/fill fields below).',
+        };
+
+        jsonResponse([
+            'success' => true,
+            'job_sheet_url' => $jobSheetUrl,
+            'extraction_method' => $methodUsed,
+            'confidence_note' => $note,
+            'raw_text' => $rawText,
+            'extracted' => $extracted,
+        ]);
+    }
 
     // POST /api/orders/estimate
     if ($method === 'POST' && ($segments[0] ?? '') === 'estimate') {
@@ -367,9 +648,9 @@ function handleOrdersRoutes(string $method, array $segments): void {
         }
 
         if (!empty($_GET['search'])) {
-            $sql .= ' AND (o.job_id LIKE ? OR c.name LIKE ? OR c.mobile LIKE ? OR o.woodwork_category LIKE ? OR o.wood_species LIKE ? OR o.production_place LIKE ? OR pu.name LIKE ?)';
+            $sql .= ' AND (o.job_id LIKE ? OR o.branch_name LIKE ? OR c.name LIKE ? OR c.mobile LIKE ? OR o.woodwork_category LIKE ? OR o.wood_species LIKE ? OR o.production_place LIKE ? OR pu.name LIKE ?)';
             $like = '%' . trim($_GET['search']) . '%';
-            array_push($params, $like, $like, $like, $like, $like, $like, $like);
+            array_push($params, $like, $like, $like, $like, $like, $like, $like, $like);
         }
         if (!empty($_GET['stage']) && $_GET['stage'] !== 'all') {
             $sql .= ' AND o.current_stage = ?';
@@ -410,6 +691,7 @@ function handleOrdersRoutes(string $method, array $segments): void {
 
         syncDeliveryNotificationsPhp($pdo);
         $alertMap = getOrderRedAlertMapPhp($pdo, array_column($rows, 'id'));
+        $jobsMap = getOrderJobsMapPhp($pdo, array_column($rows, 'id'), false);
         $redAlertOnly = ($_GET['red_alert_only'] ?? '') === 'true';
 
         $today = date('Y-m-d');
@@ -417,6 +699,39 @@ function handleOrdersRoutes(string $method, array $segments): void {
         foreach ($rows as $r) {
             $r['reference_design_ids'] = parseJsonField($r['reference_design_ids'] ?? null, []);
             $r['reference_elements'] = parseJsonField($r['reference_elements'] ?? null, []);
+            $r['custom_fields'] = sanitizeCustomFieldEntriesPhp(
+                parseJsonField($r['custom_fields_json'] ?? null, []),
+                false
+            );
+            $oid = (int)$r['id'];
+            if (!empty($jobsMap[$oid])) {
+                $r['jobs'] = $jobsMap[$oid];
+            } else {
+                $r['jobs'] = [[
+                    'id' => null,
+                    'order_id' => $oid,
+                    'job_index' => 1,
+                    'job_code' => (string)($r['job_id'] ?? ''),
+                    'woodwork_category' => (string)($r['woodwork_category'] ?? 'Door'),
+                    'width_inches' => $r['width_inches'] ?? 36,
+                    'height_inches' => $r['height_inches'] ?? 84,
+                    'frame_section' => (string)($r['frame_section'] ?? '5 x 3 inch'),
+                    'door_thickness' => (string)($r['door_thickness'] ?? '1.75 inch (45mm)'),
+                    'leaf_type' => (string)($r['leaf_type'] ?? 'Single Leaf'),
+                    'wood_species' => (string)($r['wood_species'] ?? 'Burma Teak'),
+                    'carving_pattern' => (string)($r['carving_pattern'] ?? ''),
+                    'polish_shade' => (string)($r['polish_shade'] ?? 'Natural Teak Matte'),
+                    'hardware' => (string)($r['hardware'] ?? ''),
+                    'quantity' => (int)($r['quantity'] ?? 1),
+                    'custom_notes' => (string)($r['custom_notes'] ?? ''),
+                    'workshop_notes' => (string)($r['workshop_notes'] ?? ''),
+                    'custom_fields' => $r['custom_fields'],
+                    'reference_design_ids' => $r['reference_design_ids'],
+                    'reference_elements' => $r['reference_elements'],
+                    'ai_output_image_url' => (string)($r['ai_output_image_url'] ?? ''),
+                ]];
+            }
+            $r['job_count'] = count($r['jobs']);
             $stageNum = (int)$r['current_stage'];
             $isPending = $stageNum < 8;
             $isReached = $isPending && ($r['expected_delivery_date'] <= $today);
@@ -468,9 +783,10 @@ function handleOrdersRoutes(string $method, array $segments): void {
     // POST /api/orders
     if ($method === 'POST' && $id === null) {
         $body = getJsonBody();
+        ensureMasterSettingsAndBranchesPhp($pdo);
         $pdo->beginTransaction();
         try {
-            $customerId = $body['customer_id'] ?? null;
+            $customerId = !empty($body['customer_id']) ? (int)$body['customer_id'] : null;
             if (!$customerId) {
                 $custName = trim((string)($body['customer_name'] ?? ''));
                 $cleanMobile = preg_replace('/\D/', '', (string)($body['customer_mobile'] ?? ''));
@@ -493,13 +809,118 @@ function handleOrdersRoutes(string $method, array $segments): void {
                     $cIns->execute([$custName, $cleanMobile, $address, $authUser['id']]);
                     $customerId = (int)$pdo->lastInsertId();
                 }
+            } else {
+                // Verify existing customer exists (and optionally update delivery address if explicitly provided)
+                $cChk = $pdo->prepare('SELECT id, delivery_address FROM customers WHERE id = ? LIMIT 1');
+                $cChk->execute([$customerId]);
+                $custRow = $cChk->fetch();
+                if (!$custRow) {
+                    $pdo->rollBack();
+                    jsonResponse(['success' => false, 'message' => 'Selected customer not found'], 404);
+                }
+                if (array_key_exists('delivery_address', $body) && trim((string)$body['delivery_address']) !== '') {
+                    $pdo->prepare('UPDATE customers SET delivery_address = ? WHERE id = ?')
+                        ->execute([trim((string)$body['delivery_address']), $customerId]);
+                }
+            }
+
+            // Resolve Branch & Per-Branch Order ID Prefix
+            $branchId = !empty($body['branch_id']) ? (int)$body['branch_id'] : null;
+            $branchName = null;
+            $orderPrefix = 'SUW';
+            if ($branchId !== null) {
+                $bStmt = $pdo->prepare('SELECT id, name, order_prefix FROM branches WHERE id = ? LIMIT 1');
+                $bStmt->execute([$branchId]);
+                $bRow = $bStmt->fetch();
+                if ($bRow) {
+                    $branchId = (int)$bRow['id'];
+                    $branchName = (string)$bRow['name'];
+                    $normPfx = normalizeBranchOrderPrefixPhp((string)$bRow['order_prefix']);
+                    if ($normPfx !== '') {
+                        $orderPrefix = $normPfx;
+                    }
+                } else {
+                    $branchId = null;
+                }
+            } else {
+                $defBranch = $pdo->query('SELECT id, name, order_prefix FROM branches WHERE is_active = 1 ORDER BY sort_order ASC, id ASC LIMIT 1')->fetch();
+                if ($defBranch) {
+                    $branchId = (int)$defBranch['id'];
+                    $branchName = (string)$defBranch['name'];
+                    $normPfx = normalizeBranchOrderPrefixPhp((string)$defBranch['order_prefix']);
+                    if ($normPfx !== '') {
+                        $orderPrefix = $normPfx;
+                    }
+                }
             }
 
             $year = date('Y');
             $cntStmt = $pdo->prepare("SELECT COALESCE(MAX(CAST(SUBSTRING_INDEX(job_id, '-', -1) AS UNSIGNED)), 0) AS max_num FROM orders WHERE job_id LIKE ?");
-            $cntStmt->execute(["SUW-$year-%"]);
+            $cntStmt->execute(["$orderPrefix-$year-%"]);
             $nextNum = ((int)($cntStmt->fetch()['max_num'] ?? 0)) + 1;
-            $jobId = sprintf('SUW-%s-%04d', $year, $nextNum);
+            $jobId = sprintf('%s-%s-%04d', $orderPrefix, $year, $nextNum);
+            $uniqChk = $pdo->prepare('SELECT id FROM orders WHERE job_id = ? LIMIT 1');
+            while (true) {
+                $uniqChk->execute([$jobId]);
+                if (!$uniqChk->fetch()) break;
+                $nextNum++;
+                $jobId = sprintf('%s-%s-%04d', $orderPrefix, $year, $nextNum);
+            }
+
+            // Normalize Jobs array (multi-job order OR single-job fallback)
+            $rawJobs = is_array($body['jobs'] ?? null) && count($body['jobs']) > 0 ? $body['jobs'] : [$body];
+            $normalizedJobs = [];
+            foreach ($rawJobs as $idx => $j) {
+                if (!is_array($j)) continue;
+                $jNotes = trim((string)($j['custom_notes'] ?? ''));
+                $jWNotes = trim((string)($j['workshop_notes'] ?? $jNotes));
+                $jCustomFields = sanitizeCustomFieldEntriesPhp($j['custom_fields'] ?? [], false);
+                $normalizedJobs[] = [
+                    'job_index' => count($normalizedJobs) + 1,
+                    'woodwork_category' => trim((string)($j['woodwork_category'] ?? 'Door')) ?: 'Door',
+                    'width_inches' => (float)($j['width_inches'] ?? 36),
+                    'height_inches' => (float)($j['height_inches'] ?? 84),
+                    'frame_section' => trim((string)($j['frame_section'] ?? '5 x 3 inch')) ?: '5 x 3 inch',
+                    'door_thickness' => trim((string)($j['door_thickness'] ?? '1.75 inch (45mm)')) ?: '1.75 inch (45mm)',
+                    'leaf_type' => trim((string)($j['leaf_type'] ?? 'Single Leaf')) ?: 'Single Leaf',
+                    'wood_species' => trim((string)($j['wood_species'] ?? 'Burma Teak')) ?: 'Burma Teak',
+                    'carving_pattern' => trim((string)($j['carving_pattern'] ?? '')),
+                    'polish_shade' => trim((string)($j['polish_shade'] ?? 'Natural Teak Matte')) ?: 'Natural Teak Matte',
+                    'hardware' => trim((string)($j['hardware'] ?? '')),
+                    'quantity' => max(1, (int)($j['quantity'] ?? 1)),
+                    'custom_notes' => $jNotes,
+                    'workshop_notes' => $jWNotes,
+                    'custom_fields' => $jCustomFields,
+                    'reference_design_ids' => is_array($j['reference_design_ids'] ?? null) ? $j['reference_design_ids'] : [],
+                    'reference_elements' => is_array($j['reference_elements'] ?? null) ? $j['reference_elements'] : [],
+                    'ai_output_image_url' => trim((string)($j['ai_output_image_url'] ?? '')),
+                ];
+            }
+            if (empty($normalizedJobs)) {
+                $pdo->rollBack();
+                jsonResponse(['success' => false, 'message' => 'At least one job item is required in an order'], 400);
+            }
+
+            $primaryJob = $normalizedJobs[0];
+            $totalQty = 0;
+            $uniqueCats = [];
+            $primaryImage = '';
+            foreach ($normalizedJobs as $nj) {
+                $totalQty += (int)$nj['quantity'];
+                if (!in_array($nj['woodwork_category'], $uniqueCats, true)) {
+                    $uniqueCats[] = $nj['woodwork_category'];
+                }
+                if ($primaryImage === '' && $nj['ai_output_image_url'] !== '') {
+                    $primaryImage = $nj['ai_output_image_url'];
+                }
+            }
+            $summaryCategory = count($uniqueCats) === 1
+                ? $uniqueCats[0]
+                : substr(implode(' + ', $uniqueCats), 0, 95);
+            $jobCount = count($normalizedJobs);
+
+            $orderCustomFields = sanitizeCustomFieldEntriesPhp($body['custom_fields'] ?? [], false);
+            $jobSheetUrl = trim((string)($body['job_sheet_url'] ?? ''));
 
             $total = (float)($body['total_cost'] ?? 0);
             $advance = (float)($body['advance_amount'] ?? 0);
@@ -509,40 +930,46 @@ function handleOrdersRoutes(string $method, array $segments): void {
 
             $ins = $pdo->prepare(
                 'INSERT INTO orders (
-                  job_id, customer_id, sales_user_id,
+                  job_id, branch_id, branch_name, customer_id, sales_user_id,
                   woodwork_category, width_inches, height_inches, frame_section, door_thickness,
-                  leaf_type, wood_species, carving_pattern, polish_shade, hardware, quantity,
-                  custom_notes, workshop_notes, reference_design_ids, reference_elements, ai_output_image_url,
+                  leaf_type, wood_species, carving_pattern, polish_shade, hardware, quantity, job_count,
+                  custom_notes, workshop_notes, custom_fields_json,
+                  reference_design_ids, reference_elements, ai_output_image_url, job_sheet_url,
                   total_cost, advance_amount, balance_amount,
                   expected_delivery_date, priority, current_stage, current_stage_name, is_dispatched,
                   assigned_production_user_id, production_place
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)'
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)'
             );
             $ins->execute([
                 $jobId,
+                $branchId,
+                $branchName,
                 $customerId,
                 $authUser['id'],
-                $body['woodwork_category'] ?? 'Door',
-                (float)($body['width_inches'] ?? 36),
-                (float)($body['height_inches'] ?? 84),
-                $body['frame_section'] ?? '5 x 3 inch',
-                $body['door_thickness'] ?? '1.75 inch (45mm)',
-                $body['leaf_type'] ?? 'Single Leaf',
-                $body['wood_species'] ?? 'Burma Teak',
-                $body['carving_pattern'] ?? 'Royal Lotus & Pillar',
-                $body['polish_shade'] ?? 'Natural Teak Matte',
-                $body['hardware'] ?? 'Antique Brass Handle & Mortise Lock',
-                max(1, (int)($body['quantity'] ?? 1)),
-                $body['custom_notes'] ?? '',
-                $body['workshop_notes'] ?? ($body['custom_notes'] ?? ''),
-                json_encode($body['reference_design_ids'] ?? []),
-                json_encode($body['reference_elements'] ?? []),
-                $body['ai_output_image_url'] ?? '',
+                $summaryCategory,
+                $primaryJob['width_inches'],
+                $primaryJob['height_inches'],
+                $primaryJob['frame_section'],
+                $primaryJob['door_thickness'],
+                $primaryJob['leaf_type'],
+                $primaryJob['wood_species'],
+                $primaryJob['carving_pattern'],
+                $primaryJob['polish_shade'],
+                $primaryJob['hardware'],
+                $totalQty,
+                $jobCount,
+                $primaryJob['custom_notes'],
+                $primaryJob['workshop_notes'],
+                json_encode($orderCustomFields, JSON_UNESCAPED_UNICODE),
+                json_encode($primaryJob['reference_design_ids']),
+                json_encode($primaryJob['reference_elements'], JSON_UNESCAPED_UNICODE),
+                $primaryImage,
+                $jobSheetUrl !== '' ? $jobSheetUrl : null,
                 $total,
                 $advance,
                 $balance,
                 $delivery,
-                $body['priority'] ?? 'Normal',
+                trim((string)($body['priority'] ?? 'Normal')) ?: 'Normal',
                 getStageName(1),
                 $isDispatched,
                 !empty($body['assigned_production_user_id']) ? (int)$body['assigned_production_user_id'] : null,
@@ -550,12 +977,48 @@ function handleOrdersRoutes(string $method, array $segments): void {
             ]);
             $orderId = (int)$pdo->lastInsertId();
 
+            $jobIns = $pdo->prepare(
+                'INSERT INTO order_jobs (
+                  order_id, job_index, job_code, woodwork_category,
+                  width_inches, height_inches, frame_section, door_thickness,
+                  leaf_type, wood_species, carving_pattern, polish_shade, hardware, quantity,
+                  custom_notes, workshop_notes, custom_fields_json,
+                  reference_design_ids, reference_elements, ai_output_image_url
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+            );
+            foreach ($normalizedJobs as $nj) {
+                $subCode = $jobCount > 1 ? ($jobId . '-' . $nj['job_index']) : $jobId;
+                $jobIns->execute([
+                    $orderId,
+                    $nj['job_index'],
+                    $subCode,
+                    $nj['woodwork_category'],
+                    $nj['width_inches'],
+                    $nj['height_inches'],
+                    $nj['frame_section'],
+                    $nj['door_thickness'],
+                    $nj['leaf_type'],
+                    $nj['wood_species'],
+                    $nj['carving_pattern'],
+                    $nj['polish_shade'],
+                    $nj['hardware'],
+                    $nj['quantity'],
+                    $nj['custom_notes'],
+                    $nj['workshop_notes'],
+                    json_encode($nj['custom_fields'], JSON_UNESCAPED_UNICODE),
+                    json_encode($nj['reference_design_ids']),
+                    json_encode($nj['reference_elements'], JSON_UNESCAPED_UNICODE),
+                    $nj['ai_output_image_url'],
+                ]);
+            }
+
             $pdo->prepare('INSERT INTO order_stage_history (order_id, stage_number, stage_name, updated_by, notes) VALUES (?, 1, ?, ?, ?)')
                 ->execute([
                     $orderId,
                     getStageName(1),
                     $authUser['id'],
-                    $isDispatched ? 'Order confirmed and dispatched to Production Workshop' : 'Order confirmed and saved',
+                    ($isDispatched ? 'Order confirmed and dispatched to Production Workshop' : 'Order confirmed and saved')
+                        . ($jobCount > 1 ? " ($jobCount jobs, Total Qty: $totalQty)" : ''),
                 ]);
 
             $pdo->commit();

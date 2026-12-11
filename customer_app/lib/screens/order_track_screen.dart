@@ -434,51 +434,117 @@ class _OrderTrackScreenState extends State<OrderTrackScreen> {
             ),
             const SizedBox(height: 14),
 
-            // Icon-Referenced Specification Grid
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: _border),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _sectionTitle(Icons.architecture_rounded, 'Door & Woodwork Specs'),
-                  const SizedBox(height: 12),
-                  LayoutBuilder(
-                    builder: (ctx, constraints) {
-                      final cols = constraints.maxWidth > 720 ? 4 : 2;
-                      return GridView(
-                        shrinkWrap: true,
-                        physics: const NeverScrollableScrollPhysics(),
-                        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                          crossAxisCount: cols,
-                          mainAxisExtent: 80,
-                          crossAxisSpacing: 10,
-                          mainAxisSpacing: 10,
-                        ),
-                        children: [
-                          _specTile(Icons.door_front_door_rounded, 'Category', '${o['woodwork_category']}'),
-                          _specTile(Icons.straighten_rounded, 'Dimensions', '${o['width_inches']}" × ${o['height_inches']}"'),
-                          _specTile(Icons.forest_rounded, 'Wood Species', '${o['wood_species']}'),
-                          _specTile(Icons.palette_rounded, 'Polish Shade', '${o['polish_shade']}'),
-                          _specTile(Icons.crop_square_rounded, 'Frame Section', '${o['frame_section']}'),
-                          _specTile(Icons.layers_rounded, 'Thickness', '${o['door_thickness']}'),
-                          _specTile(Icons.view_column_rounded, 'Leaf Type', '${o['leaf_type']}'),
-                          _specTile(Icons.inventory_2_rounded, 'Quantity', '${o['quantity']} Unit(s)'),
-                        ],
-                      );
-                    },
+            // Icon-Referenced Specification Grid (Multi-Job Aware)
+            ...(() {
+              final rawJobs = o['jobs'];
+              final jobsList = (rawJobs is List && rawJobs.isNotEmpty)
+                  ? rawJobs.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList()
+                  : [o];
+              final branchName = (o['branch_name'] ?? '').toString().trim();
+              final customFieldsRaw = o['custom_fields'];
+              final orderCustomFields = (customFieldsRaw is List)
+                  ? customFieldsRaw.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList()
+                  : <Map<String, dynamic>>[];
+
+              return [
+                Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: _border),
                   ),
-                  const SizedBox(height: 10),
-                  _specTile(Icons.auto_awesome_rounded, 'Carving Pattern', '${o['carving_pattern'] ?? '-'}'),
-                  const SizedBox(height: 8),
-                  _specTile(Icons.vpn_key_rounded, 'Hardware & Locks', '${o['hardware'] ?? '-'}'),
-                ],
-              ),
-            ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _sectionTitle(
+                        Icons.architecture_rounded,
+                        jobsList.length > 1 ? 'Woodwork Specs (${jobsList.length} Jobs)' : 'Door & Woodwork Specs',
+                      ),
+                      if (branchName.isNotEmpty) ...[
+                        const SizedBox(height: 6),
+                        _statusChip(Icons.store_mall_directory_rounded, 'Branch: $branchName', _woodPrimary),
+                      ],
+                      const SizedBox(height: 12),
+                      if (jobsList.length <= 1) ...[
+                        LayoutBuilder(
+                          builder: (ctx, constraints) {
+                            final cols = constraints.maxWidth > 720 ? 4 : 2;
+                            return GridView(
+                              shrinkWrap: true,
+                              physics: const NeverScrollableScrollPhysics(),
+                              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                                crossAxisCount: cols,
+                                mainAxisExtent: 80,
+                                crossAxisSpacing: 10,
+                                mainAxisSpacing: 10,
+                              ),
+                              children: [
+                                _specTile(Icons.door_front_door_rounded, 'Category', '${o['woodwork_category']}'),
+                                _specTile(Icons.straighten_rounded, 'Dimensions', '${o['width_inches']}" × ${o['height_inches']}"'),
+                                _specTile(Icons.forest_rounded, 'Wood Species', '${o['wood_species']}'),
+                                _specTile(Icons.palette_rounded, 'Polish Shade', '${o['polish_shade']}'),
+                                _specTile(Icons.crop_square_rounded, 'Frame Section', '${o['frame_section']}'),
+                                _specTile(Icons.layers_rounded, 'Thickness', '${o['door_thickness']}'),
+                                _specTile(Icons.view_column_rounded, 'Leaf Type', '${o['leaf_type']}'),
+                                _specTile(Icons.inventory_2_rounded, 'Quantity', '${o['quantity']} Unit(s)'),
+                              ],
+                            );
+                          },
+                        ),
+                        const SizedBox(height: 10),
+                        _specTile(Icons.auto_awesome_rounded, 'Carving Pattern', '${o['carving_pattern'] ?? '-'}'),
+                        const SizedBox(height: 8),
+                        _specTile(Icons.vpn_key_rounded, 'Hardware & Locks', '${o['hardware'] ?? '-'}'),
+                      ] else ...[
+                        ...jobsList.asMap().entries.map((entry) {
+                          final idx = entry.key + 1;
+                          final j = entry.value;
+                          return Container(
+                            width: double.infinity,
+                            margin: const EdgeInsets.only(bottom: 10),
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFFAF6EE),
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(color: _border),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Job #$idx • ${j['woodwork_category']} (${j['width_inches']}" × ${j['height_inches']}") • Qty ${j['quantity'] ?? 1}',
+                                  style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5, color: _woodDark),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  '${j['wood_species']} • ${j['frame_section']} • ${j['door_thickness']} • ${j['leaf_type']} • ${j['polish_shade']}',
+                                  style: const TextStyle(fontSize: 12, color: Colors.black54),
+                                ),
+                                if ((j['carving_pattern'] ?? '').toString().trim().isNotEmpty)
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: 4),
+                                    child: Text('Carving: ${j['carving_pattern']}', style: const TextStyle(fontSize: 12)),
+                                  ),
+                              ],
+                            ),
+                          );
+                        }),
+                      ],
+                      ...orderCustomFields.map((cf) {
+                        final lbl = (cf['label'] ?? cf['field_key'] ?? '').toString().trim();
+                        final val = (cf['value'] ?? '').toString().trim();
+                        if (lbl.isEmpty || val.isEmpty) return const SizedBox.shrink();
+                        return Padding(
+                          padding: const EdgeInsets.only(top: 8),
+                          child: _specTile(Icons.tune_rounded, lbl, val),
+                        );
+                      }),
+                    ],
+                  ),
+                ),
+              ];
+            })(),
 
             if (photos.isNotEmpty) ...[
               const SizedBox(height: 14),

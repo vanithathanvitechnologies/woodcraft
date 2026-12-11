@@ -290,6 +290,8 @@ export default function OrdersPage() {
                     <div style={{ flex: 1, minWidth: 260, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, fontSize: 13.5 }}>
                       <div><strong>Customer:</strong> {selectedOrder.customer_name}</div>
                       <div><strong>Mobile:</strong> {selectedOrder.customer_mobile}</div>
+                      <div><strong>Branch:</strong> {selectedOrder.branch_name || '—'}</div>
+                      <div><strong>Jobs in Order:</strong> {selectedOrder.job_count || (selectedOrder.jobs || []).length || 1} (Total Qty {selectedOrder.quantity})</div>
                       <div style={{ gridColumn: '1 / -1' }}><strong>Address:</strong> {selectedOrder.customer_address || '—'}</div>
                       <div><strong>Category:</strong> {selectedOrder.woodwork_category}</div>
                       <div><strong>Wood:</strong> {selectedOrder.wood_species}</div>
@@ -303,8 +305,116 @@ export default function OrdersPage() {
                       <div><strong>Delivery Date:</strong> {selectedOrder.expected_delivery_date}</div>
                       <div><strong>Total Agreed:</strong> {Number(selectedOrder.total_cost) > 0 ? formatINR(selectedOrder.total_cost) : 'Not Set'}</div>
                       <div><strong>Advance / Balance:</strong> {Number(selectedOrder.total_cost) > 0 ? `${formatINR(selectedOrder.advance_amount)} / ${formatINR(selectedOrder.balance_amount)}` : '—'}</div>
+                      {(selectedOrder.custom_fields || []).map((cf, idx) => (
+                        <div key={`ocf_${idx}`}><strong>{cf.label}:</strong> {cf.value}</div>
+                      ))}
+                      {selectedOrder.job_sheet_url && (
+                        <div style={{ gridColumn: '1 / -1', marginTop: 4 }}>
+                          <a
+                            href={mediaUrl(selectedOrder.job_sheet_url)}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="btn btn-outline btn-sm"
+                          >
+                            📄 View Uploaded Job Sheet
+                          </a>
+                        </div>
+                      )}
                     </div>
                   </div>
+
+                  {/* Multi-Job Breakdown (if order contains 1 or more jobs) */}
+                  {Array.isArray(selectedOrder.jobs) && selectedOrder.jobs.length > 0 && (
+                    <div
+                      style={{
+                        padding: 14,
+                        borderRadius: 10,
+                        background: '#faf6f0',
+                        border: '1px solid #e6dfd5',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 10,
+                      }}
+                    >
+                      <h4 style={{ margin: 0, color: '#3b210e' }}>
+                        Order Jobs Breakdown ({selectedOrder.jobs.length} {selectedOrder.jobs.length === 1 ? 'Job' : 'Jobs'})
+                      </h4>
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(290px, 1fr))', gap: 10 }}>
+                        {selectedOrder.jobs.map((job, jIdx) => (
+                          <div
+                            key={job.id || jIdx}
+                            style={{
+                              background: '#fff',
+                              border: '1px solid #e6dfd5',
+                              borderRadius: 10,
+                              padding: 12,
+                              display: 'flex',
+                              gap: 10,
+                              alignItems: 'flex-start',
+                            }}
+                          >
+                            {job.ai_output_image_url ? (
+                              <img
+                                src={mediaUrl(job.ai_output_image_url)}
+                                alt={job.job_code || `Job ${jIdx + 1}`}
+                                style={{
+                                  width: 58,
+                                  height: 80,
+                                  objectFit: 'contain',
+                                  background: '#fff',
+                                  borderRadius: 6,
+                                  border: '1px solid #eee',
+                                  cursor: 'zoom-in',
+                                }}
+                                onClick={() =>
+                                  setLightboxImage({
+                                    url: mediaUrl(job.ai_output_image_url),
+                                    title: `${job.job_code || `Job #${jIdx + 1}`} • ${job.woodwork_category}`,
+                                  })
+                                }
+                              />
+                            ) : (
+                              <div
+                                style={{
+                                  width: 58,
+                                  height: 80,
+                                  background: '#f6f3ee',
+                                  borderRadius: 6,
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                  fontSize: 11,
+                                  fontWeight: 700,
+                                  color: '#6b3e1d',
+                                }}
+                              >
+                                #{job.job_index || jIdx + 1}
+                              </div>
+                            )}
+                            <div style={{ flex: 1, fontSize: 12.5, lineHeight: 1.45 }}>
+                              <div style={{ fontWeight: 800, color: '#3b210e' }}>
+                                Job #{job.job_index || jIdx + 1}: {job.woodwork_category} (Qty {job.quantity})
+                              </div>
+                              <div>
+                                {job.width_inches}&quot; × {job.height_inches}&quot; • {job.leaf_type} • {job.wood_species}
+                              </div>
+                              <div style={{ color: '#6f6256' }}>
+                                {job.frame_section} • {job.door_thickness} • {job.polish_shade}
+                              </div>
+                              {job.carving_pattern && <div><strong>Carving:</strong> {job.carving_pattern}</div>}
+                              {job.hardware && <div><strong>Hardware:</strong> {job.hardware}</div>}
+                              {job.workshop_notes && <div><strong>Notes:</strong> {job.workshop_notes}</div>}
+                              {(job.custom_fields || []).map((cf, cIdx) => (
+                                <div key={`jcf_${cIdx}`}>
+                                  <strong>{cf.label}:</strong> {cf.value}
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
 
                   {/* Production Assignment & Place */}
                   <form
@@ -624,6 +734,7 @@ export default function OrdersPage() {
                       </td>
                       <td>
                         <div style={{ fontWeight: 700, color: '#3b210e' }}>{o.job_id}</div>
+                        {o.branch_name && <div style={{ fontSize: 11.5, color: '#6b3e1d', fontWeight: 600 }}>{o.branch_name}</div>}
                         <div style={{ fontSize: 11, color: '#6f6256' }}>{o.priority} Priority</div>
                       </td>
                       <td>
@@ -634,7 +745,14 @@ export default function OrdersPage() {
                         </div>
                       </td>
                       <td>
-                        <div style={{ fontWeight: 600 }}>{o.woodwork_category}</div>
+                        <div style={{ fontWeight: 600 }}>
+                          {o.woodwork_category}
+                          {Number(o.job_count || (o.jobs || []).length || 1) > 1 && (
+                            <span className="badge badge-stage" style={{ marginLeft: 6, fontSize: 10.5 }}>
+                              {o.job_count || o.jobs.length} Jobs • Qty {o.quantity}
+                            </span>
+                          )}
+                        </div>
                         <div style={{ fontSize: 12, color: '#6f6256' }}>
                           {o.wood_species} • {o.width_inches}&quot;×{o.height_inches}&quot; • {o.leaf_type}
                         </div>

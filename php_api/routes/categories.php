@@ -25,8 +25,9 @@ function ensureWoodenCategoriesTable(PDO $pdo): void {
     if ($count === 0) {
         $defaults = [
             ['Door', 'Main entrance doors, pooja doors, carved teak & single/double leaf doors', 1],
-            ['Wood Frames', 'Carved teak nilai frames, chowkhats, pillars & window frames', 2],
-            ['Hard Wood', 'Seasoned A-grade Burma teak, sal wood & timber sections', 3],
+            ['Window', 'Wooden window frames, shutters & ventilators', 2],
+            ['Wood Frames', 'Carved teak nilai frames, chowkhats, pillars & window frames', 3],
+            ['Hard Wood', 'Seasoned A-grade Burma teak, sal wood & timber sections', 4],
         ];
         $ins = $pdo->prepare(
             'INSERT IGNORE INTO wooden_categories (name, description, is_active, sort_order) VALUES (?, ?, 1, ?)'

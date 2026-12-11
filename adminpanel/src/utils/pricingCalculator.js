@@ -333,38 +333,42 @@ export function matchWoodRate(woodName, woodRates = []) {
 }
 
 export function buildDefaultSizeRowsFromOrder(order) {
-  const wIn = Math.max(1, Number(order?.width_inches) || 42);
-  const hIn = Math.max(1, Number(order?.height_inches) || 84);
-  const qty = Math.max(1, Number(order?.quantity) || 1);
-  const wFt = wIn / 12;
-  const hFt = hIn / 12;
-  const frame = parseFrameSection(order?.frame_section);
-  const doorThick = parseDoorThickness(order?.door_thickness);
-  const frameLenFt = Number(((2 * hFt) + wFt).toFixed(2));
-  const shutterLenFt = Number(hFt.toFixed(2));
+  const jobs = Array.isArray(order?.jobs) && order.jobs.length > 0 ? order.jobs : [order];
+  const rows = [];
+  jobs.forEach((job, idx) => {
+    const prefix = jobs.length > 1 ? `Job #${idx + 1} (${job?.woodwork_category || 'Item'}) ` : '';
+    const wIn = Math.max(1, Number(job?.width_inches) || 42);
+    const hIn = Math.max(1, Number(job?.height_inches) || 84);
+    const qty = Math.max(1, Number(job?.quantity) || 1);
+    const wFt = wIn / 12;
+    const hFt = hIn / 12;
+    const frame = parseFrameSection(job?.frame_section);
+    const doorThick = parseDoorThickness(job?.door_thickness);
+    const frameLenFt = Number(((2 * hFt) + wFt).toFixed(2));
+    const shutterLenFt = Number(hFt.toFixed(2));
 
-  return [
-    {
-      id: 'auto_frame',
-      label: 'Main Frame (Nilai)',
+    rows.push({
+      id: `auto_frame_${idx + 1}`,
+      label: `${prefix}Frame (Nilai)`,
       width_in: frame.width,
       thick_in: frame.thick,
       length_ft: frameLenFt,
       qty,
       is_joint: false,
       is_auto: true,
-    },
-    {
-      id: 'auto_shutter',
-      label: `Door Shutter (${wIn}"×${hIn}")`,
+    });
+    rows.push({
+      id: `auto_shutter_${idx + 1}`,
+      label: `${prefix}Shutter (${wIn}"×${hIn}")`,
       width_in: wIn,
       thick_in: doorThick,
       length_ft: shutterLenFt,
       qty,
       is_joint: false,
       is_auto: true,
-    },
-  ];
+    });
+  });
+  return rows;
 }
 
 export function calculateRowCft(row) {

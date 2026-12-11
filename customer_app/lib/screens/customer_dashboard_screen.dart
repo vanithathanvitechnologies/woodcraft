@@ -408,6 +408,10 @@ class _CustomerDashboardScreenState extends State<CustomerDashboardScreen> {
                                                 spacing: 6,
                                                 runSpacing: 6,
                                                 children: [
+                                                  if ((o['branch_name'] ?? '').toString().isNotEmpty)
+                                                    _miniChip(Icons.store_mall_directory_rounded, '${o['branch_name']}'),
+                                                  if ((int.tryParse('${o['job_count'] ?? 1}') ?? 1) > 1)
+                                                    _miniChip(Icons.layers_rounded, '${o['job_count']} Jobs'),
                                                   _miniChip(Icons.forest_rounded, '${o['wood_species']}'),
                                                   _miniChip(Icons.straighten_rounded, '${o['width_inches']}"×${o['height_inches']}"'),
                                                   _miniChip(Icons.calendar_today_rounded, 'Order Date: ${_formatOrderDate(o['created_at'])}'),

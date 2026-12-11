@@ -20,9 +20,10 @@ function handleCustomersRoutes(string $method, array $segments): void {
                        COALESCE(SUM(o.balance_amount), 0) AS total_balance
                 FROM customers c
                 $orderJoin
+                LEFT JOIN users cu ON cu.id = c.created_by
                 WHERE 1=1";
         if ($isSales) {
-            $sql .= ' AND (c.created_by = ? OR o.id IS NOT NULL)';
+            $sql .= " AND (c.created_by = ? OR o.id IS NOT NULL OR c.created_by IS NULL OR cu.role IN ('admin', 'owner'))";
             $params[] = (int)$authUser['id'];
         }
         if ($search !== '') {

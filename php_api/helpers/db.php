@@ -38,6 +38,142 @@ function ensureAppSchemaPhp(PDO $pdo): void {
     $checked = true;
 
     ensureColumnExistsPhp($pdo, 'orders', 'production_place', 'VARCHAR(180) NULL AFTER assigned_production_user_id');
+    ensureColumnExistsPhp($pdo, 'orders', 'branch_id', 'INT NULL AFTER job_id');
+    ensureColumnExistsPhp($pdo, 'orders', 'branch_name', 'VARCHAR(120) NULL AFTER branch_id');
+    ensureColumnExistsPhp($pdo, 'orders', 'job_count', 'INT NOT NULL DEFAULT 1 AFTER quantity');
+    ensureColumnExistsPhp($pdo, 'orders', 'custom_fields_json', 'LONGTEXT NULL AFTER workshop_notes');
+    ensureColumnExistsPhp($pdo, 'orders', 'job_sheet_url', 'VARCHAR(500) NULL AFTER ai_output_image_url');
+
+    // Allow custom Select Box values for leaf_type, priority, frame_section, door_thickness, etc.
+    try {
+        $ltCol = $pdo->query("SHOW COLUMNS FROM `orders` LIKE 'leaf_type'")->fetch();
+        if ($ltCol && stripos((string)($ltCol['Type'] ?? ''), 'enum') !== false) {
+            $pdo->exec("ALTER TABLE `orders` MODIFY COLUMN `leaf_type` VARCHAR(100) NOT NULL DEFAULT 'Single Leaf'");
+        }
+        $prCol = $pdo->query("SHOW COLUMNS FROM `orders` LIKE 'priority'")->fetch();
+        if ($prCol && stripos((string)($prCol['Type'] ?? ''), 'enum') !== false) {
+            $pdo->exec("ALTER TABLE `orders` MODIFY COLUMN `priority` VARCHAR(60) NOT NULL DEFAULT 'Normal'");
+        }
+        $fsCol = $pdo->query("SHOW COLUMNS FROM `orders` LIKE 'frame_section'")->fetch();
+        if ($fsCol && stripos((string)($fsCol['Type'] ?? ''), 'varchar(60)') !== false) {
+            $pdo->exec("ALTER TABLE `orders` MODIFY COLUMN `frame_section` VARCHAR(120) NOT NULL DEFAULT '5 x 3 inch'");
+        }
+        $dtCol = $pdo->query("SHOW COLUMNS FROM `orders` LIKE 'door_thickness'")->fetch();
+        if ($dtCol && stripos((string)($dtCol['Type'] ?? ''), 'varchar(40)') !== false) {
+            $pdo->exec("ALTER TABLE `orders` MODIFY COLUMN `door_thickness` VARCHAR(100) NOT NULL DEFAULT '1.75 inch (45mm)'");
+        }
+        $cpCol = $pdo->query("SHOW COLUMNS FROM `orders` LIKE 'carving_pattern'")->fetch();
+        if ($cpCol && stripos((string)($cpCol['Type'] ?? ''), 'varchar(120)') !== false) {
+            $pdo->exec("ALTER TABLE `orders` MODIFY COLUMN `carving_pattern` VARCHAR(255) NULL");
+        }
+        $hwCol = $pdo->query("SHOW COLUMNS FROM `orders` LIKE 'hardware'")->fetch();
+        if ($hwCol && stripos((string)($hwCol['Type'] ?? ''), 'varchar(180)') !== false) {
+            $pdo->exec("ALTER TABLE `orders` MODIFY COLUMN `hardware` VARCHAR(255) NULL");
+        }
+    } catch (Throwable $e) {
+        // Ignore if orders table doesn't exist yet or permissions differ
+    }
+
+    try {
+        $pdo->exec(
+            'CREATE TABLE IF NOT EXISTS branches (
+              id INT AUTO_INCREMENT PRIMARY KEY,
+              name VARCHAR(120) NOT NULL UNIQUE,
+              order_prefix VARCHAR(30) NOT NULL,
+              address VARCHAR(255) NOT NULL DEFAULT "",
+              phone VARCHAR(30) NOT NULL DEFAULT "",
+              is_active TINYINT(1) NOT NULL DEFAULT 1,
+              sort_order INT NOT NULL DEFAULT 0,
+              created_by INT NULL,
+              created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+              updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+              INDEX idx_branches_active (is_active),
+              INDEX idx_branches_sort (sort_order)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
+        );
+    } catch (Throwable $e) {
+        // Ignore
+    }
+
+    try {
+        $pdo->exec(
+            'CREATE TABLE IF NOT EXISTS master_settings (
+              id INT PRIMARY KEY,
+              order_form_fields_json LONGTEXT NOT NULL,
+              select_masters_json LONGTEXT NOT NULL,
+              gemini_api_key VARCHAR(255) NULL,
+              updated_by INT NULL,
+              updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
+        );
+    } catch (Throwable $e) {
+        // Ignore
+    }
+
+    try {
+        $pdo->exec(
+            'CREATE TABLE IF NOT EXISTS order_jobs (
+              id INT AUTO_INCREMENT PRIMARY KEY,
+              order_id INT NOT NULL,
+              job_index INT NOT NULL DEFAULT 1,
+              job_code VARCHAR(60) NULL,
+              woodwork_category VARCHAR(100) NOT NULL DEFAULT "Door",
+              width_inches DECIMAL(8, 2) NOT NULL DEFAULT 36.00,
+              height_inches DECIMAL(8, 2) NOT NULL DEFAULT 84.00,
+              frame_section VARCHAR(120) NOT NULL DEFAULT "5 x 3 inch",
+              door_thickness VARCHAR(100) NOT NULL DEFAULT "1.75 inch (45mm)",
+              leaf_type VARCHAR(100) NOT NULL DEFAULT "Single Leaf",
+              wood_species VARCHAR(120) NOT NULL DEFAULT "Burma Teak",
+              carving_pattern VARCHAR(255) NULL,
+              polish_shade VARCHAR(120) NOT NULL DEFAULT "Natural Teak Matte",
+              hardware VARCHAR(255) NULL,
+              quantity INT NOT NULL DEFAULT 1,
+              custom_notes TEXT NULL,
+              workshop_notes TEXT NULL,
+              custom_fields_json LONGTEXT NULL,
+              reference_design_ids TEXT NULL,
+              reference_elements TEXT NULL,
+              ai_output_image_url VARCHAR(500) NULL,
+              created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+              updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+              INDEX idx_order_jobs_order (order_id),
+              CONSTRAINT fk_order_jobs_order FOREIGN KEY (order_id) REFERENCES orders(id) ON DELETE CASCADE
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
+        );
+    } catch (Throwable $e) {
+        try {
+            $pdo->exec(
+                'CREATE TABLE IF NOT EXISTS order_jobs (
+                  id INT AUTO_INCREMENT PRIMARY KEY,
+                  order_id INT NOT NULL,
+                  job_index INT NOT NULL DEFAULT 1,
+                  job_code VARCHAR(60) NULL,
+                  woodwork_category VARCHAR(100) NOT NULL DEFAULT "Door",
+                  width_inches DECIMAL(8, 2) NOT NULL DEFAULT 36.00,
+                  height_inches DECIMAL(8, 2) NOT NULL DEFAULT 84.00,
+                  frame_section VARCHAR(120) NOT NULL DEFAULT "5 x 3 inch",
+                  door_thickness VARCHAR(100) NOT NULL DEFAULT "1.75 inch (45mm)",
+                  leaf_type VARCHAR(100) NOT NULL DEFAULT "Single Leaf",
+                  wood_species VARCHAR(120) NOT NULL DEFAULT "Burma Teak",
+                  carving_pattern VARCHAR(255) NULL,
+                  polish_shade VARCHAR(120) NOT NULL DEFAULT "Natural Teak Matte",
+                  hardware VARCHAR(255) NULL,
+                  quantity INT NOT NULL DEFAULT 1,
+                  custom_notes TEXT NULL,
+                  workshop_notes TEXT NULL,
+                  custom_fields_json LONGTEXT NULL,
+                  reference_design_ids TEXT NULL,
+                  reference_elements TEXT NULL,
+                  ai_output_image_url VARCHAR(500) NULL,
+                  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                  INDEX idx_order_jobs_order (order_id)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
+            );
+        } catch (Throwable $ignored) {
+            // Ignore during initial seed
+        }
+    }
 
     try {
         $pdo->exec(

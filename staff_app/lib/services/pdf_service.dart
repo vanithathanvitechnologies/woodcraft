@@ -129,6 +129,9 @@ class PdfService {
                           pw.Text('Job ID: ${order['job_id'] ?? ''}',
                               style: pw.TextStyle(
                                   color: PdfColors.white, fontWeight: pw.FontWeight.bold, fontSize: 10)),
+                          if ((order['branch_name'] ?? '').toString().trim().isNotEmpty)
+                            pw.Text('Branch: ${order['branch_name']}',
+                                style: const pw.TextStyle(color: PdfColors.white, fontSize: 8.5)),
                           pw.Text('Delivery: ${order['expected_delivery_date'] ?? ''}',
                               style: const pw.TextStyle(color: PdfColors.white, fontSize: 9)),
                         ],
@@ -175,6 +178,9 @@ class PdfService {
                               pw.Text('Job ID: ${order['job_id'] ?? ''}',
                                   style: pw.TextStyle(
                                       color: PdfColors.white, fontWeight: pw.FontWeight.bold, fontSize: 11.5)),
+                              if ((order['branch_name'] ?? '').toString().trim().isNotEmpty)
+                                pw.Text('Branch: ${order['branch_name']}',
+                                    style: const pw.TextStyle(color: PdfColors.white, fontSize: 9)),
                               pw.Text('Delivery: ${order['expected_delivery_date'] ?? ''}',
                                   style: const pw.TextStyle(color: PdfColors.white, fontSize: 9.5)),
                             ],
@@ -209,35 +215,79 @@ class PdfService {
               ),
               pw.SizedBox(height: isNarrow ? 10 : 14),
 
-              // Design Image + Specs (side-by-side on A4, stacked cleanly on narrow paper)
-              if (isNarrow) ...[
-                if (designImg != null) ...[
-                  pw.Center(
-                    child: pw.Container(
-                      width: (contentWidth * 0.78).clamp(110.0, 200.0),
-                      height: (contentWidth * 1.04).clamp(150.0, 265.0),
-                      padding: const pw.EdgeInsets.all(4),
-                      decoration: pw.BoxDecoration(
-                        color: PdfColors.white,
-                        border: pw.Border.all(color: PdfColors.grey400),
-                      ),
-                      child: pw.Image(designImg, fit: pw.BoxFit.contain),
+              // Design Image + Specs (multi-job aware)
+              ...(() {
+                final jobsList = _extractJobsList(order);
+                final orderCustomRows = _customFieldSpecRows(order['custom_fields'], compact: isNarrow);
+                if (jobsList.length <= 1) {
+                  final primaryJob = jobsList.first;
+                  final jobCustomRows = _customFieldSpecRows(primaryJob['custom_fields'], compact: isNarrow);
+                  if (isNarrow) {
+                    return <pw.Widget>[
+                      if (designImg != null) ...[
+                        pw.Center(
+                          child: pw.Container(
+                            width: (contentWidth * 0.78).clamp(110.0, 200.0),
+                            height: (contentWidth * 1.04).clamp(150.0, 265.0),
+                            padding: const pw.EdgeInsets.all(4),
+                            decoration: pw.BoxDecoration(
+                              color: PdfColors.white,
+                              border: pw.Border.all(color: PdfColors.grey400),
+                            ),
+                            child: pw.Image(designImg, fit: pw.BoxFit.contain),
+                          ),
+                        ),
+                        pw.SizedBox(height: 10),
+                      ],
+                      pw.Text('DOOR & WOODWORK SPECIFICATIONS',
+                          style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 9.5)),
+                      pw.SizedBox(height: 6),
+                      ..._customerSpecRows(primaryJob, compact: true),
+                      ...jobCustomRows,
+                      ...orderCustomRows,
+                    ];
+                  }
+                  return <pw.Widget>[
+                    pw.Row(
+                      crossAxisAlignment: pw.CrossAxisAlignment.start,
+                      children: [
+                        if (designImg != null)
+                          pw.Container(
+                            width: 170,
+                            height: 235,
+                            padding: const pw.EdgeInsets.all(4),
+                            decoration: pw.BoxDecoration(
+                              color: PdfColors.white,
+                              border: pw.Border.all(color: PdfColors.grey400),
+                            ),
+                            child: pw.Image(designImg, fit: pw.BoxFit.contain),
+                          ),
+                        if (designImg != null) pw.SizedBox(width: 16),
+                        pw.Expanded(
+                          child: pw.Column(
+                            crossAxisAlignment: pw.CrossAxisAlignment.start,
+                            children: [
+                              pw.Text('DOOR & WOODWORK SPECIFICATIONS',
+                                  style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 11)),
+                              pw.SizedBox(height: 8),
+                              ..._customerSpecRows(primaryJob, compact: false),
+                              ...jobCustomRows,
+                              ...orderCustomRows,
+                            ],
+                          ),
+                        ),
+                      ],
                     ),
-                  ),
-                  pw.SizedBox(height: 10),
-                ],
-                pw.Text('DOOR & WOODWORK SPECIFICATIONS',
-                    style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 9.5)),
-                pw.SizedBox(height: 6),
-                ..._customerSpecRows(order, compact: true),
-              ] else
-                pw.Row(
-                  crossAxisAlignment: pw.CrossAxisAlignment.start,
-                  children: [
-                    if (designImg != null)
-                      pw.Container(
-                        width: 170,
-                        height: 235,
+                  ];
+                }
+
+                // Multi-Job Customer Order Copy
+                return <pw.Widget>[
+                  if (designImg != null) ...[
+                    pw.Center(
+                      child: pw.Container(
+                        width: isNarrow ? 140 : 165,
+                        height: isNarrow ? 185 : 220,
                         padding: const pw.EdgeInsets.all(4),
                         decoration: pw.BoxDecoration(
                           color: PdfColors.white,
@@ -245,20 +295,43 @@ class PdfService {
                         ),
                         child: pw.Image(designImg, fit: pw.BoxFit.contain),
                       ),
-                    if (designImg != null) pw.SizedBox(width: 16),
-                    pw.Expanded(
+                    ),
+                    pw.SizedBox(height: 10),
+                  ],
+                  pw.Text(
+                    'WOODWORK ORDER ITEMS (${jobsList.length} JOBS)',
+                    style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: isNarrow ? 10 : 11.5),
+                  ),
+                  pw.SizedBox(height: 6),
+                  ...jobsList.asMap().entries.map((entry) {
+                    final idx = entry.key + 1;
+                    final j = entry.value;
+                    final jCustom = _customFieldSpecRows(j['custom_fields'], compact: true);
+                    return pw.Container(
+                      width: double.infinity,
+                      margin: const pw.EdgeInsets.only(bottom: 8),
+                      padding: const pw.EdgeInsets.all(8),
+                      decoration: pw.BoxDecoration(
+                        border: pw.Border.all(color: PdfColors.grey400),
+                        borderRadius: pw.BorderRadius.circular(5),
+                      ),
                       child: pw.Column(
                         crossAxisAlignment: pw.CrossAxisAlignment.start,
                         children: [
-                          pw.Text('DOOR & WOODWORK SPECIFICATIONS',
-                              style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 11)),
-                          pw.SizedBox(height: 8),
-                          ..._customerSpecRows(order, compact: false),
+                          pw.Text(
+                            'JOB #$idx - ${_sanitizePdfText('${j['woodwork_category'] ?? 'Door'}')} (Qty ${j['quantity'] ?? 1})',
+                            style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: isNarrow ? 9 : 10),
+                          ),
+                          pw.SizedBox(height: 4),
+                          ..._customerSpecRows(j, compact: true),
+                          ...jCustom,
                         ],
                       ),
-                    ),
-                  ],
-                ),
+                    );
+                  }),
+                  ...orderCustomRows,
+                ];
+              })(),
               pw.SizedBox(height: isNarrow ? 10 : 14),
               pw.Text(
                 'Track your live production progress in the Customer App using your registered mobile number.',
@@ -433,6 +506,11 @@ class PdfService {
             'JOB ID: ${_sanitizePdfText('${job['job_id'] ?? ''}')}',
             style: pw.TextStyle(fontSize: isNarrow ? 11 : 14, fontWeight: pw.FontWeight.bold),
           ),
+          if ((job['branch_name'] ?? '').toString().trim().isNotEmpty)
+            pw.Text(
+              'BRANCH: ${_sanitizePdfText('${job['branch_name']}')}',
+              style: pw.TextStyle(fontSize: isNarrow ? 9.5 : 11, fontWeight: pw.FontWeight.bold),
+            ),
           pw.Text(
             'TARGET DELIVERY: ${_sanitizePdfText('${job['expected_delivery_date'] ?? ''} (${job['priority'] ?? 'Normal'})')}',
             style: pw.TextStyle(
@@ -446,36 +524,94 @@ class PdfService {
       pw.Divider(),
       pw.SizedBox(height: 6),
 
-      if (isNarrow) ...[
-        if (designImg != null) ...[
-          pw.Center(
-            child: pw.Container(
-              width: (contentWidth * 0.80).clamp(110.0, 200.0),
-              height: (contentWidth * 1.06).clamp(150.0, 265.0),
-              padding: const pw.EdgeInsets.all(4),
-              decoration: pw.BoxDecoration(
-                color: PdfColors.white,
-                border: pw.Border.all(color: PdfColors.black, width: 1.5),
+      ...(() {
+        final jobsList = _extractJobsList(job);
+        final orderWorkshopCustom = _customFieldSpecRows(
+          job['custom_fields'],
+          compact: isNarrow,
+          workshopOnly: true,
+        );
+        if (jobsList.length <= 1) {
+          final singleJob = {
+            ...jobsList.first,
+            'assigned_production_user_name': job['assigned_production_user_name'],
+            'production_place': job['production_place'],
+          };
+          final jobCustom = _customFieldSpecRows(
+            jobsList.first['custom_fields'],
+            compact: isNarrow,
+            workshopOnly: true,
+          );
+          if (isNarrow) {
+            return <pw.Widget>[
+              if (designImg != null) ...[
+                pw.Center(
+                  child: pw.Container(
+                    width: (contentWidth * 0.80).clamp(110.0, 200.0),
+                    height: (contentWidth * 1.06).clamp(150.0, 265.0),
+                    padding: const pw.EdgeInsets.all(4),
+                    decoration: pw.BoxDecoration(
+                      color: PdfColors.white,
+                      border: pw.Border.all(color: PdfColors.black, width: 1.5),
+                    ),
+                    child: pw.Center(child: pw.Image(designImg, fit: pw.BoxFit.contain)),
+                  ),
+                ),
+                pw.SizedBox(height: 10),
+              ],
+              pw.Text(
+                'TECHNICAL MEASUREMENTS & SPECS',
+                style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 10),
               ),
-              child: pw.Center(child: pw.Image(designImg, fit: pw.BoxFit.contain)),
+              pw.SizedBox(height: 6),
+              ..._workshopSpecRows(singleJob, compact: true),
+              ...jobCustom,
+              ...orderWorkshopCustom,
+            ];
+          }
+          return <pw.Widget>[
+            pw.Row(
+              crossAxisAlignment: pw.CrossAxisAlignment.start,
+              children: [
+                if (designImg != null)
+                  pw.Container(
+                    width: 185,
+                    height: 248,
+                    padding: const pw.EdgeInsets.all(4),
+                    decoration: pw.BoxDecoration(
+                      color: PdfColors.white,
+                      border: pw.Border.all(color: PdfColors.black, width: 1.5),
+                    ),
+                    child: pw.Center(child: pw.Image(designImg, fit: pw.BoxFit.contain)),
+                  ),
+                if (designImg != null) pw.SizedBox(width: 16),
+                pw.Expanded(
+                  child: pw.Column(
+                    crossAxisAlignment: pw.CrossAxisAlignment.start,
+                    children: [
+                      pw.Text(
+                        'TECHNICAL MEASUREMENTS & SPECS',
+                        style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 11.5),
+                      ),
+                      pw.SizedBox(height: 7),
+                      ..._workshopSpecRows(singleJob, compact: false),
+                      ...jobCustom,
+                      ...orderWorkshopCustom,
+                    ],
+                  ),
+                ),
+              ],
             ),
-          ),
-          pw.SizedBox(height: 10),
-        ],
-        pw.Text(
-          'TECHNICAL MEASUREMENTS & SPECS',
-          style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 10),
-        ),
-        pw.SizedBox(height: 6),
-        ..._workshopSpecRows(job, compact: true),
-      ] else
-        pw.Row(
-          crossAxisAlignment: pw.CrossAxisAlignment.start,
-          children: [
-            if (designImg != null)
-              pw.Container(
-                width: 185,
-                height: 248,
+          ];
+        }
+
+        // Multi-Job Workshop Technical Job Sheet (privacy-protected)
+        return <pw.Widget>[
+          if (designImg != null) ...[
+            pw.Center(
+              child: pw.Container(
+                width: isNarrow ? 145 : 175,
+                height: isNarrow ? 195 : 230,
                 padding: const pw.EdgeInsets.all(4),
                 decoration: pw.BoxDecoration(
                   color: PdfColors.white,
@@ -483,22 +619,54 @@ class PdfService {
                 ),
                 child: pw.Center(child: pw.Image(designImg, fit: pw.BoxFit.contain)),
               ),
-            if (designImg != null) pw.SizedBox(width: 16),
-            pw.Expanded(
+            ),
+            pw.SizedBox(height: 10),
+          ],
+          pw.Text(
+            'TECHNICAL MEASUREMENTS & SPECS (${jobsList.length} JOBS)',
+            style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: isNarrow ? 10 : 11.5),
+          ),
+          pw.SizedBox(height: 6),
+          if ((job['assigned_production_user_name'] ?? '').toString().trim().isNotEmpty)
+            _specRow('Production Lead', '${job['assigned_production_user_name']}', compact: isNarrow),
+          if ((job['production_place'] ?? '').toString().trim().isNotEmpty)
+            _specRow('Production Place', '${job['production_place']}', compact: isNarrow),
+          ...orderWorkshopCustom,
+          pw.SizedBox(height: 4),
+          ...jobsList.asMap().entries.map((entry) {
+            final idx = entry.key + 1;
+            final j = entry.value;
+            final jobCustom = _customFieldSpecRows(
+              j['custom_fields'],
+              compact: true,
+              workshopOnly: true,
+            );
+            return pw.Container(
+              width: double.infinity,
+              margin: const pw.EdgeInsets.only(bottom: 8),
+              padding: const pw.EdgeInsets.all(8),
+              decoration: pw.BoxDecoration(
+                border: pw.Border.all(color: PdfColors.black, width: 1),
+                borderRadius: pw.BorderRadius.circular(5),
+              ),
               child: pw.Column(
                 crossAxisAlignment: pw.CrossAxisAlignment.start,
                 children: [
                   pw.Text(
-                    'TECHNICAL MEASUREMENTS & SPECS',
-                    style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 11.5),
+                    'JOB #$idx - ${_sanitizePdfText('${j['woodwork_category'] ?? 'Door'}')} (Qty ${j['quantity'] ?? 1})',
+                    style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: isNarrow ? 9 : 10.5),
                   ),
-                  pw.SizedBox(height: 7),
-                  ..._workshopSpecRows(job, compact: false),
+                  pw.SizedBox(height: 4),
+                  ..._workshopSpecRows(j, compact: true),
+                  ...jobCustom,
+                  if ((j['workshop_notes'] ?? j['custom_notes'] ?? '').toString().trim().isNotEmpty)
+                    _specRow('Job Notes', '${j['workshop_notes'] ?? j['custom_notes']}', compact: true),
                 ],
               ),
-            ),
-          ],
-        ),
+            );
+          }),
+        ];
+      })(),
 
       if ((job['workshop_notes'] ?? '').toString().trim().isNotEmpty) ...[
         pw.SizedBox(height: 10),
@@ -1612,6 +1780,36 @@ class PdfService {
         canvas.restoreContext();
       }
     }
+  }
+
+  static List<Map<String, dynamic>> _extractJobsList(Map<String, dynamic> order) {
+    final raw = order['jobs'];
+    if (raw is List && raw.isNotEmpty) {
+      final mapped = raw.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+      if (mapped.isNotEmpty) return mapped;
+    }
+    return [order];
+  }
+
+  static List<pw.Widget> _customFieldSpecRows(
+    dynamic raw, {
+    required bool compact,
+    bool workshopOnly = false,
+  }) {
+    final widgets = <pw.Widget>[];
+    if (raw is List) {
+      for (final item in raw) {
+        if (item is Map) {
+          if (workshopOnly && item['show_in_workshop'] == false) continue;
+          final label = (item['label'] ?? item['field_key'] ?? '').toString().trim();
+          final value = (item['value'] ?? '').toString().trim();
+          if (label.isNotEmpty && value.isNotEmpty) {
+            widgets.add(_specRow(label, value, compact: compact));
+          }
+        }
+      }
+    }
+    return widgets;
   }
 
   static List<pw.Widget> _customerSpecRows(Map<String, dynamic> order, {required bool compact}) => [

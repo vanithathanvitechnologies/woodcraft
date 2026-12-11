@@ -40,6 +40,7 @@ require_once __DIR__ . '/routes/notifications.php';
 require_once __DIR__ . '/routes/customer_portal.php';
 require_once __DIR__ . '/routes/reports.php';
 require_once __DIR__ . '/routes/pricing.php';
+require_once __DIR__ . '/routes/master_settings.php';
 
 try {
     $method = $_SERVER['REQUEST_METHOD'];
@@ -73,13 +74,17 @@ try {
     }
 
     if ($resource === 'meta') {
-        $activeCategories = getActiveWoodenCategoryNames(getDb());
+        $pdo = getDb();
+        $ms = getMasterSettingsPhp($pdo, false, false);
         jsonResponse([
             'success' => true,
             'stages' => PRODUCTION_STAGES,
-            'categories' => $activeCategories,
+            'categories' => $ms['categories'],
             'wood_species' => WOOD_SPECIES,
             'polish_shades' => POLISH_SHADES,
+            'branches' => $ms['branches'],
+            'select_masters' => $ms['select_masters'],
+            'order_form_fields' => $ms['order_form_fields'],
         ]);
     }
 
@@ -92,6 +97,12 @@ try {
             break;
         case 'categories':
             handleCategoriesRoutes($method, $rest);
+            break;
+        case 'branches':
+            handleBranchesRoutes($method, $rest);
+            break;
+        case 'master-settings':
+            handleMasterSettingsRoutes($method, $rest);
             break;
         case 'catalog':
             handleCatalogRoutes($method, $rest);

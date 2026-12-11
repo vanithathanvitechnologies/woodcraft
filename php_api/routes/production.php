@@ -2,12 +2,12 @@
 require_once __DIR__ . '/../helpers/notifications.php';
 require_once __DIR__ . '/../helpers/process_steps.php';
 
-// STRICT PRIVACY-PROTECTED COLUMNS ONLY — ZERO Customer Name, Mobile, Address, or Pricing!
+// STRICT PRIVACY-PROTECTED COLUMNS ONLY — ZERO Customer Name, Mobile, Address, Pricing, or Job Sheet URL!
 const RESTRICTED_JOB_COLS = '
-  o.id, o.job_id, o.woodwork_category, o.width_inches, o.height_inches,
+  o.id, o.job_id, o.branch_id, o.branch_name, o.woodwork_category, o.width_inches, o.height_inches,
   o.frame_section, o.door_thickness, o.leaf_type, o.wood_species,
-  o.carving_pattern, o.polish_shade, o.hardware, o.quantity,
-  o.workshop_notes, o.reference_design_ids, o.reference_elements,
+  o.carving_pattern, o.polish_shade, o.hardware, o.quantity, o.job_count,
+  o.workshop_notes, o.custom_fields_json, o.reference_design_ids, o.reference_elements,
   o.ai_output_image_url, o.expected_delivery_date, o.priority,
   o.current_stage, o.current_stage_name, o.has_blocker, o.blocker_note,
   o.production_place, o.assigned_production_user_id,
@@ -47,6 +47,14 @@ function enrichRestrictedJobPhp(PDO $pdo, array $job): array {
     $job['reference_design_ids'] = $refIds;
     $job['reference_elements'] = parseJsonField($job['reference_elements'] ?? null, []);
     $job['reference_designs'] = $refDesigns;
+    $job['custom_fields'] = function_exists('sanitizeCustomFieldEntriesPhp')
+        ? sanitizeCustomFieldEntriesPhp(parseJsonField($job['custom_fields_json'] ?? null, []), true)
+        : [];
+    unset($job['custom_fields_json']);
+    if (function_exists('getOrderJobsListPhp')) {
+        $job['jobs'] = getOrderJobsListPhp($pdo, $job, true, true);
+        $job['job_count'] = count($job['jobs']);
+    }
     $job['stage_history'] = $hStmt->fetchAll();
     $job['progress_photos'] = $pStmt->fetchAll();
     $job['process_steps'] = getOrderProcessStepsPhp($pdo, (int)$job['id'], true, $job);
@@ -145,12 +153,43 @@ function handleProductionRoutes(string $method, array $segments): void {
 
         syncDeliveryNotificationsPhp($pdo);
         $alertMap = getOrderRedAlertMapPhp($pdo, array_column($rows, 'id'));
+        $jobsMap = function_exists('getOrderJobsMapPhp') ? getOrderJobsMapPhp($pdo, array_column($rows, 'id'), true) : [];
 
         $today = date('Y-m-d');
         $filtered = [];
         foreach ($rows as $r) {
             $r['reference_design_ids'] = parseJsonField($r['reference_design_ids'] ?? null, []);
             $r['reference_elements'] = parseJsonField($r['reference_elements'] ?? null, []);
+            $r['custom_fields'] = function_exists('sanitizeCustomFieldEntriesPhp')
+                ? sanitizeCustomFieldEntriesPhp(parseJsonField($r['custom_fields_json'] ?? null, []), true)
+                : [];
+            unset($r['custom_fields_json']);
+            $oid = (int)$r['id'];
+            if (!empty($jobsMap[$oid])) {
+                $r['jobs'] = $jobsMap[$oid];
+            } else {
+                $r['jobs'] = [[
+                    'id' => null,
+                    'order_id' => $oid,
+                    'job_index' => 1,
+                    'job_code' => (string)($r['job_id'] ?? ''),
+                    'woodwork_category' => (string)($r['woodwork_category'] ?? 'Door'),
+                    'width_inches' => $r['width_inches'] ?? 36,
+                    'height_inches' => $r['height_inches'] ?? 84,
+                    'frame_section' => (string)($r['frame_section'] ?? '5 x 3 inch'),
+                    'door_thickness' => (string)($r['door_thickness'] ?? '1.75 inch (45mm)'),
+                    'leaf_type' => (string)($r['leaf_type'] ?? 'Single Leaf'),
+                    'wood_species' => (string)($r['wood_species'] ?? 'Burma Teak'),
+                    'carving_pattern' => (string)($r['carving_pattern'] ?? ''),
+                    'polish_shade' => (string)($r['polish_shade'] ?? 'Natural Teak Matte'),
+                    'hardware' => (string)($r['hardware'] ?? ''),
+                    'quantity' => (int)($r['quantity'] ?? 1),
+                    'workshop_notes' => (string)($r['workshop_notes'] ?? ''),
+                    'custom_fields' => $r['custom_fields'],
+                    'ai_output_image_url' => (string)($r['ai_output_image_url'] ?? ''),
+                ]];
+            }
+            $r['job_count'] = count($r['jobs']);
             $stageNum = (int)$r['current_stage'];
             $daysLeft = (int)($r['days_left'] ?? 0);
             $r['is_delivery_reached'] = ($stageNum < 8 && $r['expected_delivery_date'] <= $today);

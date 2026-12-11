@@ -80,7 +80,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
           builder: (_) => OrderProcessScheduleScreen(
             orderId: orderId,
             initialJobId: jobId,
-            editable: role == 'sales' || role == 'admin',
+            editable: role == 'admin',
             initialTab: type == 'custom_reminder' ? 1 : 0,
           ),
         ),

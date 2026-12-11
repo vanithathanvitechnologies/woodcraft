@@ -10,6 +10,7 @@ import UsersPage from './pages/UsersPage';
 import CustomersPage from './pages/CustomersPage';
 import OrdersPage from './pages/OrdersPage';
 import PricingSettingsPage from './pages/PricingSettingsPage';
+import MasterSettingsPage from './pages/MasterSettingsPage';
 import NotificationsPage from './pages/NotificationsPage';
 
 export default function App() {
@@ -34,6 +35,7 @@ export default function App() {
         <Route path="/customers" element={<CustomersPage />} />
         <Route path="/orders" element={<OrdersPage />} />
         <Route path="/pricing-settings" element={<PricingSettingsPage />} />
+        <Route path="/master-settings" element={<MasterSettingsPage />} />
         <Route path="/notifications" element={<NotificationsPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

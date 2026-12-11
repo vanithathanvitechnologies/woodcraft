@@ -13,8 +13,8 @@ function handleCustomerPortalRoutes(string $method, array $segments): void {
         if (!$customer) jsonResponse(['success' => false, 'message' => 'Customer not found'], 404);
 
         $oStmt = $pdo->prepare(
-            'SELECT o.id, o.job_id, o.woodwork_category, o.width_inches, o.height_inches, o.frame_section, o.door_thickness,
-                    o.leaf_type, o.wood_species, o.carving_pattern, o.polish_shade, o.hardware, o.quantity, o.custom_notes,
+            'SELECT o.id, o.job_id, o.branch_name, o.woodwork_category, o.width_inches, o.height_inches, o.frame_section, o.door_thickness,
+                    o.leaf_type, o.wood_species, o.carving_pattern, o.polish_shade, o.hardware, o.quantity, o.job_count, o.custom_notes, o.custom_fields_json,
                     o.ai_output_image_url, o.production_place,
                     o.expected_delivery_date, o.priority, o.current_stage, o.current_stage_name, o.created_at, o.updated_at,
                     c.name AS customer_name,
@@ -31,6 +31,7 @@ function handleCustomerPortalRoutes(string $method, array $segments): void {
 
         $inProgress = 0;
         $completed = 0;
+        $jobsMap = function_exists('getOrderJobsMapPhp') ? getOrderJobsMapPhp($pdo, array_column($orders, 'id'), false) : [];
 
         foreach ($orders as &$o) {
             $hStmt = $pdo->prepare('SELECT stage_number, stage_name, notes, created_at FROM order_stage_history WHERE order_id = ? AND is_blocker = 0 ORDER BY created_at ASC');
@@ -40,6 +41,14 @@ function handleCustomerPortalRoutes(string $method, array $segments): void {
             $pStmt = $pdo->prepare('SELECT id, stage_number, stage_name, photo_url, caption, created_at FROM order_progress_photos WHERE order_id = ? ORDER BY created_at DESC');
             $pStmt->execute([$o['id']]);
             $o['progress_photos'] = $pStmt->fetchAll();
+
+            $oid = (int)$o['id'];
+            $o['jobs'] = $jobsMap[$oid] ?? [];
+            $o['job_count'] = !empty($o['jobs']) ? count($o['jobs']) : max(1, (int)($o['job_count'] ?? 1));
+            $o['custom_fields'] = function_exists('sanitizeCustomFieldEntriesPhp')
+                ? sanitizeCustomFieldEntriesPhp(parseJsonField($o['custom_fields_json'] ?? null, []), false)
+                : [];
+            unset($o['custom_fields_json']);
 
             if ((int)$o['current_stage'] === 8) $completed++; else $inProgress++;
         }
@@ -61,8 +70,8 @@ function handleCustomerPortalRoutes(string $method, array $segments): void {
     if ($method === 'GET' && ($segments[0] ?? '') === 'orders' && isset($segments[1]) && is_numeric($segments[1])) {
         $orderId = (int)$segments[1];
         $oStmt = $pdo->prepare(
-            'SELECT o.id, o.job_id, o.woodwork_category, o.width_inches, o.height_inches, o.frame_section, o.door_thickness,
-                    o.leaf_type, o.wood_species, o.carving_pattern, o.polish_shade, o.hardware, o.quantity, o.custom_notes,
+            'SELECT o.id, o.job_id, o.branch_name, o.woodwork_category, o.width_inches, o.height_inches, o.frame_section, o.door_thickness,
+                    o.leaf_type, o.wood_species, o.carving_pattern, o.polish_shade, o.hardware, o.quantity, o.job_count, o.custom_notes, o.custom_fields_json,
                     o.ai_output_image_url, o.production_place,
                     o.expected_delivery_date, o.priority, o.current_stage, o.current_stage_name, o.created_at, o.updated_at,
                     c.name AS customer_name,
@@ -75,6 +84,13 @@ function handleCustomerPortalRoutes(string $method, array $segments): void {
         $oStmt->execute([$orderId, $customerAuth['id']]);
         $order = $oStmt->fetch();
         if (!$order) jsonResponse(['success' => false, 'message' => 'Order not found'], 404);
+
+        $order['jobs'] = function_exists('getOrderJobsListPhp') ? getOrderJobsListPhp($pdo, $order, false, true) : [];
+        $order['job_count'] = count($order['jobs']);
+        $order['custom_fields'] = function_exists('sanitizeCustomFieldEntriesPhp')
+            ? sanitizeCustomFieldEntriesPhp(parseJsonField($order['custom_fields_json'] ?? null, []), false)
+            : [];
+        unset($order['custom_fields_json']);
 
         $hStmt = $pdo->prepare('SELECT stage_number, stage_name, notes, created_at FROM order_stage_history WHERE order_id = ? AND is_blocker = 0 ORDER BY created_at ASC');
         $hStmt->execute([$orderId]);

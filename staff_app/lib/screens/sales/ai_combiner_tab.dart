@@ -5,8 +5,9 @@ import '../../core/constants.dart';
 import '../../services/api_service.dart';
 import '../../services/pdf_service.dart';
 import '../../widgets/door_pictorial_guide.dart';
+import '../../widgets/job_sheet_upload_sheet.dart';
 import '../../widgets/ui_kit.dart';
-import '../shared/order_process_schedule_screen.dart';
+import 'order_form_helpers.dart';
 
 class AiCombinerTab extends StatefulWidget {
   const AiCombinerTab({super.key});
@@ -21,10 +22,37 @@ class _AiCombinerTabState extends State<AiCombinerTab> {
   List<String> _categories = List<String>.from(AppConstants.woodworkCategories);
   bool _loadingCatalog = true;
 
+  // Master Settings: Branches, Select Masters & Admin Order Form Fields
+  List<Map<String, dynamic>> _branches = [];
+  int? _selectedBranchId;
+  Map<String, List<String>> _selectMasters = OrderFormHelpers.defaultSelectMasters();
+  List<Map<String, dynamic>> _orderFormFields =
+      OrderFormHelpers.parseOrderFormFields(null);
+
+  // Existing Customers + Mode Toggle
+  List<Map<String, dynamic>> _customers = [];
+  bool _useExistingCustomer = false;
+  int? _selectedCustomerId;
+  bool _savingCustomer = false;
+
+  // Multi-Job Builder
+  final List<OrderJobDraft> _savedJobs = [];
+  int? _editingJobIndex;
+  bool _activeFormPristineAfterAdd = false;
+
+  // Uploaded Job Sheet state
+  String? _uploadedJobSheetUrl;
+  String? _jobSheetMethod;
+
+  // Dynamic Custom Field Controllers & Values
+  final Map<String, TextEditingController> _customFieldCtrls = {};
+  final Map<String, String> _jobCustomValues = {};
+  final Map<String, String> _orderCustomValues = {};
+
   // Selected 1-5 catalog designs + element per design
   final Map<int, String> _selectedElements = {};
 
-  // Specifications
+  // Specifications (active job)
   String _category = AppConstants.woodworkCategories.first;
   final _widthCtrl = TextEditingController(text: '42');
   final _heightCtrl = TextEditingController(text: '84');
@@ -76,7 +104,24 @@ class _AiCombinerTabState extends State<AiCombinerTab> {
     _custMobileCtrl.dispose();
     _custAddressCtrl.dispose();
     _productionPlaceCtrl.dispose();
+    for (final c in _customFieldCtrls.values) {
+      c.dispose();
+    }
     super.dispose();
+  }
+
+  TextEditingController _customCtrlFor(String section, String key) {
+    final mapKey = '$section::$key';
+    return _customFieldCtrls.putIfAbsent(mapKey, () {
+      final initial = section == 'order' ? (_orderCustomValues[key] ?? '') : (_jobCustomValues[key] ?? '');
+      return TextEditingController(text: initial);
+    });
+  }
+
+  void _markActiveEdited() {
+    if (_activeFormPristineAfterAdd) {
+      _activeFormPristineAfterAdd = false;
+    }
   }
 
   Future<void> _loadCatalog() async {
@@ -89,14 +134,42 @@ class _AiCombinerTabState extends State<AiCombinerTab> {
       final teamFuture = ApiService.instance
           .get('/production/team')
           .catchError((_) => <String, dynamic>{});
+      final settingsFuture = ApiService.instance
+          .get('/master-settings')
+          .catchError((_) => <String, dynamic>{});
+      final customersFuture = ApiService.instance
+          .get('/customers?limit=250')
+          .catchError((_) => <String, dynamic>{});
 
-      final results = await Future.wait([catalogFuture, categoriesFuture, teamFuture]);
+      final results = await Future.wait([
+        catalogFuture,
+        categoriesFuture,
+        teamFuture,
+        settingsFuture,
+        customersFuture,
+      ]);
       if (!mounted) return;
 
       final designs = (results[0]['designs'] as List?) ?? [];
       final rawCats = (results[1]['categories'] as List?) ?? [];
       final rawTeam = (results[2]['members'] as List?) ?? [];
+      final settings = (results[3]['settings'] is Map)
+          ? Map<String, dynamic>.from(results[3]['settings'] as Map)
+          : <String, dynamic>{};
+      final rawCustomers = (results[4]['customers'] as List?) ?? [];
+
       final teamList = rawTeam.whereType<Map>().map((m) => Map<String, dynamic>.from(m)).toList();
+      final custList = rawCustomers.whereType<Map>().map((m) => Map<String, dynamic>.from(m)).toList();
+
+      final rawBranches = (settings['branches'] as List?) ?? [];
+      final activeBranches = rawBranches
+          .whereType<Map>()
+          .map((m) => Map<String, dynamic>.from(m))
+          .where((b) => b['is_active'] == null || b['is_active'] == 1 || b['is_active'] == true || '${b['is_active']}' == '1')
+          .toList();
+
+      final parsedMasters = OrderFormHelpers.parseSelectMasters(settings['select_masters']);
+      final parsedFields = OrderFormHelpers.parseOrderFormFields(settings['order_form_fields']);
 
       final dynamicCats = rawCats
           .map((c) => (c is Map ? (c['name'] ?? '') : c).toString().trim())
@@ -115,10 +188,30 @@ class _AiCombinerTabState extends State<AiCombinerTab> {
           }
         }
       }
+      if (!mergedCats.any((c) => c.toLowerCase() == 'window')) {
+        mergedCats.add('Window');
+      }
 
       setState(() {
         _catalog = designs;
         _productionMembers = teamList;
+        _customers = custList;
+        _branches = activeBranches;
+        _selectMasters = parsedMasters;
+        _orderFormFields = parsedFields;
+
+        if (_branches.isNotEmpty) {
+          final stillExists = _selectedBranchId != null &&
+              _branches.any((b) => int.tryParse('${b['id']}') == _selectedBranchId);
+          if (!stillExists) {
+            final def = _branches.firstWhere(
+              (b) => b['is_default'] == 1 || b['is_default'] == true || '${b['is_default']}' == '1',
+              orElse: () => _branches.first,
+            );
+            _selectedBranchId = int.tryParse('${def['id']}');
+          }
+        }
+
         if (_selectedProductionUserId != null &&
             !_productionMembers.any((m) => int.tryParse('${m['id']}') == _selectedProductionUserId)) {
           _selectedProductionUserId = null;
@@ -133,6 +226,20 @@ class _AiCombinerTabState extends State<AiCombinerTab> {
             _selectedElements.clear();
           }
         }
+
+        String syncMaster(String current, String key) {
+          final opts = _selectMasters[key] ?? const <String>[];
+          if (opts.isEmpty) return current;
+          if (opts.contains(current)) return current;
+          return opts.first;
+        }
+
+        _frameSection = syncMaster(_frameSection, 'frame_sections');
+        _doorThickness = syncMaster(_doorThickness, 'door_thicknesses');
+        _leafType = syncMaster(_leafType, 'leaf_types');
+        _woodSpecies = syncMaster(_woodSpecies, 'wood_species');
+        _polishShade = syncMaster(_polishShade, 'polish_shades');
+        _priority = syncMaster(_priority, 'priorities');
       });
     } catch (_) {} finally {
       if (mounted) setState(() => _loadingCatalog = false);
@@ -153,21 +260,24 @@ class _AiCombinerTabState extends State<AiCombinerTab> {
   }
 
   IconData _categoryIcon(String cat) {
-    switch (cat) {
-      case 'Door':
+    switch (cat.toLowerCase()) {
+      case 'door':
         return Icons.door_front_door_rounded;
-      case 'Wood Frames':
+      case 'window':
+        return Icons.window_rounded;
+      case 'wood frames':
         return Icons.crop_portrait_rounded;
-      case 'Hard Wood':
+      case 'hard wood':
         return Icons.forest_rounded;
       default:
-        return Icons.door_front_door_rounded;
+        return Icons.carpenter_rounded;
     }
   }
 
   void _selectCategory(String newCategory) {
     if (_category == newCategory) return;
     setState(() {
+      _markActiveEdited();
       _category = newCategory;
       _selectedElements.clear();
       _aiImageUrl = null;
@@ -181,29 +291,518 @@ class _AiCombinerTabState extends State<AiCombinerTab> {
         case 'Door':
           _widthCtrl.text = '42';
           _heightCtrl.text = '84';
-          _leafType = 'Double Leaf';
+          _leafType = (_selectMasters['leaf_types'] ?? const []).contains('Double Leaf')
+              ? 'Double Leaf'
+              : (_selectMasters['leaf_types']?.first ?? 'Double Leaf');
           _carvingCtrl.text = 'Royal Lotus & Pillar Carving';
+          break;
+        case 'Window':
+          _widthCtrl.text = '48';
+          _heightCtrl.text = '48';
+          _leafType = (_selectMasters['leaf_types'] ?? const []).contains('Double Leaf')
+              ? 'Double Leaf'
+              : (_selectMasters['leaf_types']?.first ?? 'Double Leaf');
+          _carvingCtrl.text = 'Teak Louver / Grill Window';
           break;
         case 'Wood Frames':
           _widthCtrl.text = '42';
           _heightCtrl.text = '84';
-          _leafType = 'Single Leaf';
+          _leafType = (_selectMasters['leaf_types'] ?? const []).contains('Single Leaf')
+              ? 'Single Leaf'
+              : (_selectMasters['leaf_types']?.first ?? 'Single Leaf');
           _carvingCtrl.text = 'Hand-Carved Teak Nilai Frame';
           break;
         case 'Hard Wood':
           _widthCtrl.text = '48';
           _heightCtrl.text = '96';
-          _leafType = 'Single Leaf';
+          _leafType = (_selectMasters['leaf_types'] ?? const []).contains('Single Leaf')
+              ? 'Single Leaf'
+              : (_selectMasters['leaf_types']?.first ?? 'Single Leaf');
           _carvingCtrl.text = 'Seasoned A-Grade Burma Teak';
           break;
         default:
           _widthCtrl.text = '42';
           _heightCtrl.text = '84';
-          _leafType = 'Single Leaf';
+          _leafType = (_selectMasters['leaf_types'] ?? const []).contains('Single Leaf')
+              ? 'Single Leaf'
+              : (_selectMasters['leaf_types']?.first ?? 'Single Leaf');
           _carvingCtrl.text = 'Custom Handcrafted Carving';
           break;
       }
     });
+  }
+
+  void _applyCategoryDefaultsOnly(String cat) {
+    _category = cat;
+    _selectedElements.clear();
+    _aiImageUrl = null;
+    _aiGuideImageUrl = null;
+    _aiPromptUsed = null;
+    _aiElementRegions = null;
+    _aiBreakdownItems = [];
+    if (cat == 'Window') {
+      _widthCtrl.text = '48';
+      _heightCtrl.text = '48';
+      _carvingCtrl.text = 'Teak Window Frame & Shutter';
+    } else {
+      _widthCtrl.text = '42';
+      _heightCtrl.text = '84';
+      _carvingCtrl.text = cat == 'Door' ? 'Royal Lotus & Pillar Carving' : 'Custom Woodwork';
+    }
+    _qtyCtrl.text = '1';
+    _notesCtrl.clear();
+    _jobCustomValues.clear();
+    _customFieldCtrls.removeWhere((k, c) {
+      if (k.startsWith('job::')) {
+        c.dispose();
+        return true;
+      }
+      return false;
+    });
+  }
+
+  OrderJobDraft _buildCurrentJobDraft() {
+    return OrderJobDraft(
+      woodworkCategory: _category,
+      widthInches: _widthCtrl.text.trim(),
+      heightInches: _heightCtrl.text.trim(),
+      frameSection: _frameSection,
+      doorThickness: _doorThickness,
+      leafType: _leafType,
+      woodSpecies: _woodSpecies,
+      polishShade: _polishShade,
+      carvingPattern: _carvingCtrl.text.trim(),
+      hardware: _hardwareCtrl.text.trim(),
+      quantity: int.tryParse(_qtyCtrl.text.trim()) ?? 1,
+      customNotes: _notesCtrl.text.trim(),
+      referenceElements: Map<int, String>.from(_selectedElements),
+      aiOutputImageUrl: _aiImageUrl,
+      aiGuideImageUrl: _aiGuideImageUrl,
+      aiPromptUsed: _aiPromptUsed,
+      elementRegions: _aiElementRegions,
+      elementBreakdown: List<PictorialElementItem>.from(_aiBreakdownItems),
+      outputAspect: _aiOutputAspect,
+      customFieldValues: Map<String, String>.from(_jobCustomValues),
+    );
+  }
+
+  void _loadDraftIntoEditor(OrderJobDraft draft) {
+    _category = _categories.contains(draft.woodworkCategory)
+        ? draft.woodworkCategory
+        : (_categories.isNotEmpty ? _categories.first : draft.woodworkCategory);
+    _widthCtrl.text = draft.widthInches;
+    _heightCtrl.text = draft.heightInches;
+    _frameSection = draft.frameSection;
+    _doorThickness = draft.doorThickness;
+    _leafType = draft.leafType;
+    _woodSpecies = draft.woodSpecies;
+    _polishShade = draft.polishShade;
+    _carvingCtrl.text = draft.carvingPattern;
+    _hardwareCtrl.text = draft.hardware;
+    _qtyCtrl.text = '${draft.quantity}';
+    _notesCtrl.text = draft.customNotes;
+    _selectedElements
+      ..clear()
+      ..addAll(draft.referenceElements);
+    _aiImageUrl = draft.aiOutputImageUrl;
+    _aiGuideImageUrl = draft.aiGuideImageUrl;
+    _aiPromptUsed = draft.aiPromptUsed;
+    _aiElementRegions = draft.elementRegions;
+    _aiBreakdownItems = List<PictorialElementItem>.from(draft.elementBreakdown);
+    _aiOutputAspect = draft.outputAspect;
+    _jobCustomValues
+      ..clear()
+      ..addAll(draft.customFieldValues);
+    for (final e in draft.customFieldValues.entries) {
+      _customCtrlFor('job', e.key).text = e.value;
+    }
+    _activeFormPristineAfterAdd = false;
+  }
+
+  void _addOrSaveJobDraft() {
+    final err = _validateRequiredFieldsForSection('job');
+    if (err != null) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(err)));
+      return;
+    }
+    final draft = _buildCurrentJobDraft();
+    setState(() {
+      if (_editingJobIndex != null && _editingJobIndex! >= 0 && _editingJobIndex! < _savedJobs.length) {
+        _savedJobs[_editingJobIndex!] = draft;
+        _editingJobIndex = null;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Updated Job (${draft.woodworkCategory} × ${draft.quantity})')),
+        );
+      } else {
+        _savedJobs.add(draft);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Job ${_savedJobs.length} added (${draft.woodworkCategory} × ${draft.quantity}). Add another or submit below!')),
+        );
+      }
+      _applyCategoryDefaultsOnly(_category);
+      _activeFormPristineAfterAdd = true;
+    });
+  }
+
+  void _editSavedJob(int index) {
+    setState(() {
+      _editingJobIndex = index;
+      _loadDraftIntoEditor(_savedJobs[index]);
+    });
+  }
+
+  void _duplicateSavedJob(int index) {
+    final src = _savedJobs[index];
+    setState(() {
+      _savedJobs.add(
+        OrderJobDraft(
+          woodworkCategory: src.woodworkCategory,
+          widthInches: src.widthInches,
+          heightInches: src.heightInches,
+          frameSection: src.frameSection,
+          doorThickness: src.doorThickness,
+          leafType: src.leafType,
+          woodSpecies: src.woodSpecies,
+          polishShade: src.polishShade,
+          carvingPattern: src.carvingPattern,
+          hardware: src.hardware,
+          quantity: src.quantity,
+          customNotes: src.customNotes,
+          referenceElements: Map<int, String>.from(src.referenceElements),
+          aiOutputImageUrl: src.aiOutputImageUrl,
+          aiGuideImageUrl: src.aiGuideImageUrl,
+          aiPromptUsed: src.aiPromptUsed,
+          elementRegions: src.elementRegions,
+          elementBreakdown: List<PictorialElementItem>.from(src.elementBreakdown),
+          outputAspect: src.outputAspect,
+          customFieldValues: Map<String, String>.from(src.customFieldValues),
+        ),
+      );
+    });
+  }
+
+  void _removeSavedJob(int index) {
+    setState(() {
+      if (_editingJobIndex == index) {
+        _editingJobIndex = null;
+      } else if (_editingJobIndex != null && _editingJobIndex! > index) {
+        _editingJobIndex = _editingJobIndex! - 1;
+      }
+      _savedJobs.removeAt(index);
+      if (_savedJobs.isEmpty) {
+        _activeFormPristineAfterAdd = false;
+      }
+    });
+  }
+
+  List<OrderJobDraft> _collectAllJobsForSubmission() {
+    final list = List<OrderJobDraft>.from(_savedJobs);
+    if (_editingJobIndex != null && _editingJobIndex! >= 0 && _editingJobIndex! < list.length) {
+      list[_editingJobIndex!] = _buildCurrentJobDraft();
+      return list;
+    }
+    if (list.isEmpty || !_activeFormPristineAfterAdd) {
+      list.add(_buildCurrentJobDraft());
+    }
+    return list;
+  }
+
+  String? _validateRequiredFieldsForSection(String section) {
+    for (final f in _orderFormFields) {
+      if (f['enabled'] == false) continue;
+      if ((f['section'] ?? 'job').toString() != section) continue;
+      if (f['required'] != true) continue;
+      final key = (f['field_key'] ?? '').toString();
+      final label = (f['label'] ?? key).toString();
+      String val = '';
+      switch (key) {
+        case 'woodwork_category':
+          val = _category;
+          break;
+        case 'width_inches':
+          val = (double.tryParse(_widthCtrl.text.trim()) ?? 0) > 0 ? _widthCtrl.text.trim() : '';
+          break;
+        case 'height_inches':
+          val = (double.tryParse(_heightCtrl.text.trim()) ?? 0) > 0 ? _heightCtrl.text.trim() : '';
+          break;
+        case 'quantity':
+          val = (int.tryParse(_qtyCtrl.text.trim()) ?? 0) > 0 ? _qtyCtrl.text.trim() : '';
+          break;
+        case 'frame_section':
+          val = _frameSection;
+          break;
+        case 'door_thickness':
+          val = _doorThickness;
+          break;
+        case 'leaf_type':
+          val = _leafType;
+          break;
+        case 'wood_species':
+          val = _woodSpecies;
+          break;
+        case 'polish_shade':
+          val = _polishShade;
+          break;
+        case 'carving_pattern':
+          val = _carvingCtrl.text.trim();
+          break;
+        case 'hardware':
+          val = _hardwareCtrl.text.trim();
+          break;
+        case 'custom_notes':
+          val = _notesCtrl.text.trim();
+          break;
+        case 'production_place':
+          val = _productionPlaceCtrl.text.trim();
+          break;
+        case 'priority':
+          val = _priority;
+          break;
+        default:
+          val = section == 'order' ? (_orderCustomValues[key] ?? '') : (_jobCustomValues[key] ?? '');
+          break;
+      }
+      if (val.trim().isEmpty) {
+        return 'Please fill required field: $label';
+      }
+    }
+    return null;
+  }
+
+  Future<void> _openJobSheetUploader() async {
+    final result = await showJobSheetUploadSheet(context);
+    if (result == null || !mounted) return;
+
+    final custName = (result.customer['name'] ?? '').toString().trim();
+    final custMob = (result.customer['mobile'] ?? '').toString().trim();
+    final custAddr = (result.customer['delivery_address'] ?? '').toString().trim();
+
+    setState(() {
+      if (result.jobSheetUrl.isNotEmpty) {
+        _uploadedJobSheetUrl = result.jobSheetUrl;
+        _jobSheetMethod = result.extractionMethod;
+      }
+
+      if (custName.isNotEmpty) _custNameCtrl.text = custName;
+      if (custMob.isNotEmpty) {
+        _custMobileCtrl.text = custMob;
+        final matchedCust = _customers.cast<Map<String, dynamic>?>().firstWhere(
+          (c) => c != null && (c['mobile'] ?? '').toString().trim() == custMob,
+          orElse: () => null,
+        );
+        if (matchedCust != null) {
+          _useExistingCustomer = true;
+          _selectedCustomerId = int.tryParse('${matchedCust['id']}');
+          if (custName.isEmpty) _custNameCtrl.text = (matchedCust['name'] ?? '').toString();
+          if (custAddr.isEmpty) _custAddressCtrl.text = (matchedCust['delivery_address'] ?? '').toString();
+        }
+      }
+      if (custAddr.isNotEmpty) _custAddressCtrl.text = custAddr;
+
+      final extBranchId = int.tryParse('${result.order['branch_id'] ?? ''}');
+      if (extBranchId != null && _branches.any((b) => int.tryParse('${b['id']}') == extBranchId)) {
+        _selectedBranchId = extBranchId;
+      }
+      final extPlace = (result.order['production_place'] ?? '').toString().trim();
+      if (extPlace.isNotEmpty) _productionPlaceCtrl.text = extPlace;
+
+      final extPri = (result.order['priority'] ?? '').toString().trim();
+      if (extPri.isNotEmpty) {
+        final priOpts = _selectMasters['priorities'] ?? const ['Normal', 'High', 'Urgent'];
+        final match = priOpts.where((p) => p.toLowerCase() == extPri.toLowerCase());
+        _priority = match.isNotEmpty ? match.first : extPri;
+      }
+
+      final extDate = DateTime.tryParse((result.order['expected_delivery_date'] ?? '').toString());
+      if (extDate != null) _deliveryDate = extDate;
+
+      for (final cf in OrderFormHelpers.extractCustomFieldsList(result.order['custom_fields'])) {
+        final k = (cf['field_key'] ?? '').toString();
+        final v = (cf['value'] ?? '').toString();
+        if (k.isNotEmpty && v.isNotEmpty) {
+          _orderCustomValues[k] = v;
+          _customCtrlFor('order', k).text = v;
+        }
+      }
+
+      if (result.jobs.isNotEmpty) {
+        final drafts = result.jobs
+            .map(
+              (j) => OrderJobDraft.fromExtracted(
+                j,
+                selectMasters: _selectMasters,
+                categories: _categories,
+              ),
+            )
+            .toList();
+        _savedJobs.clear();
+        _editingJobIndex = null;
+        if (drafts.length == 1) {
+          _loadDraftIntoEditor(drafts.first);
+        } else {
+          _savedJobs.addAll(drafts);
+          _applyCategoryDefaultsOnly(drafts.first.woodworkCategory);
+          _activeFormPristineAfterAdd = true;
+        }
+      }
+    });
+
+    if (result.placeOrderImmediately) {
+      await _submitOrderFlow();
+    } else if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          backgroundColor: AppTheme.success,
+          content: Text('Loaded ${result.jobs.length} job(s) from Job Sheet. Review and submit!'),
+        ),
+      );
+    }
+  }
+
+  Future<void> _openCustomerPicker() async {
+    String query = '';
+    final selected = await showModalBottomSheet<Map<String, dynamic>>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModalState) {
+          final q = query.trim().toLowerCase();
+          final filtered = _customers.where((c) {
+            if (q.isEmpty) return true;
+            final name = (c['name'] ?? '').toString().toLowerCase();
+            final mob = (c['mobile'] ?? '').toString().toLowerCase();
+            final addr = (c['delivery_address'] ?? '').toString().toLowerCase();
+            return name.contains(q) || mob.contains(q) || addr.contains(q);
+          }).toList();
+
+          return DraggableScrollableSheet(
+            expand: false,
+            initialChildSize: 0.72,
+            minChildSize: 0.45,
+            maxChildSize: 0.92,
+            builder: (_, scrollCtrl) => Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Select Existing Customer',
+                        style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: AppTheme.woodDark),
+                      ),
+                      const SizedBox(height: 8),
+                      TextField(
+                        autofocus: true,
+                        decoration: const InputDecoration(
+                          hintText: 'Search by customer name, mobile or address...',
+                          prefixIcon: Icon(Icons.search_rounded),
+                        ),
+                        onChanged: (v) => setModalState(() => query = v),
+                      ),
+                    ],
+                  ),
+                ),
+                Expanded(
+                  child: filtered.isEmpty
+                      ? const Center(child: Text('No matching customers found.', style: TextStyle(color: Colors.black54)))
+                      : ListView.separated(
+                          controller: scrollCtrl,
+                          itemCount: filtered.length,
+                          separatorBuilder: (_, __) => const Divider(height: 1),
+                          itemBuilder: (_, idx) {
+                            final c = filtered[idx];
+                            final id = int.tryParse('${c['id']}');
+                            final isSelected = id != null && id == _selectedCustomerId;
+                            return ListTile(
+                              leading: CircleAvatar(
+                                backgroundColor: isSelected ? AppTheme.woodPrimary : const Color(0xFFF3EAE0),
+                                child: Text(
+                                  ((c['name'] ?? 'C').toString().trim().isNotEmpty
+                                          ? (c['name'] ?? 'C').toString().trim()[0]
+                                          : 'C')
+                                      .toUpperCase(),
+                                  style: TextStyle(
+                                    color: isSelected ? Colors.white : AppTheme.woodPrimary,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                              ),
+                              title: Text('${c['name'] ?? 'Customer'}',
+                                  style: const TextStyle(fontWeight: FontWeight.w700)),
+                              subtitle: Text(
+                                '${c['mobile'] ?? ''}${(c['delivery_address'] ?? '').toString().isNotEmpty ? ' • ${c['delivery_address']}' : ''}',
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              trailing: isSelected
+                                  ? const Icon(Icons.check_circle_rounded, color: AppTheme.success)
+                                  : null,
+                              onTap: () => Navigator.pop(ctx, c),
+                            );
+                          },
+                        ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+
+    if (selected != null && mounted) {
+      setState(() {
+        _useExistingCustomer = true;
+        _selectedCustomerId = int.tryParse('${selected['id']}');
+        _custNameCtrl.text = (selected['name'] ?? '').toString();
+        _custMobileCtrl.text = (selected['mobile'] ?? '').toString();
+        _custAddressCtrl.text = (selected['delivery_address'] ?? '').toString();
+      });
+    }
+  }
+
+  Future<void> _saveQuickCustomer() async {
+    final name = _custNameCtrl.text.trim();
+    final mob = _custMobileCtrl.text.trim();
+    if (name.isEmpty || mob.length < 10) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Enter Customer Name and valid 10-digit Mobile Number')),
+      );
+      return;
+    }
+    setState(() => _savingCustomer = true);
+    try {
+      final res = await ApiService.instance.post('/customers', {
+        'name': name,
+        'mobile': mob,
+        'delivery_address': _custAddressCtrl.text.trim(),
+      });
+      final cust = Map<String, dynamic>.from(res['customer'] as Map);
+      final cid = int.tryParse('${cust['id']}');
+      if (!mounted) return;
+      setState(() {
+        if (cid != null) {
+          _customers.removeWhere((c) => int.tryParse('${c['id']}') == cid);
+        }
+        _customers.insert(0, cust);
+        _selectedCustomerId = cid;
+        _useExistingCustomer = true;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          backgroundColor: AppTheme.success,
+          content: Text(res['existed'] == true
+              ? 'Customer matched existing record (${cust['name']})!'
+              : 'New Customer saved (${cust['name']})!'),
+        ),
+      );
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+    } finally {
+      if (mounted) setState(() => _savingCustomer = false);
+    }
   }
 
   void _toggleDesign(int id) {
@@ -409,7 +1008,29 @@ class _AiCombinerTabState extends State<AiCombinerTab> {
     return (matched['name'] ?? 'Production Team').toString();
   }
 
+  Map<String, dynamic>? _selectedBranch() {
+    if (_branches.isEmpty) return null;
+    return _branches.firstWhere(
+      (b) => int.tryParse('${b['id']}') == _selectedBranchId,
+      orElse: () => _branches.first,
+    );
+  }
+
   Future<void> _submitOrderFlow() async {
+    final jobErr = (_savedJobs.isEmpty || !_activeFormPristineAfterAdd)
+        ? _validateRequiredFieldsForSection('job')
+        : null;
+    if (jobErr != null) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(jobErr)));
+      return;
+    }
+
+    final orderErr = _validateRequiredFieldsForSection('order');
+    if (orderErr != null) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(orderErr)));
+      return;
+    }
+
     final custName = _custNameCtrl.text.trim();
     final custMobile = _custMobileCtrl.text.trim();
     if (custName.isEmpty || custMobile.length < 10) {
@@ -426,8 +1047,13 @@ class _AiCombinerTabState extends State<AiCombinerTab> {
       return;
     }
 
+    final allJobs = _collectAllJobsForSubmission();
     final place = _productionPlaceCtrl.text.trim();
     final memberName = _selectedProductionMemberName();
+    final branch = _selectedBranch();
+    final branchLabel = branch != null
+        ? '${branch['name']} (${branch['order_prefix']}-${DateTime.now().year}-XXXX)'
+        : 'Main Branch';
 
     // Step A: Review & click Done to save
     final confirmedDone = await showDialog<bool>(
@@ -440,21 +1066,38 @@ class _AiCombinerTabState extends State<AiCombinerTab> {
             Expanded(child: Text('Confirm Order Submission', style: TextStyle(fontSize: 16.5))),
           ],
         ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('Customer: $custName ($custMobile)', style: const TextStyle(fontWeight: FontWeight.w700)),
-            const SizedBox(height: 6),
-            Text('Category: $_category • $_woodSpecies (${_widthCtrl.text}" × ${_heightCtrl.text}")'),
-            const SizedBox(height: 6),
-            Text('Send To (Production): $memberName',
-                style: const TextStyle(fontWeight: FontWeight.w700, color: AppTheme.woodPrimary)),
-            const SizedBox(height: 4),
-            Text('Production Place: ${place.isNotEmpty ? place : 'Optional — Not specified'}'),
-            const SizedBox(height: 4),
-            Text('Delivery Date: ${DateFormat('yyyy-MM-dd').format(_deliveryDate)} • $_priority'),
-          ],
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Branch: $branchLabel', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5)),
+              const SizedBox(height: 4),
+              Text('Customer: $custName ($custMobile)', style: const TextStyle(fontWeight: FontWeight.w700)),
+              const SizedBox(height: 8),
+              Text('Jobs Included (${allJobs.length}):',
+                  style: const TextStyle(fontWeight: FontWeight.w800, color: AppTheme.woodDark)),
+              const SizedBox(height: 4),
+              ...allJobs.asMap().entries.map((entry) {
+                final i = entry.key + 1;
+                final j = entry.value;
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 3),
+                  child: Text(
+                    '$i. ${j.woodworkCategory} • ${j.woodSpecies} (${j.widthInches}" × ${j.heightInches}") × Qty ${j.quantity}',
+                    style: const TextStyle(fontSize: 12.5),
+                  ),
+                );
+              }),
+              const SizedBox(height: 6),
+              Text('Send To (Production): $memberName',
+                  style: const TextStyle(fontWeight: FontWeight.w700, color: AppTheme.woodPrimary)),
+              const SizedBox(height: 4),
+              Text('Production Place: ${place.isNotEmpty ? place : 'Optional — Not specified'}'),
+              const SizedBox(height: 4),
+              Text('Delivery Date: ${DateFormat('yyyy-MM-dd').format(_deliveryDate)} • $_priority'),
+            ],
+          ),
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Back')),
@@ -469,47 +1112,58 @@ class _AiCombinerTabState extends State<AiCombinerTab> {
     );
 
     if (confirmedDone == true) {
-      await _saveAndNotifyOrder();
+      await _saveAndNotifyOrder(allJobs);
     }
   }
 
-  Future<void> _saveAndNotifyOrder() async {
+  Future<void> _saveAndNotifyOrder(List<OrderJobDraft> allJobs) async {
     setState(() => _savingOrder = true);
     try {
-      final refElements = _selectedElements.entries
-          .map((e) => {'design_id': e.key, 'element': e.value})
-          .toList();
+      final primary = allJobs.first;
       final place = _productionPlaceCtrl.text.trim();
+      final jobPayloads = allJobs.map((j) => j.toPayload(_orderFormFields)).toList();
+      final orderCustomFields = OrderFormHelpers.buildCustomFieldsPayload(
+        _orderFormFields,
+        _orderCustomValues,
+        section: 'order',
+      );
 
       final res = await ApiService.instance.post('/orders', {
+        if (_selectedBranchId != null) 'branch_id': _selectedBranchId,
+        if (_selectedCustomerId != null) 'customer_id': _selectedCustomerId,
         'customer_name': _custNameCtrl.text.trim(),
         'customer_mobile': _custMobileCtrl.text.trim(),
         'delivery_address': _custAddressCtrl.text.trim(),
-        'woodwork_category': _category,
-        'width_inches': double.tryParse(_widthCtrl.text) ?? 36,
-        'height_inches': double.tryParse(_heightCtrl.text) ?? 84,
-        'frame_section': _frameSection,
-        'door_thickness': _doorThickness,
-        'leaf_type': _leafType,
-        'wood_species': _woodSpecies,
-        'carving_pattern': _carvingCtrl.text.trim(),
-        'polish_shade': _polishShade,
-        'hardware': _hardwareCtrl.text.trim(),
-        'quantity': int.tryParse(_qtyCtrl.text) ?? 1,
-        'custom_notes': _notesCtrl.text.trim(),
-        'workshop_notes': _notesCtrl.text.trim(),
-        'reference_design_ids': _selectedElements.keys.toList(),
-        'reference_elements': refElements,
-        'ai_output_image_url': _aiImageUrl ?? '',
+        'woodwork_category': primary.woodworkCategory,
+        'width_inches': double.tryParse(primary.widthInches) ?? 36,
+        'height_inches': double.tryParse(primary.heightInches) ?? 84,
+        'frame_section': primary.frameSection,
+        'door_thickness': primary.doorThickness,
+        'leaf_type': primary.leafType,
+        'wood_species': primary.woodSpecies,
+        'carving_pattern': primary.carvingPattern,
+        'polish_shade': primary.polishShade,
+        'hardware': primary.hardware,
+        'quantity': primary.quantity,
+        'custom_notes': primary.customNotes,
+        'workshop_notes': primary.customNotes,
+        'reference_design_ids': primary.referenceElements.keys.toList(),
+        'reference_elements': primary.referenceElements.entries
+            .map((e) => {'design_id': e.key, 'element': e.value})
+            .toList(),
+        'ai_output_image_url': primary.aiOutputImageUrl ?? '',
         'assigned_production_user_id': _selectedProductionUserId,
         'production_place': place,
         'expected_delivery_date': DateFormat('yyyy-MM-dd').format(_deliveryDate),
         'priority': _priority,
         'is_dispatched': true,
+        'custom_fields': orderCustomFields,
+        if ((_uploadedJobSheetUrl ?? '').isNotEmpty) 'job_sheet_url': _uploadedJobSheetUrl,
+        'jobs': jobPayloads,
       });
 
       final createdOrder = Map<String, dynamic>.from(res['order'] as Map);
-      final breakdownItems = _aiBreakdownItems.isNotEmpty ? _aiBreakdownItems : _buildBreakdownItems(null);
+      final breakdownItems = primary.elementBreakdown.isNotEmpty ? primary.elementBreakdown : _buildBreakdownItems(null);
       if ((createdOrder['element_breakdown'] as List?)?.isNotEmpty != true && breakdownItems.isNotEmpty) {
         createdOrder['element_breakdown'] = breakdownItems
             .map((it) => {
@@ -524,16 +1178,16 @@ class _AiCombinerTabState extends State<AiCombinerTab> {
                 })
             .toList();
       }
-      if (createdOrder['element_regions'] == null && _aiElementRegions != null && _aiElementRegions!.isNotEmpty) {
-        createdOrder['element_regions'] = _aiElementRegions!.map(
+      if (createdOrder['element_regions'] == null && primary.elementRegions != null && primary.elementRegions!.isNotEmpty) {
+        createdOrder['element_regions'] = primary.elementRegions!.map(
           (k, r) => MapEntry(k, {'x': r.left, 'y': r.top, 'w': r.width, 'h': r.height}),
         );
       }
-      createdOrder['output_aspect'] ??= _aiOutputAspect;
+      createdOrder['output_aspect'] ??= primary.outputAspect;
       if ((createdOrder['ai_guide_image_url'] ?? '').toString().isEmpty &&
-          _aiGuideImageUrl != null &&
-          _aiGuideImageUrl!.isNotEmpty) {
-        createdOrder['ai_guide_image_url'] = _aiGuideImageUrl;
+          primary.aiGuideImageUrl != null &&
+          primary.aiGuideImageUrl!.isNotEmpty) {
+        createdOrder['ai_guide_image_url'] = primary.aiGuideImageUrl;
       }
       if (!mounted) return;
 
@@ -542,20 +1196,37 @@ class _AiCombinerTabState extends State<AiCombinerTab> {
 
       setState(() {
         _lastSavedOrder = createdOrder;
+        _savedJobs.clear();
+        _editingJobIndex = null;
+        _activeFormPristineAfterAdd = false;
+        _selectedCustomerId = null;
+        _useExistingCustomer = false;
+        _uploadedJobSheetUrl = null;
+        _jobSheetMethod = null;
         _custNameCtrl.clear();
         _custMobileCtrl.clear();
         _custAddressCtrl.clear();
         _productionPlaceCtrl.clear();
+        _orderCustomValues.clear();
+        _customFieldCtrls.removeWhere((k, c) {
+          if (k.startsWith('order::')) {
+            c.dispose();
+            return true;
+          }
+          return false;
+        });
+        _applyCategoryDefaultsOnly(_category);
       });
+
+      // Refresh customer list in case a new customer was created
+      _loadCatalog();
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           backgroundColor: AppTheme.success,
-          content: Text('Order ${createdOrder['job_id']} saved successfully & sent to $assignedLabel!'),
+          content: Text('Order ${createdOrder['job_id']} saved (${allJobs.length} job${allJobs.length > 1 ? 's' : ''}) & sent to $assignedLabel!'),
         ),
       );
-
-      final createdOrderId = int.tryParse('${createdOrder['id']}');
 
       showDialog(
         context: context,
@@ -571,68 +1242,17 @@ class _AiCombinerTabState extends State<AiCombinerTab> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text('Order saved successfully and dispatched to the Production Team.',
-                  style: TextStyle(fontWeight: FontWeight.w700)),
+              Text(
+                'Order (${allJobs.length} job${allJobs.length > 1 ? 's' : ''}) saved and dispatched to the Production Team.',
+                style: const TextStyle(fontWeight: FontWeight.w700),
+              ),
               const SizedBox(height: 8),
+              if ((createdOrder['branch_name'] ?? '').toString().isNotEmpty)
+                Text('Branch: ${createdOrder['branch_name']}'),
               Text('Assigned Production Member: $assignedLabel'),
               if (savedPlace.isNotEmpty) Text('Production Place: $savedPlace'),
               const SizedBox(height: 8),
               Text('Customer can track live progress in the Customer App using mobile: ${createdOrder['customer_mobile']}'),
-              if (createdOrderId != null) ...[
-                const SizedBox(height: 14),
-                Container(
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFFFF8EE),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: AppTheme.brass.withValues(alpha: 0.6)),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Row(
-                        children: [
-                          Icon(Icons.calendar_month_rounded, size: 17, color: AppTheme.woodPrimary),
-                          SizedBox(width: 6),
-                          Expanded(
-                            child: Text(
-                              'Next Step: Set Process Dates & Notifications',
-                              style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: AppTheme.woodDark),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 4),
-                      const Text(
-                        'Set target dates for every process and schedule alerts for Production Team & Owner App.',
-                        style: TextStyle(fontSize: 11.5, color: AppTheme.textMuted),
-                      ),
-                      const SizedBox(height: 8),
-                      SizedBox(
-                        width: double.infinity,
-                        child: ElevatedButton.icon(
-                          style: ElevatedButton.styleFrom(backgroundColor: AppTheme.woodPrimary),
-                          onPressed: () {
-                            Navigator.pop(ctx);
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (_) => OrderProcessScheduleScreen(
-                                  orderId: createdOrderId,
-                                  initialJobId: createdOrder['job_id']?.toString(),
-                                  editable: true,
-                                ),
-                              ),
-                            );
-                          },
-                          icon: const Icon(Icons.notifications_active_rounded, size: 18),
-                          label: const Text('Set Process Dates & Notifications'),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
             ],
           ),
           actions: [
@@ -646,7 +1266,7 @@ class _AiCombinerTabState extends State<AiCombinerTab> {
             ),
             TextButton(
               onPressed: () => Navigator.pop(ctx),
-              child: const Text('Later'),
+              child: const Text('Done'),
             ),
           ],
         ),
@@ -658,6 +1278,409 @@ class _AiCombinerTabState extends State<AiCombinerTab> {
     }
   }
 
+  Widget _buildJobSheetBannerCard() {
+    final hasSheet = (_uploadedJobSheetUrl ?? '').isNotEmpty;
+    return Card(
+      color: const Color(0xFFFFFBF3),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(color: AppTheme.brass.withValues(alpha: 0.45)),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(9),
+              decoration: BoxDecoration(
+                color: AppTheme.woodPrimary.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: const Icon(Icons.document_scanner_rounded, color: AppTheme.woodPrimary, size: 22),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Quick Order from Job Sheet (Optional)',
+                    style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: AppTheme.woodDark),
+                  ),
+                  Text(
+                    hasSheet
+                        ? 'Attached ($_jobSheetMethod) — form populated!'
+                        : 'Upload PDF / photo or paste text to auto-fill jobs & customer',
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      color: hasSheet ? AppTheme.success : Colors.black54,
+                      fontWeight: hasSheet ? FontWeight.w700 : FontWeight.normal,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            if (hasSheet)
+              IconButton(
+                tooltip: 'Clear attached sheet',
+                onPressed: () => setState(() {
+                  _uploadedJobSheetUrl = null;
+                  _jobSheetMethod = null;
+                }),
+                icon: const Icon(Icons.close_rounded, size: 18, color: AppTheme.danger),
+              ),
+            ElevatedButton.icon(
+              onPressed: _openJobSheetUploader,
+              icon: const Icon(Icons.upload_file_rounded, size: 17),
+              label: Text(hasSheet ? 'Re-Upload' : 'Upload'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildDynamicFieldWidget(Map<String, dynamic> field) {
+    final key = (field['field_key'] ?? '').toString();
+    final section = (field['section'] ?? 'job').toString();
+    final rawLabel = (field['label'] ?? key).toString();
+    final label = field['required'] == true ? '$rawLabel *' : rawLabel;
+    final fieldType = (field['field_type'] ?? 'text').toString();
+    final placeholder = (field['placeholder'] ?? '').toString();
+    final options = OrderFormHelpers.resolveSelectOptions(field, _selectMasters, _categories);
+
+    // Built-in fields bound to existing controllers/state with dynamic labels & options
+    switch (key) {
+      case 'woodwork_category':
+        final safeVal = options.contains(_category) ? _category : (options.isNotEmpty ? options.first : null);
+        return DropdownButtonFormField<String>(
+          key: ValueKey('cat_${_category}_${options.length}'),
+          initialValue: safeVal,
+          decoration: InputDecoration(labelText: label),
+          items: options.map((c) => DropdownMenuItem(value: c, child: Text(c))).toList(),
+          onChanged: (v) {
+            if (v != null) _selectCategory(v);
+          },
+        );
+      case 'width_inches':
+        return TextField(
+          controller: _widthCtrl,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          onChanged: (_) => _markActiveEdited(),
+          decoration: InputDecoration(labelText: label, hintText: placeholder.isNotEmpty ? placeholder : null),
+        );
+      case 'height_inches':
+        return TextField(
+          controller: _heightCtrl,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          onChanged: (_) => _markActiveEdited(),
+          decoration: InputDecoration(labelText: label, hintText: placeholder.isNotEmpty ? placeholder : null),
+        );
+      case 'frame_section':
+        final items = {...options, _frameSection}.toList();
+        return DropdownButtonFormField<String>(
+          key: ValueKey('frame_${_frameSection}_${items.length}'),
+          initialValue: _frameSection,
+          decoration: InputDecoration(labelText: label),
+          items: items.map((f) => DropdownMenuItem(value: f, child: Text(f))).toList(),
+          onChanged: (v) => setState(() {
+            _markActiveEdited();
+            _frameSection = v ?? _frameSection;
+          }),
+        );
+      case 'door_thickness':
+        final items = {...options, _doorThickness}.toList();
+        return DropdownButtonFormField<String>(
+          key: ValueKey('thick_${_doorThickness}_${items.length}'),
+          initialValue: _doorThickness,
+          decoration: InputDecoration(labelText: label),
+          items: items.map((t) => DropdownMenuItem(value: t, child: Text(t))).toList(),
+          onChanged: (v) => setState(() {
+            _markActiveEdited();
+            _doorThickness = v ?? _doorThickness;
+          }),
+        );
+      case 'leaf_type':
+        final items = {...options, _leafType}.toList();
+        return DropdownButtonFormField<String>(
+          key: ValueKey('leaf_${_leafType}_${items.length}'),
+          initialValue: _leafType,
+          decoration: InputDecoration(labelText: label),
+          items: items.map((l) => DropdownMenuItem(value: l, child: Text(l))).toList(),
+          onChanged: (v) => setState(() {
+            _markActiveEdited();
+            _leafType = v ?? _leafType;
+          }),
+        );
+      case 'wood_species':
+        final items = {...options, _woodSpecies}.toList();
+        return DropdownButtonFormField<String>(
+          key: ValueKey('wood_${_woodSpecies}_${items.length}'),
+          initialValue: _woodSpecies,
+          decoration: InputDecoration(labelText: label),
+          items: items.map((w) => DropdownMenuItem(value: w, child: Text(w))).toList(),
+          onChanged: (v) => setState(() {
+            _markActiveEdited();
+            _woodSpecies = v ?? _woodSpecies;
+          }),
+        );
+      case 'polish_shade':
+        final items = {...options, _polishShade}.toList();
+        return DropdownButtonFormField<String>(
+          key: ValueKey('polish_${_polishShade}_${items.length}'),
+          initialValue: _polishShade,
+          decoration: InputDecoration(labelText: label),
+          items: items.map((p) => DropdownMenuItem(value: p, child: Text(p))).toList(),
+          onChanged: (v) => setState(() {
+            _markActiveEdited();
+            _polishShade = v ?? _polishShade;
+          }),
+        );
+      case 'carving_pattern':
+        return TextField(
+          controller: _carvingCtrl,
+          onChanged: (_) => _markActiveEdited(),
+          decoration: InputDecoration(labelText: label, hintText: placeholder.isNotEmpty ? placeholder : null),
+        );
+      case 'hardware':
+        return TextField(
+          controller: _hardwareCtrl,
+          onChanged: (_) => _markActiveEdited(),
+          decoration: InputDecoration(labelText: label, hintText: placeholder.isNotEmpty ? placeholder : null),
+        );
+      case 'quantity':
+        return TextField(
+          controller: _qtyCtrl,
+          keyboardType: TextInputType.number,
+          onChanged: (_) => _markActiveEdited(),
+          decoration: InputDecoration(labelText: label, hintText: placeholder.isNotEmpty ? placeholder : null),
+        );
+      case 'custom_notes':
+        return TextField(
+          controller: _notesCtrl,
+          maxLines: 2,
+          onChanged: (_) => _markActiveEdited(),
+          decoration: InputDecoration(labelText: label, hintText: placeholder.isNotEmpty ? placeholder : null),
+        );
+      case 'production_place':
+        final places = _selectMasters['production_places'] ?? const [];
+        return TextField(
+          controller: _productionPlaceCtrl,
+          decoration: InputDecoration(
+            labelText: label,
+            hintText: placeholder.isNotEmpty
+                ? placeholder
+                : (places.isNotEmpty ? 'e.g. ${places.take(2).join(' / ')}' : 'e.g. Workshop Bay 2'),
+            prefixIcon: const Icon(Icons.location_city_rounded),
+            suffixIcon: places.isNotEmpty
+                ? PopupMenuButton<String>(
+                    tooltip: 'Pick from Master Places',
+                    icon: const Icon(Icons.arrow_drop_down_circle_outlined),
+                    onSelected: (v) => setState(() => _productionPlaceCtrl.text = v),
+                    itemBuilder: (_) => places
+                        .map((p) => PopupMenuItem<String>(value: p, child: Text(p)))
+                        .toList(),
+                  )
+                : null,
+          ),
+        );
+      case 'priority':
+        final items = {...options, _priority}.toList();
+        return DropdownButtonFormField<String>(
+          key: ValueKey('priority_${_priority}_${items.length}'),
+          initialValue: _priority,
+          decoration: InputDecoration(labelText: label),
+          items: items.map((p) => DropdownMenuItem(value: p, child: Text(p))).toList(),
+          onChanged: (v) => setState(() => _priority = v ?? _priority),
+        );
+    }
+
+    // Admin Custom Fields
+    final valMap = section == 'order' ? _orderCustomValues : _jobCustomValues;
+    final currentVal = valMap[key] ?? (field['default_value'] ?? '').toString();
+    if (fieldType == 'select' && options.isNotEmpty) {
+      final safeItems = <String>[...options];
+      if (currentVal.isNotEmpty && !safeItems.contains(currentVal)) safeItems.add(currentVal);
+      return DropdownButtonFormField<String>(
+        key: ValueKey('cf_${section}_${key}_$currentVal'),
+        initialValue: currentVal.isNotEmpty ? currentVal : null,
+        decoration: InputDecoration(labelText: label),
+        hint: Text(placeholder.isNotEmpty ? placeholder : 'Select $rawLabel'),
+        items: safeItems.map((o) => DropdownMenuItem(value: o, child: Text(o))).toList(),
+        onChanged: (v) {
+          setState(() {
+            if (section == 'job') _markActiveEdited();
+            valMap[key] = v ?? '';
+          });
+        },
+      );
+    }
+    if (fieldType == 'checkbox') {
+      final checked = currentVal.toLowerCase() == 'yes' || currentVal == 'true' || currentVal == '1';
+      return CheckboxListTile(
+        contentPadding: EdgeInsets.zero,
+        controlAffinity: ListTileControlAffinity.leading,
+        title: Text(label, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
+        value: checked,
+        onChanged: (v) {
+          setState(() {
+            if (section == 'job') _markActiveEdited();
+            valMap[key] = (v == true) ? 'Yes' : 'No';
+          });
+        },
+      );
+    }
+
+    final ctrl = _customCtrlFor(section, key);
+    return TextField(
+      controller: ctrl,
+      keyboardType: fieldType == 'number'
+          ? const TextInputType.numberWithOptions(decimal: true)
+          : TextInputType.text,
+      maxLines: fieldType == 'textarea' ? 2 : 1,
+      onChanged: (v) {
+        if (section == 'job') _markActiveEdited();
+        valMap[key] = v;
+      },
+      decoration: InputDecoration(
+        labelText: label,
+        hintText: placeholder.isNotEmpty ? placeholder : null,
+      ),
+    );
+  }
+
+  Widget _buildOrderJobsSummaryCard() {
+    final activeDraft = _buildCurrentJobDraft();
+    final hasActiveUnsaved = _savedJobs.isEmpty || (!_activeFormPristineAfterAdd && _editingJobIndex == null);
+    final totalJobs = _savedJobs.length + (hasActiveUnsaved ? 1 : 0);
+
+    return Card(
+      color: const Color(0xFFFDF9F3),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(color: AppTheme.woodPrimary.withValues(alpha: 0.25)),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Icon(Icons.layers_rounded, color: AppTheme.woodPrimary, size: 20),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Order Jobs Queue ($totalJobs Job${totalJobs > 1 ? 's' : ''})',
+                    style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: AppTheme.woodDark),
+                  ),
+                ),
+                TextButton.icon(
+                  onPressed: () => _addOrSaveJobDraft(),
+                  icon: Icon(_editingJobIndex != null ? Icons.save_rounded : Icons.add_circle_outline_rounded, size: 17),
+                  label: Text(_editingJobIndex != null ? 'Update Job' : 'Add Another'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            ..._savedJobs.asMap().entries.map((entry) {
+              final idx = entry.key;
+              final j = entry.value;
+              final isEditing = _editingJobIndex == idx;
+              return Container(
+                margin: const EdgeInsets.only(bottom: 8),
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: isEditing ? const Color(0xFFFFF3DD) : Colors.white,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                    color: isEditing ? AppTheme.woodPrimary : AppTheme.border,
+                    width: isEditing ? 1.5 : 1,
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    CircleAvatar(
+                      radius: 14,
+                      backgroundColor: AppTheme.woodPrimary,
+                      child: Text('${idx + 1}', style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w800)),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '${j.woodworkCategory} • ${j.widthInches}" × ${j.heightInches}" • Qty ${j.quantity}',
+                            style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
+                          ),
+                          Text(
+                            '${j.woodSpecies} • ${j.leafType} • ${j.polishShade}',
+                            style: const TextStyle(fontSize: 11.5, color: Colors.black54),
+                          ),
+                        ],
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Edit job',
+                      onPressed: () => _editSavedJob(idx),
+                      icon: const Icon(Icons.edit_outlined, size: 18, color: AppTheme.woodPrimary),
+                    ),
+                    IconButton(
+                      tooltip: 'Duplicate job',
+                      onPressed: () => _duplicateSavedJob(idx),
+                      icon: const Icon(Icons.copy_rounded, size: 18, color: Colors.black54),
+                    ),
+                    IconButton(
+                      tooltip: 'Remove job',
+                      onPressed: () => _removeSavedJob(idx),
+                      icon: const Icon(Icons.delete_outline_rounded, size: 18, color: AppTheme.danger),
+                    ),
+                  ],
+                ),
+              );
+            }),
+            if (hasActiveUnsaved)
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: AppTheme.brass.withValues(alpha: 0.6)),
+                ),
+                child: Row(
+                  children: [
+                    CircleAvatar(
+                      radius: 14,
+                      backgroundColor: AppTheme.brass,
+                      child: Text('${_savedJobs.length + 1}', style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w800)),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Current Form: ${activeDraft.woodworkCategory} • ${activeDraft.widthInches}" × ${activeDraft.heightInches}" • Qty ${activeDraft.quantity}',
+                            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5),
+                          ),
+                          const Text(
+                            'Will be included when you submit, or tap "Add Another" to queue and add one more job',
+                            style: TextStyle(fontSize: 11, color: Colors.black54),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final filteredCatalog = _filteredCatalog;
@@ -665,6 +1688,8 @@ class _AiCombinerTabState extends State<AiCombinerTab> {
     return ListView(
       padding: const EdgeInsets.all(14),
       children: [
+        _buildJobSheetBannerCard(),
+        const SizedBox(height: 10),
         // Step 1: Select Woodwork Category & Combine Catalog Designs
         Card(
           child: Padding(
@@ -966,139 +1991,71 @@ class _AiCombinerTabState extends State<AiCombinerTab> {
         ),
         const SizedBox(height: 12),
 
-        // Step 2: Full Specifications
+        // Step 2: Full Specifications (Admin-Controlled Form Fields & Multi-Job Action)
         Card(
           child: Padding(
             padding: const EdgeInsets.all(14),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text('2. Full Woodwork Specifications',
-                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: AppTheme.woodDark)),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        _editingJobIndex != null
+                            ? '2. Editing Job ${_editingJobIndex! + 1} Specifications'
+                            : '2. Full Woodwork Specifications${_savedJobs.isNotEmpty ? ' (Job ${_savedJobs.length + 1})' : ''}',
+                        style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: AppTheme.woodDark),
+                      ),
+                    ),
+                    if (_editingJobIndex != null)
+                      TextButton(
+                        onPressed: () => setState(() {
+                          _editingJobIndex = null;
+                          _applyCategoryDefaultsOnly(_category);
+                          _activeFormPristineAfterAdd = true;
+                        }),
+                        child: const Text('Cancel Edit'),
+                      ),
+                  ],
+                ),
                 const SizedBox(height: 12),
-                DropdownButtonFormField<String>(
-                  key: ValueKey('cat_$_category'),
-                  initialValue: _categories.contains(_category) ? _category : (_categories.isNotEmpty ? _categories.first : null),
-                  decoration: const InputDecoration(labelText: 'Woodwork Type'),
-                  items: _categories.map((c) => DropdownMenuItem(value: c, child: Text(c))).toList(),
-                  onChanged: (v) {
-                    if (v != null) _selectCategory(v);
-                  },
-                ),
-                const SizedBox(height: 10),
+                ..._orderFormFields
+                    .where((f) => f['enabled'] != false && (f['section'] ?? 'job').toString() == 'job')
+                    .map((field) => Padding(
+                          padding: const EdgeInsets.only(bottom: 10),
+                          child: _buildDynamicFieldWidget(field),
+                        )),
+                const SizedBox(height: 4),
                 Row(
                   children: [
                     Expanded(
-                      child: TextField(
-                        controller: _widthCtrl,
-                        keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(labelText: 'Width (inches)'),
+                      child: ElevatedButton.icon(
+                        onPressed: _generating ? null : _generateAiDesign,
+                        icon: _generating
+                            ? const SizedBox(
+                                height: 18,
+                                width: 18,
+                                child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                              )
+                            : const Icon(Icons.auto_awesome),
+                        label: Text(_aiImageUrl == null ? 'Generate Unified $_category Design' : 'Regenerate Preview'),
                       ),
                     ),
                     const SizedBox(width: 10),
-                    Expanded(
-                      child: TextField(
-                        controller: _heightCtrl,
-                        keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(labelText: 'Height (inches)'),
+                    OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: AppTheme.woodPrimary,
+                        side: const BorderSide(color: AppTheme.woodPrimary),
                       ),
+                      onPressed: () => _addOrSaveJobDraft(),
+                      icon: Icon(
+                        _editingJobIndex != null ? Icons.save_rounded : Icons.add_box_rounded,
+                        size: 18,
+                      ),
+                      label: Text(_editingJobIndex != null ? 'Save Job' : '+ Add Another'),
                     ),
                   ],
-                ),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Expanded(
-                      child: DropdownButtonFormField<String>(
-                        initialValue: _frameSection,
-                        decoration: const InputDecoration(labelText: 'Frame Section'),
-                        items: AppConstants.frameSections.map((f) => DropdownMenuItem(value: f, child: Text(f))).toList(),
-                        onChanged: (v) => setState(() => _frameSection = v ?? _frameSection),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: DropdownButtonFormField<String>(
-                        initialValue: _doorThickness,
-                        decoration: const InputDecoration(labelText: 'Door Thickness'),
-                        items: AppConstants.doorThicknesses.map((t) => DropdownMenuItem(value: t, child: Text(t))).toList(),
-                        onChanged: (v) => setState(() => _doorThickness = v ?? _doorThickness),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Expanded(
-                      child: DropdownButtonFormField<String>(
-                        key: ValueKey('leaf_$_leafType'),
-                        initialValue: _leafType,
-                        decoration: const InputDecoration(labelText: 'Leaf Type'),
-                        items: const [
-                          DropdownMenuItem(value: 'Single Leaf', child: Text('Single Leaf')),
-                          DropdownMenuItem(value: 'Double Leaf', child: Text('Double Leaf')),
-                        ],
-                        onChanged: (v) => setState(() => _leafType = v ?? _leafType),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: DropdownButtonFormField<String>(
-                        initialValue: _woodSpecies,
-                        decoration: const InputDecoration(labelText: 'Wood Species'),
-                        items: AppConstants.woodSpecies.map((w) => DropdownMenuItem(value: w, child: Text(w))).toList(),
-                        onChanged: (v) => setState(() => _woodSpecies = v ?? _woodSpecies),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                DropdownButtonFormField<String>(
-                  initialValue: _polishShade,
-                  decoration: const InputDecoration(labelText: 'Color / Polish Shade'),
-                  items: AppConstants.polishShades.map((p) => DropdownMenuItem(value: p, child: Text(p))).toList(),
-                  onChanged: (v) => setState(() => _polishShade = v ?? _polishShade),
-                ),
-                const SizedBox(height: 10),
-                TextField(controller: _carvingCtrl, decoration: const InputDecoration(labelText: 'Carving Pattern')),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Expanded(
-                      flex: 3,
-                      child: TextField(controller: _hardwareCtrl, decoration: const InputDecoration(labelText: 'Hardware & Cutouts')),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: TextField(
-                        controller: _qtyCtrl,
-                        keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(labelText: 'Qty'),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: _notesCtrl,
-                  maxLines: 2,
-                  decoration: const InputDecoration(labelText: 'Custom / Workshop Notes'),
-                ),
-                const SizedBox(height: 14),
-                SizedBox(
-                  width: double.infinity,
-                  child: ElevatedButton.icon(
-                    onPressed: _generating ? null : _generateAiDesign,
-                    icon: _generating
-                        ? const SizedBox(
-                            height: 18,
-                            width: 18,
-                            child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                          )
-                        : const Icon(Icons.auto_awesome),
-                    label: Text(_aiImageUrl == null ? 'Generate Unified $_category Design' : 'Regenerate Preview'),
-                  ),
                 ),
               ],
             ),
@@ -1284,18 +2241,108 @@ class _AiCombinerTabState extends State<AiCombinerTab> {
         ],
         const SizedBox(height: 12),
 
-        // Step 4: Customer Details, Production Assignment & Submit (Zero Amounts)
+        _buildOrderJobsSummaryCard(),
+        const SizedBox(height: 12),
+
+        // Step 4: Branch, Customer Details, Production Assignment & Submit (Zero Amounts)
         Card(
           child: Padding(
             padding: const EdgeInsets.all(14),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text('4. Customer Details & Send to Production',
+                const Text('4. Branch, Customer Details & Send to Production',
                     style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: AppTheme.woodDark)),
-                const Text('Customer mobile number automatically enables Customer App OTP login',
+                const Text('Select Branch prefix & Existing or New Customer below',
                     style: TextStyle(fontSize: 11.5, color: Colors.black54)),
                 const SizedBox(height: 12),
+
+                if (_branches.isNotEmpty) ...[
+                  DropdownButtonFormField<int>(
+                    key: ValueKey('branch_$_selectedBranchId'),
+                    initialValue: _branches.any((b) => int.tryParse('${b['id']}') == _selectedBranchId)
+                        ? _selectedBranchId
+                        : int.tryParse('${_branches.first['id']}'),
+                    decoration: const InputDecoration(
+                      labelText: 'Branch & Order ID Prefix *',
+                      prefixIcon: Icon(Icons.store_mall_directory_rounded),
+                    ),
+                    items: _branches.map((b) {
+                      final id = int.tryParse('${b['id']}') ?? 0;
+                      return DropdownMenuItem<int>(
+                        value: id,
+                        child: Text('${b['name']} (${b['order_prefix']}-${DateTime.now().year}-XXXX)'),
+                      );
+                    }).toList(),
+                    onChanged: (v) => setState(() => _selectedBranchId = v),
+                  ),
+                  const SizedBox(height: 12),
+                ],
+
+                // Existing Customer vs New Customer toggle
+                Row(
+                  children: [
+                    ChoiceChip(
+                      label: Text('New Customer'),
+                      selected: !_useExistingCustomer,
+                      selectedColor: AppTheme.woodPrimary,
+                      labelStyle: TextStyle(
+                        color: !_useExistingCustomer ? Colors.white : AppTheme.woodDark,
+                        fontWeight: FontWeight.w700,
+                      ),
+                      onSelected: (_) => setState(() {
+                        _useExistingCustomer = false;
+                        _selectedCustomerId = null;
+                      }),
+                    ),
+                    const SizedBox(width: 8),
+                    ChoiceChip(
+                      label: Text('Existing Customer (${_customers.length})'),
+                      selected: _useExistingCustomer,
+                      selectedColor: AppTheme.woodPrimary,
+                      labelStyle: TextStyle(
+                        color: _useExistingCustomer ? Colors.white : AppTheme.woodDark,
+                        fontWeight: FontWeight.w700,
+                      ),
+                      onSelected: (_) {
+                        setState(() => _useExistingCustomer = true);
+                        _openCustomerPicker();
+                      },
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+
+                if (_useExistingCustomer) ...[
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF6EFE6),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: AppTheme.border),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.person_search_rounded, color: AppTheme.woodPrimary),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            _selectedCustomerId != null && _custNameCtrl.text.trim().isNotEmpty
+                                ? '${_custNameCtrl.text.trim()} (${_custMobileCtrl.text.trim()})'
+                                : 'Tap Select to search saved customers',
+                            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+                          ),
+                        ),
+                        ElevatedButton(
+                          onPressed: _openCustomerPicker,
+                          child: Text(_selectedCustomerId != null ? 'Change' : 'Select'),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                ],
+
                 TextField(controller: _custNameCtrl, decoration: const InputDecoration(labelText: 'Customer Name *')),
                 const SizedBox(height: 10),
                 TextField(
@@ -1309,6 +2356,17 @@ class _AiCombinerTabState extends State<AiCombinerTab> {
                   maxLines: 2,
                   decoration: const InputDecoration(labelText: 'Delivery Address'),
                 ),
+                if (!_useExistingCustomer) ...[
+                  const SizedBox(height: 8),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton.icon(
+                      onPressed: _savingCustomer ? null : _saveQuickCustomer,
+                      icon: const Icon(Icons.person_add_alt_1_rounded, size: 17),
+                      label: Text(_savingCustomer ? 'Saving Customer...' : 'Save Customer Now'),
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 10),
                 DropdownButtonFormField<int>(
                   key: ValueKey('prod_member_$_selectedProductionUserId'),
@@ -1331,15 +2389,20 @@ class _AiCombinerTabState extends State<AiCombinerTab> {
                   onChanged: (v) => setState(() => _selectedProductionUserId = v),
                 ),
                 const SizedBox(height: 10),
-                TextField(
-                  controller: _productionPlaceCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'Production Place (Optional)',
-                    hintText: 'e.g. Workshop Bay 2 / Timber Unit',
-                    prefixIcon: Icon(Icons.location_city_rounded),
-                  ),
-                ),
-                const SizedBox(height: 10),
+
+                // Admin-controlled Order-level fields (Production Place, Priority & custom order fields)
+                ..._orderFormFields
+                    .where((f) {
+                      final k = (f['field_key'] ?? '').toString();
+                      return f['enabled'] != false &&
+                          (f['section'] ?? 'job').toString() == 'order' &&
+                          k != 'priority';
+                    })
+                    .map((field) => Padding(
+                          padding: const EdgeInsets.only(bottom: 10),
+                          child: _buildDynamicFieldWidget(field),
+                        )),
+
                 Row(
                   children: [
                     Expanded(
@@ -1358,14 +2421,26 @@ class _AiCombinerTabState extends State<AiCombinerTab> {
                       ),
                     ),
                     const SizedBox(width: 10),
-                    DropdownButton<String>(
-                      value: _priority,
-                      items: const [
-                        DropdownMenuItem(value: 'Normal', child: Text('Normal')),
-                        DropdownMenuItem(value: 'High', child: Text('High')),
-                        DropdownMenuItem(value: 'Urgent', child: Text('Urgent')),
-                      ],
-                      onChanged: (v) => setState(() => _priority = v ?? 'Normal'),
+                    Expanded(
+                      child: Builder(builder: (context) {
+                        final priField = _orderFormFields.cast<Map<String, dynamic>?>().firstWhere(
+                          (f) => f != null && f['field_key'] == 'priority',
+                          orElse: () => null,
+                        );
+                        if (priField != null && priField['enabled'] == false) {
+                          return const SizedBox.shrink();
+                        }
+                        final priLabel = (priField?['label'] ?? 'Priority').toString();
+                        final priOpts = _selectMasters['priorities'] ?? const ['Normal', 'High', 'Urgent'];
+                        final safeItems = {...priOpts, _priority}.toList();
+                        return DropdownButtonFormField<String>(
+                          key: ValueKey('pri_$_priority'),
+                          initialValue: _priority,
+                          decoration: InputDecoration(labelText: priLabel),
+                          items: safeItems.map((p) => DropdownMenuItem(value: p, child: Text(p))).toList(),
+                          onChanged: (v) => setState(() => _priority = v ?? 'Normal'),
+                        );
+                      }),
                     ),
                   ],
                 ),
@@ -1376,7 +2451,9 @@ class _AiCombinerTabState extends State<AiCombinerTab> {
                     style: ElevatedButton.styleFrom(backgroundColor: AppTheme.success),
                     onPressed: _savingOrder ? null : _submitOrderFlow,
                     icon: const Icon(Icons.send_rounded),
-                    label: Text(_savingOrder ? 'Saving...' : 'Submit Order'),
+                    label: Text(_savingOrder
+                        ? 'Saving...'
+                        : 'Submit Order (${_collectAllJobsForSubmission().length} Job${_collectAllJobsForSubmission().length > 1 ? 's' : ''})'),
                   ),
                 ),
                 if (_lastSavedOrder != null) ...[
@@ -1408,25 +2485,6 @@ class _AiCombinerTabState extends State<AiCombinerTab> {
                           spacing: 8,
                           runSpacing: 8,
                           children: [
-                            if (int.tryParse('${_lastSavedOrder!['id']}') != null)
-                              ElevatedButton.icon(
-                                style: ElevatedButton.styleFrom(backgroundColor: AppTheme.woodPrimary),
-                                onPressed: () {
-                                  final oid = int.parse('${_lastSavedOrder!['id']}');
-                                  Navigator.push(
-                                    context,
-                                    MaterialPageRoute(
-                                      builder: (_) => OrderProcessScheduleScreen(
-                                        orderId: oid,
-                                        initialJobId: _lastSavedOrder!['job_id']?.toString(),
-                                        editable: true,
-                                      ),
-                                    ),
-                                  );
-                                },
-                                icon: const Icon(Icons.calendar_month_rounded, size: 16),
-                                label: const Text('Set Process Dates & Alerts'),
-                              ),
                             OutlinedButton.icon(
                               onPressed: () => PdfService.printCustomerCopy(_lastSavedOrder!, context: context),
                               icon: const Icon(Icons.picture_as_pdf_rounded, size: 16),

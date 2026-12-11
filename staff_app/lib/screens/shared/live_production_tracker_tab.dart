@@ -69,7 +69,7 @@ class _LiveProductionTrackerTabState extends State<LiveProductionTrackerTab> {
       final redAlertCount = int.tryParse('${order['red_alert_count']}') ?? 0;
       final redAlertSteps = (order['red_alert_steps'] as List?) ?? [];
       final role = ApiService.instance.role.toLowerCase();
-      final canSchedule = role == 'sales' || role == 'admin';
+      final canSchedule = role == 'admin';
       showModalBottomSheet(
         context: context,
         isScrollControlled: true,
@@ -164,29 +164,31 @@ class _LiveProductionTrackerTabState extends State<LiveProductionTrackerTab> {
                 order: order,
                 steps: processSteps,
               ),
-              const SizedBox(height: 12),
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton.icon(
-                  style: ElevatedButton.styleFrom(backgroundColor: AppTheme.woodPrimary),
-                  onPressed: () async {
-                    Navigator.pop(ctx);
-                    await Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => OrderProcessScheduleScreen(
-                          orderId: orderId,
-                          initialJobId: order['job_id']?.toString(),
-                          editable: canSchedule,
+              if (canSchedule) ...[
+                const SizedBox(height: 12),
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton.icon(
+                    style: ElevatedButton.styleFrom(backgroundColor: AppTheme.woodPrimary),
+                    onPressed: () async {
+                      Navigator.pop(ctx);
+                      await Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => OrderProcessScheduleScreen(
+                            orderId: orderId,
+                            initialJobId: order['job_id']?.toString(),
+                            editable: true,
+                          ),
                         ),
-                      ),
-                    );
-                    _load();
-                  },
-                  icon: const Icon(Icons.calendar_month_rounded, size: 17),
-                  label: Text(canSchedule ? 'Set Process Dates & Notifications' : 'View Process Dates & Alerts'),
+                      );
+                      _load();
+                    },
+                    icon: const Icon(Icons.calendar_month_rounded, size: 17),
+                    label: const Text('Set Process Dates & Notifications'),
+                  ),
                 ),
-              ),
+              ],
               if (history.isNotEmpty) ...[
                 const SizedBox(height: 14),
                 UiKit.sectionHeader(Icons.history_rounded, 'Timestamped Updates'),

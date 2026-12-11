@@ -75,10 +75,11 @@ function handleReportsRoutes(string $method, array $segments): void {
     // GET /api/reports/export/csv
     if ($method === 'GET' && ($segments[0] ?? '') === 'export' && ($segments[1] ?? '') === 'csv') {
         $rows = $pdo->query('
-            SELECT o.job_id, o.created_at, c.name AS customer_name, c.mobile AS customer_mobile,
+            SELECT o.job_id, COALESCE(o.branch_name, "") AS branch_name, o.created_at, c.name AS customer_name, c.mobile AS customer_mobile,
                    o.woodwork_category, o.wood_species, o.leaf_type,
                    CONCAT(o.width_inches, "x", o.height_inches) AS dimensions_in,
-                   o.quantity, COALESCE(pu.name, "Unassigned") AS production_member,
+                   o.quantity, COALESCE(o.job_count, 1) AS job_count,
+                   COALESCE(pu.name, "Unassigned") AS production_member,
                    COALESCE(o.production_place, "") AS production_place,
                    o.expected_delivery_date, o.current_stage_name, o.priority
             FROM orders o
@@ -91,8 +92,8 @@ function handleReportsRoutes(string $method, array $segments): void {
         header('Content-Disposition: attachment; filename="wooden-door-orders-report.csv"');
         $out = fopen('php://output', 'w');
         fputcsv($out, [
-            'Job ID', 'Order Date', 'Customer Name', 'Mobile', 'Category', 'Wood Species',
-            'Leaf Type', 'Dimensions (in)', 'Qty', 'Production Member', 'Production Place',
+            'Job ID', 'Branch', 'Order Date', 'Customer Name', 'Mobile', 'Category', 'Wood Species',
+            'Leaf Type', 'Dimensions (in)', 'Total Qty', 'Jobs Count', 'Production Member', 'Production Place',
             'Delivery Date', 'Production Stage', 'Priority',
         ]);
         foreach ($rows as $r) {

@@ -7,6 +7,7 @@ import '../../services/pdf_service.dart';
 import '../../widgets/door_pictorial_guide.dart';
 import '../../widgets/process_steps_table.dart';
 import '../../widgets/ui_kit.dart';
+import '../sales/order_form_helpers.dart';
 
 class ProductionJobDetailScreen extends StatefulWidget {
   final int jobId;
@@ -598,60 +599,150 @@ class _ProductionJobDetailScreenState extends State<ProductionJobDetailScreen> {
                   : const SizedBox.shrink(),
             ),
 
-            // Icon-Referenced Measurements & Technical Specs ONLY
-            UiKit.cardContainer(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  UiKit.sectionHeader(Icons.architecture_rounded, 'Measurements & Door Specs'),
-                  const SizedBox(height: 12),
-                  LayoutBuilder(
-                    builder: (ctx, constraints) {
-                      final cols = constraints.maxWidth > 720 ? 4 : 2;
-                      return GridView(
-                        shrinkWrap: true,
-                        physics: const NeverScrollableScrollPhysics(),
-                        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                          crossAxisCount: cols,
-                          mainAxisExtent: 82,
-                          crossAxisSpacing: 10,
-                          mainAxisSpacing: 10,
+            // Icon-Referenced Measurements & Technical Specs ONLY (Multi-Job Aware)
+            ...(() {
+              final jobsList = OrderFormHelpers.normalizeOrderJobs(job);
+              final orderCustomFields = OrderFormHelpers.extractCustomFieldsList(job['custom_fields'])
+                  .where((cf) => cf['show_in_workshop'] != false)
+                  .toList();
+              final branchName = (job['branch_name'] ?? '').toString().trim();
+
+              return [
+                UiKit.cardContainer(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      UiKit.sectionHeader(
+                        Icons.architecture_rounded,
+                        jobsList.length > 1
+                            ? 'Measurements & Door Specs (${jobsList.length} Jobs)'
+                            : 'Measurements & Door Specs',
+                        trailing: branchName.isNotEmpty
+                            ? UiKit.iconChip(Icons.store_mall_directory_rounded, branchName, color: AppTheme.woodDark)
+                            : null,
+                      ),
+                      const SizedBox(height: 12),
+                      if (jobsList.length <= 1) ...[
+                        LayoutBuilder(
+                          builder: (ctx, constraints) {
+                            final cols = constraints.maxWidth > 720 ? 4 : 2;
+                            return GridView(
+                              shrinkWrap: true,
+                              physics: const NeverScrollableScrollPhysics(),
+                              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                                crossAxisCount: cols,
+                                mainAxisExtent: 82,
+                                crossAxisSpacing: 10,
+                                mainAxisSpacing: 10,
+                              ),
+                              children: [
+                                UiKit.specTile(Icons.door_front_door_rounded, 'Woodwork Type', '${job['woodwork_category']}'),
+                                UiKit.specTile(Icons.straighten_rounded, 'Dimensions', '${job['width_inches']}" W × ${job['height_inches']}" H'),
+                                UiKit.specTile(Icons.crop_square_rounded, 'Frame Section', '${job['frame_section']}'),
+                                UiKit.specTile(Icons.layers_rounded, 'Thickness', '${job['door_thickness']}'),
+                                UiKit.specTile(Icons.view_column_rounded, 'Leaf Type', '${job['leaf_type']}'),
+                                UiKit.specTile(Icons.forest_rounded, 'Wood Species', '${job['wood_species']}'),
+                                UiKit.specTile(Icons.palette_rounded, 'Polish Shade', '${job['polish_shade']}'),
+                                UiKit.specTile(Icons.inventory_2_rounded, 'Quantity', '${job['quantity']} Unit(s)'),
+                              ],
+                            );
+                          },
                         ),
-                        children: [
-                          UiKit.specTile(Icons.door_front_door_rounded, 'Woodwork Type', '${job['woodwork_category']}'),
-                          UiKit.specTile(Icons.straighten_rounded, 'Dimensions', '${job['width_inches']}" W × ${job['height_inches']}" H'),
-                          UiKit.specTile(Icons.crop_square_rounded, 'Frame Section', '${job['frame_section']}'),
-                          UiKit.specTile(Icons.layers_rounded, 'Thickness', '${job['door_thickness']}'),
-                          UiKit.specTile(Icons.view_column_rounded, 'Leaf Type', '${job['leaf_type']}'),
-                          UiKit.specTile(Icons.forest_rounded, 'Wood Species', '${job['wood_species']}'),
-                          UiKit.specTile(Icons.palette_rounded, 'Polish Shade', '${job['polish_shade']}'),
-                          UiKit.specTile(Icons.inventory_2_rounded, 'Quantity', '${job['quantity']} Unit(s)'),
-                        ],
-                      );
-                    },
+                        const SizedBox(height: 10),
+                        UiKit.specTile(Icons.auto_awesome_rounded, 'Carving Pattern', '${job['carving_pattern'] ?? '-'}'),
+                        const SizedBox(height: 8),
+                        UiKit.specTile(Icons.vpn_key_rounded, 'Hardware Cutouts', '${job['hardware'] ?? '-'}'),
+                        ...OrderFormHelpers.extractCustomFieldsList(jobsList.first['custom_fields'])
+                            .where((cf) => cf['show_in_workshop'] != false)
+                            .map((cf) => Padding(
+                                  padding: const EdgeInsets.only(top: 8),
+                                  child: UiKit.specTile(Icons.tune_rounded, '${cf['label']}', '${cf['value']}'),
+                                )),
+                      ] else ...[
+                        ...jobsList.asMap().entries.map((entry) {
+                          final idx = entry.key + 1;
+                          final j = entry.value;
+                          final jCustom = OrderFormHelpers.extractCustomFieldsList(j['custom_fields'])
+                              .where((cf) => cf['show_in_workshop'] != false)
+                              .toList();
+                          return Container(
+                            width: double.infinity,
+                            margin: const EdgeInsets.only(bottom: 10),
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFFAF6EE),
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(color: AppTheme.border),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Job #$idx • ${j['woodwork_category']} (${j['width_inches']}" × ${j['height_inches']}") • Qty ${j['quantity'] ?? 1}',
+                                  style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5, color: AppTheme.woodDark),
+                                ),
+                                const SizedBox(height: 6),
+                                Wrap(
+                                  spacing: 6,
+                                  runSpacing: 6,
+                                  children: [
+                                    UiKit.iconChip(Icons.forest_rounded, '${j['wood_species']}'),
+                                    UiKit.iconChip(Icons.crop_square_rounded, '${j['frame_section']}'),
+                                    UiKit.iconChip(Icons.layers_rounded, '${j['door_thickness']}'),
+                                    UiKit.iconChip(Icons.view_column_rounded, '${j['leaf_type']}'),
+                                    UiKit.iconChip(Icons.palette_rounded, '${j['polish_shade']}'),
+                                  ],
+                                ),
+                                if ((j['carving_pattern'] ?? '').toString().trim().isNotEmpty)
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: 6),
+                                    child: Text('Carving: ${j['carving_pattern']}', style: const TextStyle(fontSize: 12)),
+                                  ),
+                                if ((j['hardware'] ?? '').toString().trim().isNotEmpty)
+                                  Text('Hardware: ${j['hardware']}', style: const TextStyle(fontSize: 12)),
+                                if ((j['workshop_notes'] ?? j['custom_notes'] ?? '').toString().trim().isNotEmpty)
+                                  Text('Notes: ${j['workshop_notes'] ?? j['custom_notes']}',
+                                      style: const TextStyle(fontSize: 12, color: AppTheme.woodPrimary)),
+                                if (jCustom.isNotEmpty)
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: 6),
+                                    child: Wrap(
+                                      spacing: 6,
+                                      runSpacing: 4,
+                                      children: jCustom
+                                          .map((cf) => UiKit.iconChip(Icons.tune_rounded, '${cf['label']}: ${cf['value']}'))
+                                          .toList(),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          );
+                        }),
+                      ],
+                      ...orderCustomFields.map((cf) => Padding(
+                            padding: const EdgeInsets.only(top: 8),
+                            child: UiKit.specTile(Icons.tune_rounded, '${cf['label']}', '${cf['value']}'),
+                          )),
+                      if ((job['production_place'] ?? '').toString().trim().isNotEmpty) ...[
+                        const SizedBox(height: 8),
+                        UiKit.specTile(Icons.location_city_rounded, 'Production Place', '${job['production_place']}',
+                            iconColor: AppTheme.info),
+                      ],
+                      if ((job['assigned_production_user_name'] ?? '').toString().trim().isNotEmpty) ...[
+                        const SizedBox(height: 8),
+                        UiKit.specTile(Icons.engineering_rounded, 'Assigned To', '${job['assigned_production_user_name']}',
+                            iconColor: AppTheme.woodPrimary),
+                      ],
+                      if ((job['workshop_notes'] ?? '').toString().isNotEmpty) ...[
+                        const SizedBox(height: 10),
+                        UiKit.specTile(Icons.sticky_note_2_rounded, 'Workshop Notes', '${job['workshop_notes']}',
+                            iconColor: AppTheme.warning),
+                      ],
+                    ],
                   ),
-                  const SizedBox(height: 10),
-                  UiKit.specTile(Icons.auto_awesome_rounded, 'Carving Pattern', '${job['carving_pattern'] ?? '-'}'),
-                  const SizedBox(height: 8),
-                  UiKit.specTile(Icons.vpn_key_rounded, 'Hardware Cutouts', '${job['hardware'] ?? '-'}'),
-                  if ((job['production_place'] ?? '').toString().trim().isNotEmpty) ...[
-                    const SizedBox(height: 8),
-                    UiKit.specTile(Icons.location_city_rounded, 'Production Place', '${job['production_place']}',
-                        iconColor: AppTheme.info),
-                  ],
-                  if ((job['assigned_production_user_name'] ?? '').toString().trim().isNotEmpty) ...[
-                    const SizedBox(height: 8),
-                    UiKit.specTile(Icons.engineering_rounded, 'Assigned To', '${job['assigned_production_user_name']}',
-                        iconColor: AppTheme.woodPrimary),
-                  ],
-                  if ((job['workshop_notes'] ?? '').toString().isNotEmpty) ...[
-                    const SizedBox(height: 10),
-                    UiKit.specTile(Icons.sticky_note_2_rounded, 'Workshop Notes', '${job['workshop_notes']}',
-                        iconColor: AppTheme.warning),
-                  ],
-                ],
-              ),
-            ),
+                ),
+              ];
+            })(),
 
             // Reference Designs with assigned Combine Element badges (up to 5)
             if (refDesigns.isNotEmpty)

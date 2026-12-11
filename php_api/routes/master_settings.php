@@ -1,0 +1,751 @@
+<?php
+
+require_once __DIR__ . '/categories.php';
+
+function getDefaultSelectMastersPhp(): array {
+    return [
+        'frame_sections' => DEFAULT_FRAME_SECTIONS,
+        'door_thicknesses' => DEFAULT_DOOR_THICKNESSES,
+        'leaf_types' => DEFAULT_LEAF_TYPES,
+        'wood_species' => array_values(array_map(fn($w) => (string)$w['name'], WOOD_SPECIES)),
+        'polish_shades' => array_values(array_map(fn($p) => (string)$p['name'], POLISH_SHADES)),
+        'priorities' => DEFAULT_PRIORITIES,
+        'production_places' => [],
+    ];
+}
+
+function getDefaultOrderFormFieldsPhp(): array {
+    return [
+        [
+            'field_key' => 'woodwork_category',
+            'label' => 'Woodwork Type',
+            'field_type' => 'select',
+            'options_key' => 'categories',
+            'options' => [],
+            'default_value' => 'Door',
+            'placeholder' => '',
+            'is_required' => true,
+            'is_active' => true,
+            'is_system' => true,
+            'scope' => 'job',
+            'show_in_workshop' => true,
+            'sort_order' => 1,
+        ],
+        [
+            'field_key' => 'width_inches',
+            'label' => 'Width (inches)',
+            'field_type' => 'number',
+            'options_key' => '',
+            'options' => [],
+            'default_value' => '42',
+            'placeholder' => 'e.g. 42',
+            'is_required' => true,
+            'is_active' => true,
+            'is_system' => true,
+            'scope' => 'job',
+            'show_in_workshop' => true,
+            'sort_order' => 2,
+        ],
+        [
+            'field_key' => 'height_inches',
+            'label' => 'Height (inches)',
+            'field_type' => 'number',
+            'options_key' => '',
+            'options' => [],
+            'default_value' => '84',
+            'placeholder' => 'e.g. 84',
+            'is_required' => true,
+            'is_active' => true,
+            'is_system' => true,
+            'scope' => 'job',
+            'show_in_workshop' => true,
+            'sort_order' => 3,
+        ],
+        [
+            'field_key' => 'frame_section',
+            'label' => 'Frame Section',
+            'field_type' => 'select',
+            'options_key' => 'frame_sections',
+            'options' => [],
+            'default_value' => '5 x 3.5 inch',
+            'placeholder' => '',
+            'is_required' => true,
+            'is_active' => true,
+            'is_system' => true,
+            'scope' => 'job',
+            'show_in_workshop' => true,
+            'sort_order' => 4,
+        ],
+        [
+            'field_key' => 'door_thickness',
+            'label' => 'Door Thickness',
+            'field_type' => 'select',
+            'options_key' => 'door_thicknesses',
+            'options' => [],
+            'default_value' => '1.75 inch (45mm)',
+            'placeholder' => '',
+            'is_required' => true,
+            'is_active' => true,
+            'is_system' => true,
+            'scope' => 'job',
+            'show_in_workshop' => true,
+            'sort_order' => 5,
+        ],
+        [
+            'field_key' => 'leaf_type',
+            'label' => 'Leaf Type',
+            'field_type' => 'select',
+            'options_key' => 'leaf_types',
+            'options' => [],
+            'default_value' => 'Double Leaf',
+            'placeholder' => '',
+            'is_required' => true,
+            'is_active' => true,
+            'is_system' => true,
+            'scope' => 'job',
+            'show_in_workshop' => true,
+            'sort_order' => 6,
+        ],
+        [
+            'field_key' => 'wood_species',
+            'label' => 'Wood Species',
+            'field_type' => 'select',
+            'options_key' => 'wood_species',
+            'options' => [],
+            'default_value' => 'Burma Teak',
+            'placeholder' => '',
+            'is_required' => true,
+            'is_active' => true,
+            'is_system' => true,
+            'scope' => 'job',
+            'show_in_workshop' => true,
+            'sort_order' => 7,
+        ],
+        [
+            'field_key' => 'polish_shade',
+            'label' => 'Color / Polish Shade',
+            'field_type' => 'select',
+            'options_key' => 'polish_shades',
+            'options' => [],
+            'default_value' => 'Natural Teak Matte',
+            'placeholder' => '',
+            'is_required' => true,
+            'is_active' => true,
+            'is_system' => true,
+            'scope' => 'job',
+            'show_in_workshop' => true,
+            'sort_order' => 8,
+        ],
+        [
+            'field_key' => 'carving_pattern',
+            'label' => 'Carving Pattern',
+            'field_type' => 'text',
+            'options_key' => '',
+            'options' => [],
+            'default_value' => 'Royal Lotus & Pillar Carving',
+            'placeholder' => 'e.g. Chettinad Lotus / Plain',
+            'is_required' => false,
+            'is_active' => true,
+            'is_system' => true,
+            'scope' => 'job',
+            'show_in_workshop' => true,
+            'sort_order' => 9,
+        ],
+        [
+            'field_key' => 'hardware',
+            'label' => 'Hardware & Cutouts',
+            'field_type' => 'text',
+            'options_key' => '',
+            'options' => [],
+            'default_value' => 'Antique Brass Handles & Mortise Lock',
+            'placeholder' => 'Handles, locks, hinges...',
+            'is_required' => false,
+            'is_active' => true,
+            'is_system' => true,
+            'scope' => 'job',
+            'show_in_workshop' => true,
+            'sort_order' => 10,
+        ],
+        [
+            'field_key' => 'quantity',
+            'label' => 'Qty',
+            'field_type' => 'number',
+            'options_key' => '',
+            'options' => [],
+            'default_value' => '1',
+            'placeholder' => '1',
+            'is_required' => true,
+            'is_active' => true,
+            'is_system' => true,
+            'scope' => 'job',
+            'show_in_workshop' => true,
+            'sort_order' => 11,
+        ],
+        [
+            'field_key' => 'custom_notes',
+            'label' => 'Custom / Workshop Notes',
+            'field_type' => 'textarea',
+            'options_key' => '',
+            'options' => [],
+            'default_value' => '',
+            'placeholder' => 'Special notes for workshop...',
+            'is_required' => false,
+            'is_active' => true,
+            'is_system' => true,
+            'scope' => 'job',
+            'show_in_workshop' => true,
+            'sort_order' => 12,
+        ],
+        [
+            'field_key' => 'priority',
+            'label' => 'Priority',
+            'field_type' => 'select',
+            'options_key' => 'priorities',
+            'options' => [],
+            'default_value' => 'Normal',
+            'placeholder' => '',
+            'is_required' => true,
+            'is_active' => true,
+            'is_system' => true,
+            'scope' => 'order',
+            'show_in_workshop' => true,
+            'sort_order' => 13,
+        ],
+        [
+            'field_key' => 'production_place',
+            'label' => 'Production Place (Optional)',
+            'field_type' => 'text',
+            'options_key' => 'production_places',
+            'options' => [],
+            'default_value' => '',
+            'placeholder' => 'e.g. Workshop Bay 2 / Timber Unit',
+            'is_required' => false,
+            'is_active' => true,
+            'is_system' => true,
+            'scope' => 'order',
+            'show_in_workshop' => true,
+            'sort_order' => 14,
+        ],
+    ];
+}
+
+function ensureMasterSettingsAndBranchesPhp(PDO $pdo): void {
+    static $initialized = false;
+    if ($initialized) {
+        return;
+    }
+
+    ensureAppSchemaPhp($pdo);
+    ensureWoodenCategoriesTable($pdo);
+
+    $branchCount = (int)$pdo->query('SELECT COUNT(*) FROM branches')->fetchColumn();
+    if ($branchCount === 0) {
+        $pdo->prepare(
+            'INSERT IGNORE INTO branches (name, order_prefix, address, phone, is_active, sort_order)
+             VALUES (?, ?, ?, ?, 1, 1)'
+        )->execute(['Main Branch', 'SUW', '', '']);
+    }
+
+    $msCount = (int)$pdo->query('SELECT COUNT(*) FROM master_settings WHERE id = 1')->fetchColumn();
+    if ($msCount === 0) {
+        $pdo->prepare(
+            'INSERT INTO master_settings (id, order_form_fields_json, select_masters_json, gemini_api_key)
+             VALUES (1, ?, ?, NULL)'
+        )->execute([
+            json_encode(getDefaultOrderFormFieldsPhp(), JSON_UNESCAPED_UNICODE),
+            json_encode(getDefaultSelectMastersPhp(), JSON_UNESCAPED_UNICODE),
+        ]);
+
+        // On first Master Settings upgrade, ensure 'Window' exists in wooden_categories so multi-job Door + Window works immediately
+        try {
+            $winChk = $pdo->prepare("SELECT id FROM wooden_categories WHERE LOWER(TRIM(name)) = 'window' LIMIT 1");
+            $winChk->execute();
+            if (!$winChk->fetch()) {
+                $pdo->prepare(
+                    'INSERT IGNORE INTO wooden_categories (name, description, is_active, sort_order)
+                     VALUES (?, ?, 1, 2)'
+                )->execute(['Window', 'Wooden window frames, shutters & ventilators']);
+            }
+        } catch (Throwable $e) {
+            // Ignore
+        }
+    }
+
+    $initialized = true;
+}
+
+function normalizeBranchOrderPrefixPhp(string $prefix): string {
+    $clean = strtoupper(trim($prefix));
+    $clean = preg_replace('/[^A-Z0-9_-]/', '', $clean);
+    return substr((string)$clean, 0, 20);
+}
+
+function sanitizeSelectMastersPhp($raw): array {
+    $defaults = getDefaultSelectMastersPhp();
+    if (!is_array($raw)) {
+        return $defaults;
+    }
+
+    $out = [];
+    foreach ($defaults as $key => $defList) {
+        $items = $raw[$key] ?? $defList;
+        $cleanList = [];
+        if (is_array($items)) {
+            foreach ($items as $val) {
+                $s = trim((string)$val);
+                if ($s !== '' && !in_array($s, $cleanList, true)) {
+                    $cleanList[] = $s;
+                }
+            }
+        }
+        // Keep core required dropdowns non-empty except production_places (optional list)
+        if (empty($cleanList) && $key !== 'production_places') {
+            $cleanList = $defList;
+        }
+        $out[$key] = $cleanList;
+    }
+
+    // Preserve any additional custom master lists created by client
+    foreach ($raw as $key => $items) {
+        $k = preg_replace('/[^a-zA-Z0-9_]/', '_', trim((string)$key));
+        if ($k === '' || array_key_exists($k, $out)) {
+            continue;
+        }
+        $cleanList = [];
+        if (is_array($items)) {
+            foreach ($items as $val) {
+                $s = trim((string)$val);
+                if ($s !== '' && !in_array($s, $cleanList, true)) {
+                    $cleanList[] = $s;
+                }
+            }
+        }
+        $out[$k] = $cleanList;
+    }
+
+    return $out;
+}
+
+function sanitizeOrderFormFieldsPhp($raw, array $selectMasters): array {
+    $defaults = getDefaultOrderFormFieldsPhp();
+    if (!is_array($raw) || empty($raw)) {
+        return $defaults;
+    }
+
+    $defaultByKey = [];
+    foreach ($defaults as $df) {
+        $defaultByKey[$df['field_key']] = $df;
+    }
+
+    $allowedTypes = ['text', 'number', 'textarea', 'select', 'date'];
+    $allowedScopes = ['job', 'order'];
+    $clean = [];
+    $seenKeys = [];
+
+    foreach ($raw as $idx => $item) {
+        if (!is_array($item)) continue;
+        $rawKey = trim((string)($item['field_key'] ?? ''));
+        $label = trim((string)($item['label'] ?? ''));
+        if ($label === '' && $rawKey === '') continue;
+
+        if ($rawKey === '') {
+            $slug = strtolower(preg_replace('/[^a-zA-Z0-9]+/', '_', $label));
+            $slug = trim((string)$slug, '_');
+            $rawKey = 'custom_' . ($slug !== '' ? substr($slug, 0, 28) : 'field') . '_' . substr(md5($label . $idx), 0, 4);
+        } else {
+            $rawKey = preg_replace('/[^a-zA-Z0-9_]/', '_', $rawKey);
+        }
+        if ($rawKey === '' || isset($seenKeys[$rawKey])) {
+            continue;
+        }
+        $seenKeys[$rawKey] = true;
+
+        $sysDef = $defaultByKey[$rawKey] ?? null;
+        $isSystem = $sysDef !== null || !empty($item['is_system']);
+        if ($label === '' && $sysDef !== null) {
+            $label = (string)$sysDef['label'];
+        }
+        if ($label === '') continue;
+
+        $fieldType = strtolower(trim((string)($item['field_type'] ?? ($sysDef['field_type'] ?? 'text'))));
+        if (!in_array($fieldType, $allowedTypes, true)) {
+            $fieldType = $sysDef['field_type'] ?? 'text';
+        }
+
+        $scope = strtolower(trim((string)($item['scope'] ?? ($sysDef['scope'] ?? 'job'))));
+        if (!in_array($scope, $allowedScopes, true)) {
+            $scope = $sysDef['scope'] ?? 'job';
+        }
+
+        $optionsKey = trim((string)($item['options_key'] ?? ($sysDef['options_key'] ?? '')));
+        $options = [];
+        if (is_array($item['options'] ?? null)) {
+            foreach ($item['options'] as $opt) {
+                $o = trim((string)$opt);
+                if ($o !== '' && !in_array($o, $options, true)) {
+                    $options[] = $o;
+                }
+            }
+        }
+        // If linked to a select_master and custom inline options were provided, keep select_masters synced unless it's categories
+        $clean[] = [
+            'field_key' => $rawKey,
+            'label' => $label,
+            'field_type' => $fieldType,
+            'options_key' => $optionsKey,
+            'options' => $options,
+            'default_value' => trim((string)($item['default_value'] ?? ($sysDef['default_value'] ?? ''))),
+            'placeholder' => trim((string)($item['placeholder'] ?? ($sysDef['placeholder'] ?? ''))),
+            'is_required' => array_key_exists('is_required', $item) ? !empty($item['is_required']) : (bool)($sysDef['is_required'] ?? false),
+            'is_active' => array_key_exists('is_active', $item) ? !empty($item['is_active']) : true,
+            'is_system' => $isSystem,
+            'scope' => $scope,
+            'show_in_workshop' => array_key_exists('show_in_workshop', $item) ? !empty($item['show_in_workshop']) : (bool)($sysDef['show_in_workshop'] ?? true),
+            'sort_order' => isset($item['sort_order']) ? (int)$item['sort_order'] : ($idx + 1),
+        ];
+    }
+
+    // Ensure every core system field remains represented (preserving sort order)
+    foreach ($defaults as $sysKey => $sysField) {
+        if (!isset($seenKeys[$sysField['field_key']])) {
+            $clean[] = $sysField;
+        }
+    }
+
+    usort($clean, fn($a, $b) => ((int)$a['sort_order']) <=> ((int)$b['sort_order']));
+    foreach ($clean as $i => &$f) {
+        $f['sort_order'] = $i + 1;
+    }
+    unset($f);
+
+    return $clean;
+}
+
+function getBranchesListPhp(PDO $pdo, bool $includeInactive = false): array {
+    ensureMasterSettingsAndBranchesPhp($pdo);
+    $sql = 'SELECT b.*, (SELECT COUNT(*) FROM orders o WHERE o.branch_id = b.id) AS order_count FROM branches b';
+    if (!$includeInactive) {
+        $sql .= ' WHERE b.is_active = 1';
+    }
+    $sql .= ' ORDER BY b.sort_order ASC, b.id ASC';
+    $rows = $pdo->query($sql)->fetchAll();
+    foreach ($rows as &$r) {
+        $r['id'] = (int)$r['id'];
+        $r['is_active'] = (int)$r['is_active'];
+        $r['sort_order'] = (int)$r['sort_order'];
+        $r['order_count'] = (int)$r['order_count'];
+    }
+    unset($r);
+    return $rows;
+}
+
+function getEffectiveGeminiApiKeyPhp(?PDO $pdo = null): string {
+    if (defined('GEMINI_API_KEY') && trim((string)GEMINI_API_KEY) !== '') {
+        return trim((string)GEMINI_API_KEY);
+    }
+    $env = getenv('GEMINI_API_KEY');
+    if ($env && trim((string)$env) !== '') {
+        return trim((string)$env);
+    }
+    if ($pdo !== null) {
+        try {
+            ensureMasterSettingsAndBranchesPhp($pdo);
+            $val = $pdo->query('SELECT gemini_api_key FROM master_settings WHERE id = 1 LIMIT 1')->fetchColumn();
+            if ($val && trim((string)$val) !== '') {
+                return trim((string)$val);
+            }
+        } catch (Throwable $e) {
+            // Ignore
+        }
+    }
+    return '';
+}
+
+function getMasterSettingsPhp(PDO $pdo, bool $includeInactiveBranches = false, bool $isAdminOrOwner = false): array {
+    ensureMasterSettingsAndBranchesPhp($pdo);
+    $row = $pdo->query('SELECT * FROM master_settings WHERE id = 1 LIMIT 1')->fetch();
+
+    $selectMasters = sanitizeSelectMastersPhp(
+        parseJsonField($row['select_masters_json'] ?? null, getDefaultSelectMastersPhp())
+    );
+    $rawFields = parseJsonField($row['order_form_fields_json'] ?? null, getDefaultOrderFormFieldsPhp());
+    $fields = sanitizeOrderFormFieldsPhp($rawFields, $selectMasters);
+
+    $activeCategories = getActiveWoodenCategoryNames($pdo);
+
+    // Resolve options on every field cleanly for Flutter/Web clients
+    foreach ($fields as &$f) {
+        $optKey = (string)($f['options_key'] ?? '');
+        if ($optKey === 'categories') {
+            $f['options'] = $activeCategories;
+        } elseif ($optKey !== '' && isset($selectMasters[$optKey]) && is_array($selectMasters[$optKey])) {
+            if ($f['field_key'] === 'production_place') {
+                // Only force select options if user switched production_place to select or populated options
+                if ($f['field_type'] === 'select' || !empty($selectMasters[$optKey])) {
+                    $f['options'] = $selectMasters[$optKey];
+                }
+            } else {
+                $f['options'] = $selectMasters[$optKey];
+            }
+        }
+        // Ensure select fields always have default_value valid if options non-empty
+        if ($f['field_type'] === 'select' && !empty($f['options'])) {
+            if ($f['default_value'] === '' || !in_array($f['default_value'], $f['options'], true)) {
+                $f['default_value'] = (string)$f['options'][0];
+            }
+        }
+    }
+    unset($f);
+
+    $branches = getBranchesListPhp($pdo, $includeInactiveBranches);
+    $effectiveKey = getEffectiveGeminiApiKeyPhp($pdo);
+    $dbKey = trim((string)($row['gemini_api_key'] ?? ''));
+
+    $result = [
+        'branches' => $branches,
+        'categories' => $activeCategories,
+        'select_masters' => $selectMasters,
+        'order_form_fields' => $fields,
+        'has_gemini_api_key' => $effectiveKey !== '',
+        'updated_at' => $row['updated_at'] ?? null,
+    ];
+
+    if ($isAdminOrOwner) {
+        $result['gemini_key_source'] = (defined('GEMINI_API_KEY') && trim((string)GEMINI_API_KEY) !== '')
+            ? 'config'
+            : ($dbKey !== '' ? 'database' : 'none');
+        $result['gemini_api_key_masked'] = $effectiveKey !== ''
+            ? (substr($effectiveKey, 0, 6) . '••••' . substr($effectiveKey, -4))
+            : '';
+    }
+
+    return $result;
+}
+
+function handleBranchesRoutes(string $method, array $segments): void {
+    $pdo = getDb();
+    ensureMasterSettingsAndBranchesPhp($pdo);
+    $id = isset($segments[0]) && is_numeric($segments[0]) ? (int)$segments[0] : null;
+
+    if ($method === 'GET' && $id === null) {
+        $authUser = requireRoles(['admin', 'owner', 'sales', 'production']);
+        $includeInactive = ($_GET['include_inactive'] ?? '') === 'true'
+            && in_array((string)($authUser['role'] ?? ''), ['admin', 'owner'], true);
+        jsonResponse([
+            'success' => true,
+            'branches' => getBranchesListPhp($pdo, $includeInactive),
+        ]);
+    }
+
+    $authUser = requireRoles(['admin', 'owner']);
+
+    if ($method === 'POST' && $id === null) {
+        $body = getJsonBody();
+        $name = trim((string)($body['name'] ?? ''));
+        $prefix = normalizeBranchOrderPrefixPhp((string)($body['order_prefix'] ?? ''));
+        $address = trim((string)($body['address'] ?? ''));
+        $phone = trim((string)($body['phone'] ?? ''));
+        $isActive = array_key_exists('is_active', $body) ? (!empty($body['is_active']) ? 1 : 0) : 1;
+
+        if ($name === '' || $prefix === '') {
+            jsonResponse(['success' => false, 'message' => 'Branch name and Order ID Prefix are required'], 400);
+        }
+
+        $dup = $pdo->prepare('SELECT id FROM branches WHERE LOWER(TRIM(name)) = LOWER(?) LIMIT 1');
+        $dup->execute([$name]);
+        if ($dup->fetch()) {
+            jsonResponse(['success' => false, 'message' => 'A branch with this name already exists'], 409);
+        }
+
+        $dupPfx = $pdo->prepare('SELECT id, name FROM branches WHERE UPPER(TRIM(order_prefix)) = ? LIMIT 1');
+        $dupPfx->execute([$prefix]);
+        if ($existingPfx = $dupPfx->fetch()) {
+            jsonResponse([
+                'success' => false,
+                'message' => "Prefix \"$prefix\" is already used by branch \"{$existingPfx['name']}\"",
+            ], 409);
+        }
+
+        $sortOrder = isset($body['sort_order']) && $body['sort_order'] !== ''
+            ? (int)$body['sort_order']
+            : ((int)$pdo->query('SELECT COALESCE(MAX(sort_order), 0) FROM branches')->fetchColumn() + 1);
+
+        $ins = $pdo->prepare(
+            'INSERT INTO branches (name, order_prefix, address, phone, is_active, sort_order, created_by)
+             VALUES (?, ?, ?, ?, ?, ?, ?)'
+        );
+        $ins->execute([$name, $prefix, $address, $phone, $isActive, $sortOrder, $authUser['id'] ?? null]);
+        $newId = (int)$pdo->lastInsertId();
+
+        $get = $pdo->prepare('SELECT b.*, 0 AS order_count FROM branches b WHERE b.id = ?');
+        $get->execute([$newId]);
+        jsonResponse(['success' => true, 'branch' => $get->fetch()], 201);
+    }
+
+    if ($method === 'PUT' && $id !== null) {
+        $body = getJsonBody();
+        $curStmt = $pdo->prepare('SELECT * FROM branches WHERE id = ? LIMIT 1');
+        $curStmt->execute([$id]);
+        $current = $curStmt->fetch();
+        if (!$current) {
+            jsonResponse(['success' => false, 'message' => 'Branch not found'], 404);
+        }
+
+        $fields = [];
+        $params = [];
+        $newName = null;
+
+        if (array_key_exists('name', $body)) {
+            $trimmed = trim((string)$body['name']);
+            if ($trimmed === '') {
+                jsonResponse(['success' => false, 'message' => 'Branch name cannot be empty'], 400);
+            }
+            $dup = $pdo->prepare('SELECT id FROM branches WHERE LOWER(TRIM(name)) = LOWER(?) AND id <> ? LIMIT 1');
+            $dup->execute([$trimmed, $id]);
+            if ($dup->fetch()) {
+                jsonResponse(['success' => false, 'message' => 'Another branch already uses this name'], 409);
+            }
+            $fields[] = 'name = ?';
+            $params[] = $trimmed;
+            $newName = $trimmed;
+        }
+        if (array_key_exists('order_prefix', $body)) {
+            $prefix = normalizeBranchOrderPrefixPhp((string)$body['order_prefix']);
+            if ($prefix === '') {
+                jsonResponse(['success' => false, 'message' => 'Order ID Prefix must contain letters or numbers'], 400);
+            }
+            $dupPfx = $pdo->prepare('SELECT id, name FROM branches WHERE UPPER(TRIM(order_prefix)) = ? AND id <> ? LIMIT 1');
+            $dupPfx->execute([$prefix, $id]);
+            if ($existingPfx = $dupPfx->fetch()) {
+                jsonResponse([
+                    'success' => false,
+                    'message' => "Prefix \"$prefix\" is already used by branch \"{$existingPfx['name']}\"",
+                ], 409);
+            }
+            $fields[] = 'order_prefix = ?';
+            $params[] = $prefix;
+        }
+        if (array_key_exists('address', $body)) {
+            $fields[] = 'address = ?';
+            $params[] = trim((string)$body['address']);
+        }
+        if (array_key_exists('phone', $body)) {
+            $fields[] = 'phone = ?';
+            $params[] = trim((string)$body['phone']);
+        }
+        if (array_key_exists('sort_order', $body)) {
+            $fields[] = 'sort_order = ?';
+            $params[] = (int)$body['sort_order'];
+        }
+        if (array_key_exists('is_active', $body)) {
+            $fields[] = 'is_active = ?';
+            $params[] = !empty($body['is_active']) ? 1 : 0;
+        }
+
+        if (!$fields) {
+            jsonResponse(['success' => false, 'message' => 'No fields to update'], 400);
+        }
+
+        $params[] = $id;
+        $pdo->prepare('UPDATE branches SET ' . implode(', ', $fields) . ' WHERE id = ?')->execute($params);
+
+        if ($newName !== null && strcasecmp((string)$current['name'], $newName) !== 0) {
+            $pdo->prepare('UPDATE orders SET branch_name = ? WHERE branch_id = ?')->execute([$newName, $id]);
+        }
+
+        $get = $pdo->prepare('SELECT b.*, (SELECT COUNT(*) FROM orders o WHERE o.branch_id = b.id) AS order_count FROM branches b WHERE b.id = ?');
+        $get->execute([$id]);
+        jsonResponse(['success' => true, 'branch' => $get->fetch()]);
+    }
+
+    if ($method === 'DELETE' && $id !== null) {
+        $totalBranches = (int)$pdo->query('SELECT COUNT(*) FROM branches')->fetchColumn();
+        if ($totalBranches <= 1) {
+            jsonResponse(['success' => false, 'message' => 'At least one branch must remain configured'], 400);
+        }
+        $ordCntStmt = $pdo->prepare('SELECT COUNT(*) FROM orders WHERE branch_id = ?');
+        $ordCntStmt->execute([$id]);
+        $used = (int)$ordCntStmt->fetchColumn();
+        if ($used > 0) {
+            jsonResponse([
+                'success' => false,
+                'message' => "Cannot delete this branch because $used order(s) reference it. Disable it instead.",
+            ], 400);
+        }
+        $pdo->prepare('DELETE FROM branches WHERE id = ?')->execute([$id]);
+        jsonResponse(['success' => true, 'message' => 'Branch deleted']);
+    }
+
+    jsonResponse(['success' => false, 'message' => 'Branches endpoint not found'], 404);
+}
+
+function handleMasterSettingsRoutes(string $method, array $segments): void {
+    $pdo = getDb();
+    ensureMasterSettingsAndBranchesPhp($pdo);
+
+    if ($method === 'GET' && (($segments[0] ?? '') === '' || ($segments[0] ?? '') === 'settings')) {
+        $authUser = requireRoles(['admin', 'owner', 'sales', 'production']);
+        $role = (string)($authUser['role'] ?? '');
+        $isAdminOrOwner = in_array($role, ['admin', 'owner'], true);
+        $includeInactive = $isAdminOrOwner && (($_GET['include_inactive'] ?? '') === 'true');
+        jsonResponse([
+            'success' => true,
+            'settings' => getMasterSettingsPhp($pdo, $includeInactive, $isAdminOrOwner),
+        ]);
+    }
+
+    $authUser = requireRoles(['admin', 'owner']);
+
+    if (in_array($method, ['PUT', 'POST', 'PATCH'], true) && (($segments[0] ?? '') === '' || ($segments[0] ?? '') === 'settings')) {
+        $body = getJsonBody();
+        $cur = $pdo->query('SELECT * FROM master_settings WHERE id = 1 LIMIT 1')->fetch();
+
+        $selectMasters = array_key_exists('select_masters', $body)
+            ? sanitizeSelectMastersPhp($body['select_masters'])
+            : sanitizeSelectMastersPhp(parseJsonField($cur['select_masters_json'] ?? null, getDefaultSelectMastersPhp()));
+
+        $orderFormFields = array_key_exists('order_form_fields', $body)
+            ? sanitizeOrderFormFieldsPhp($body['order_form_fields'], $selectMasters)
+            : sanitizeOrderFormFieldsPhp(parseJsonField($cur['order_form_fields_json'] ?? null, getDefaultOrderFormFieldsPhp()), $selectMasters);
+
+        $geminiKeySql = '';
+        $params = [
+            json_encode($orderFormFields, JSON_UNESCAPED_UNICODE),
+            json_encode($selectMasters, JSON_UNESCAPED_UNICODE),
+        ];
+
+        if (array_key_exists('gemini_api_key', $body)) {
+            $newKey = trim((string)$body['gemini_api_key']);
+            $geminiKeySql = ', gemini_api_key = ?';
+            $params[] = $newKey !== '' ? $newKey : null;
+        }
+        $params[] = (int)$authUser['id'];
+
+        $pdo->prepare(
+            "UPDATE master_settings SET order_form_fields_json = ?, select_masters_json = ?$geminiKeySql, updated_by = ? WHERE id = 1"
+        )->execute($params);
+
+        jsonResponse([
+            'success' => true,
+            'message' => 'Master settings saved successfully',
+            'settings' => getMasterSettingsPhp($pdo, true, true),
+        ]);
+    }
+
+    if ($method === 'POST' && ($segments[0] ?? '') === 'reset') {
+        $pdo->prepare(
+            'UPDATE master_settings SET order_form_fields_json = ?, select_masters_json = ?, updated_by = ? WHERE id = 1'
+        )->execute([
+            json_encode(getDefaultOrderFormFieldsPhp(), JSON_UNESCAPED_UNICODE),
+            json_encode(getDefaultSelectMastersPhp(), JSON_UNESCAPED_UNICODE),
+            (int)$authUser['id'],
+        ]);
+        jsonResponse([
+            'success' => true,
+            'message' => 'Master settings reset to defaults',
+            'settings' => getMasterSettingsPhp($pdo, true, true),
+        ]);
+    }
+
+    jsonResponse(['success' => false, 'message' => 'Master settings endpoint not found'], 404);
+}

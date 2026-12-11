@@ -73,38 +73,68 @@ CREATE TABLE IF NOT EXISTS design_catalog (
   CONSTRAINT fk_catalog_created_by FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+CREATE TABLE IF NOT EXISTS branches (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  name VARCHAR(120) NOT NULL UNIQUE,
+  order_prefix VARCHAR(30) NOT NULL,
+  address VARCHAR(255) NOT NULL DEFAULT '',
+  phone VARCHAR(30) NOT NULL DEFAULT '',
+  is_active TINYINT(1) NOT NULL DEFAULT 1,
+  sort_order INT NOT NULL DEFAULT 0,
+  created_by INT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  INDEX idx_branches_active (is_active),
+  INDEX idx_branches_sort (sort_order),
+  CONSTRAINT fk_branches_created_by FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS master_settings (
+  id INT PRIMARY KEY,
+  order_form_fields_json LONGTEXT NOT NULL,
+  select_masters_json LONGTEXT NOT NULL,
+  gemini_api_key VARCHAR(255) NULL,
+  updated_by INT NULL,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE IF NOT EXISTS orders (
   id INT AUTO_INCREMENT PRIMARY KEY,
   job_id VARCHAR(40) NOT NULL UNIQUE,
+  branch_id INT NULL,
+  branch_name VARCHAR(120) NULL,
   customer_id INT NOT NULL,
   sales_user_id INT NULL,
   assigned_production_user_id INT NULL,
   production_place VARCHAR(180) NULL,
 
-  woodwork_category VARCHAR(80) NOT NULL DEFAULT 'Door',
+  woodwork_category VARCHAR(100) NOT NULL DEFAULT 'Door',
   width_inches DECIMAL(8, 2) NOT NULL DEFAULT 36.00,
   height_inches DECIMAL(8, 2) NOT NULL DEFAULT 84.00,
-  frame_section VARCHAR(60) NOT NULL DEFAULT '5 x 3 inch',
-  door_thickness VARCHAR(40) NOT NULL DEFAULT '1.75 inch (45mm)',
-  leaf_type ENUM('Single Leaf', 'Double Leaf') NOT NULL DEFAULT 'Single Leaf',
-  wood_species VARCHAR(100) NOT NULL DEFAULT 'Burma Teak',
-  carving_pattern VARCHAR(120) NULL,
-  polish_shade VARCHAR(100) NOT NULL DEFAULT 'Natural Teak Matte',
-  hardware VARCHAR(180) NULL,
+  frame_section VARCHAR(120) NOT NULL DEFAULT '5 x 3 inch',
+  door_thickness VARCHAR(100) NOT NULL DEFAULT '1.75 inch (45mm)',
+  leaf_type VARCHAR(100) NOT NULL DEFAULT 'Single Leaf',
+  wood_species VARCHAR(120) NOT NULL DEFAULT 'Burma Teak',
+  carving_pattern VARCHAR(255) NULL,
+  polish_shade VARCHAR(120) NOT NULL DEFAULT 'Natural Teak Matte',
+  hardware VARCHAR(255) NULL,
   quantity INT NOT NULL DEFAULT 1,
+  job_count INT NOT NULL DEFAULT 1,
   custom_notes TEXT NULL,
   workshop_notes TEXT NULL,
+  custom_fields_json LONGTEXT NULL,
 
   reference_design_ids TEXT NULL,
   reference_elements TEXT NULL,
   ai_output_image_url VARCHAR(500) NULL,
+  job_sheet_url VARCHAR(500) NULL,
 
   total_cost DECIMAL(12, 2) NOT NULL DEFAULT 0.00,
   advance_amount DECIMAL(12, 2) NOT NULL DEFAULT 0.00,
   balance_amount DECIMAL(12, 2) NOT NULL DEFAULT 0.00,
 
   expected_delivery_date DATE NOT NULL,
-  priority ENUM('Normal', 'High', 'Urgent') NOT NULL DEFAULT 'Normal',
+  priority VARCHAR(60) NOT NULL DEFAULT 'Normal',
   current_stage TINYINT NOT NULL DEFAULT 1,
   current_stage_name VARCHAR(80) NOT NULL DEFAULT 'Pending / New Job',
   is_dispatched TINYINT(1) NOT NULL DEFAULT 1,
@@ -115,12 +145,42 @@ CREATE TABLE IF NOT EXISTS orders (
   updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
 
   INDEX idx_orders_job_id (job_id),
+  INDEX idx_orders_branch (branch_id),
   INDEX idx_orders_stage (current_stage),
   INDEX idx_orders_delivery (expected_delivery_date),
   INDEX idx_orders_dispatched (is_dispatched),
   CONSTRAINT fk_orders_customer FOREIGN KEY (customer_id) REFERENCES customers(id) ON DELETE RESTRICT,
   CONSTRAINT fk_orders_sales FOREIGN KEY (sales_user_id) REFERENCES users(id) ON DELETE SET NULL,
-  CONSTRAINT fk_orders_production FOREIGN KEY (assigned_production_user_id) REFERENCES users(id) ON DELETE SET NULL
+  CONSTRAINT fk_orders_production FOREIGN KEY (assigned_production_user_id) REFERENCES users(id) ON DELETE SET NULL,
+  CONSTRAINT fk_orders_branch FOREIGN KEY (branch_id) REFERENCES branches(id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS order_jobs (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  order_id INT NOT NULL,
+  job_index INT NOT NULL DEFAULT 1,
+  job_code VARCHAR(60) NULL,
+  woodwork_category VARCHAR(100) NOT NULL DEFAULT 'Door',
+  width_inches DECIMAL(8, 2) NOT NULL DEFAULT 36.00,
+  height_inches DECIMAL(8, 2) NOT NULL DEFAULT 84.00,
+  frame_section VARCHAR(120) NOT NULL DEFAULT '5 x 3 inch',
+  door_thickness VARCHAR(100) NOT NULL DEFAULT '1.75 inch (45mm)',
+  leaf_type VARCHAR(100) NOT NULL DEFAULT 'Single Leaf',
+  wood_species VARCHAR(120) NOT NULL DEFAULT 'Burma Teak',
+  carving_pattern VARCHAR(255) NULL,
+  polish_shade VARCHAR(120) NOT NULL DEFAULT 'Natural Teak Matte',
+  hardware VARCHAR(255) NULL,
+  quantity INT NOT NULL DEFAULT 1,
+  custom_notes TEXT NULL,
+  workshop_notes TEXT NULL,
+  custom_fields_json LONGTEXT NULL,
+  reference_design_ids TEXT NULL,
+  reference_elements TEXT NULL,
+  ai_output_image_url VARCHAR(500) NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  INDEX idx_order_jobs_order (order_id),
+  CONSTRAINT fk_order_jobs_order FOREIGN KEY (order_id) REFERENCES orders(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS order_stage_history (
