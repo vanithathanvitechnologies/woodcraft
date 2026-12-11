@@ -76,8 +76,93 @@ export default function ReportsPage() {
       setTableJobs(data.jobs_list || []);
       setPaymentSummary(data.payment_summary || null);
       setDeliverySummary(data.delivery_summary || null);
-    } catch (err) {
-      setError(err.message || 'Failed to load order report table');
+    } catch {
+      // Fallback to existing /orders endpoint if live php_api/reports.php isn't updated on server yet
+      try {
+        const res = await apiRequest('/orders');
+        const raw = res.orders || [];
+        const q = tableSearch.trim().toLowerCase();
+        const filtered = raw
+          .map((o) => {
+            const tot = Number(o.total_cost || 0);
+            const adv = Number(o.advance_amount || 0);
+            const bal = Math.max(0, tot - adv);
+            const pStatus = tot > 0 && bal <= 0.01 ? 'full_payment' : (tot > 0 && adv > 0 && bal > 0.01 ? 'half_payment' : 'unpaid');
+            const orderDate = o.created_at ? String(o.created_at).slice(0, 10) : '';
+            const jobs = Array.isArray(o.jobs) && o.jobs.length ? o.jobs : [o];
+            return {
+              ...o,
+              order_date: orderDate,
+              delivery_status: o.delivery_status || 'pending',
+              payment_status: pStatus,
+              balance_amount: bal,
+              jobs,
+              job_count: jobs.length,
+              process_total_steps: jobs.length * 31,
+              jobs_summary: jobs
+                .map((j, i) => `Job ${i + 1}: ${j.woodwork_category || o.woodwork_category} (${j.width_inches}x${j.height_inches}, Qty ${j.quantity || 1})`)
+                .join(' | '),
+            };
+          })
+          .filter((o) => {
+            const dVal = dateField === 'expected_delivery_date' ? String(o.expected_delivery_date || '').slice(0, 10) : o.order_date;
+            if (fromDate && dVal < fromDate) return false;
+            if (toDate && dVal > toDate) return false;
+            if (tableFilter === 'pending' && Number(o.current_stage) >= 8) return false;
+            if (tableFilter === 'completed' && Number(o.current_stage) !== 8) return false;
+            if (tableFilter === 'red_alert' && Number(o.red_alert_count || 0) <= 0) return false;
+            if (deliveryFilter !== 'all' && o.delivery_status !== deliveryFilter) return false;
+            if (q && !`${o.job_id} ${o.customer_name} ${o.customer_mobile} ${o.wood_species}`.toLowerCase().includes(q)) return false;
+            return true;
+          });
+
+        const jobsFlat = [];
+        const pSum = { half_payment_count: 0, half_payment_total: 0, half_payment_paid: 0, half_payment_balance: 0, full_payment_count: 0, full_payment_total: 0, unpaid_count: 0 };
+        const dSum = { pending: 0, half_delivery: 0, full_delivery: 0 };
+        for (const o of filtered) {
+          if (dSum[o.delivery_status] !== undefined) dSum[o.delivery_status]++;
+          if (o.payment_status === 'half_payment') {
+            pSum.half_payment_count++;
+            pSum.half_payment_total += Number(o.total_cost || 0);
+            pSum.half_payment_paid += Number(o.advance_amount || 0);
+            pSum.half_payment_balance += Number(o.balance_amount || 0);
+          } else if (o.payment_status === 'full_payment') {
+            pSum.full_payment_count++;
+            pSum.full_payment_total += Number(o.total_cost || 0);
+          } else {
+            pSum.unpaid_count++;
+          }
+          o.jobs.forEach((j, idx) => {
+            jobsFlat.push({
+              order_id: o.id,
+              job_id: o.job_id,
+              branch_name: o.branch_name || 'Main Branch',
+              job_index: j.job_index || idx + 1,
+              customer_name: o.customer_name,
+              customer_mobile: o.customer_mobile,
+              woodwork_category: j.woodwork_category || o.woodwork_category,
+              wood_species: j.wood_species || o.wood_species,
+              width_inches: j.width_inches || o.width_inches,
+              height_inches: j.height_inches || o.height_inches,
+              frame_section: j.frame_section || o.frame_section,
+              leaf_type: j.leaf_type || o.leaf_type,
+              polish_shade: j.polish_shade || o.polish_shade,
+              quantity: j.quantity || o.quantity || 1,
+              order_date: o.order_date,
+              expected_delivery_date: o.expected_delivery_date,
+              delivery_status: o.delivery_status,
+              payment_status: o.payment_status,
+              current_stage_name: o.current_stage_name,
+            });
+          });
+        }
+        setTableOrders(filtered);
+        setTableJobs(jobsFlat);
+        setPaymentSummary(pSum);
+        setDeliverySummary(dSum);
+      } catch (err2) {
+        setError(err2.message || 'Failed to load order report table');
+      }
     } finally {
       setTableLoading(false);
     }

@@ -41,6 +41,33 @@ const EMPTY_CUSTOM_FIELD = {
   show_in_workshop: true,
 };
 
+const FALLBACK_SELECT_MASTERS = {
+  frame_sections: ['4 x 3 inch', '5 x 3 inch', '5 x 3.5 inch', '6 x 3.5 inch', '6 x 4 inch'],
+  door_thicknesses: ['1.25 inch (32mm)', '1.5 inch (38mm)', '1.75 inch (45mm)', '2 inch (50mm)'],
+  leaf_types: ['Single Leaf', 'Double Leaf'],
+  wood_species: ['Burma Teak', 'Ghana Teak', 'Nilambur Teak', 'Indian Rosewood', 'Mahogany', 'Sal Wood', 'Vengai Wood'],
+  polish_shades: ['Natural Teak Matte', 'Honey Gold Gloss', 'Dark Walnut Satin', 'Royal Rosewood Gloss', 'Antique Teak PU'],
+  priorities: ['Normal', 'High', 'Urgent'],
+  production_places: ['Main Workshop', 'Carving Bay', 'Polish Unit'],
+};
+
+const FALLBACK_ORDER_FIELDS = [
+  { field_key: 'woodwork_category', label: 'Woodwork Type', field_type: 'select', options_key: 'woodwork_categories', options: ['Door', 'Window', 'Wood Frames', 'Hard Wood'], default_value: 'Door', is_required: true, is_active: true, is_system: true, scope: 'job', show_in_workshop: true, sort_order: 1 },
+  { field_key: 'width_inches', label: 'Width (inches)', field_type: 'number', options_key: '', options: [], default_value: '42', is_required: true, is_active: true, is_system: true, scope: 'job', show_in_workshop: true, sort_order: 2 },
+  { field_key: 'height_inches', label: 'Height (inches)', field_type: 'number', options_key: '', options: [], default_value: '84', is_required: true, is_active: true, is_system: true, scope: 'job', show_in_workshop: true, sort_order: 3 },
+  { field_key: 'frame_section', label: 'Frame Section', field_type: 'select', options_key: 'frame_sections', options: FALLBACK_SELECT_MASTERS.frame_sections, default_value: '5 x 3.5 inch', is_required: false, is_active: true, is_system: true, scope: 'job', show_in_workshop: true, sort_order: 4 },
+  { field_key: 'door_thickness', label: 'Door Thickness', field_type: 'select', options_key: 'door_thicknesses', options: FALLBACK_SELECT_MASTERS.door_thicknesses, default_value: '1.75 inch (45mm)', is_required: false, is_active: true, is_system: true, scope: 'job', show_in_workshop: true, sort_order: 5 },
+  { field_key: 'leaf_type', label: 'Leaf Type', field_type: 'select', options_key: 'leaf_types', options: FALLBACK_SELECT_MASTERS.leaf_types, default_value: 'Double Leaf', is_required: false, is_active: true, is_system: true, scope: 'job', show_in_workshop: true, sort_order: 6 },
+  { field_key: 'wood_species', label: 'Wood Species', field_type: 'select', options_key: 'wood_species', options: FALLBACK_SELECT_MASTERS.wood_species, default_value: 'Burma Teak', is_required: false, is_active: true, is_system: true, scope: 'job', show_in_workshop: true, sort_order: 7 },
+  { field_key: 'polish_shade', label: 'Color / Polish Shade', field_type: 'select', options_key: 'polish_shades', options: FALLBACK_SELECT_MASTERS.polish_shades, default_value: 'Natural Teak Matte', is_required: false, is_active: true, is_system: true, scope: 'job', show_in_workshop: true, sort_order: 8 },
+  { field_key: 'carving_pattern', label: 'Carving Pattern', field_type: 'text', options_key: '', options: [], default_value: '', is_required: false, is_active: true, is_system: true, scope: 'job', show_in_workshop: true, sort_order: 9 },
+  { field_key: 'hardware', label: 'Hardware & Cutouts', field_type: 'text', options_key: '', options: [], default_value: '', is_required: false, is_active: true, is_system: true, scope: 'job', show_in_workshop: true, sort_order: 10 },
+  { field_key: 'quantity', label: 'Qty', field_type: 'number', options_key: '', options: [], default_value: '1', is_required: true, is_active: true, is_system: true, scope: 'job', show_in_workshop: true, sort_order: 11 },
+  { field_key: 'custom_notes', label: 'Custom / Workshop Notes', field_type: 'textarea', options_key: '', options: [], default_value: '', is_required: false, is_active: true, is_system: true, scope: 'job', show_in_workshop: true, sort_order: 12 },
+  { field_key: 'priority', label: 'Priority', field_type: 'select', options_key: 'priorities', options: FALLBACK_SELECT_MASTERS.priorities, default_value: 'Normal', is_required: true, is_active: true, is_system: true, scope: 'order', show_in_workshop: true, sort_order: 13 },
+  { field_key: 'production_place', label: 'Production Place (Optional)', field_type: 'text', options_key: 'production_places', options: FALLBACK_SELECT_MASTERS.production_places, default_value: '', is_required: false, is_active: true, is_system: true, scope: 'order', show_in_workshop: true, sort_order: 14 },
+];
+
 export default function MasterSettingsPage() {
   const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState('branches'); // branches | labels | selects | ocr
@@ -89,7 +116,53 @@ export default function MasterSettingsPage() {
       setGeminiKeyMasked(s.gemini_api_key_masked || '');
       setIsPriceCodeDefault(s.is_price_code_default !== false);
     } catch (err) {
-      setError(err.message || 'Failed to load master settings');
+      // Live server might not yet have updated php_api uploaded — load existing live categories & meta as fallback
+      try {
+        const [metaRes, catRes, pricingRes] = await Promise.all([
+          apiRequest('/meta').catch(() => null),
+          apiRequest('/categories?include_inactive=true').catch(() => null),
+          apiRequest('/pricing/settings').catch(() => null),
+        ]);
+        const liveCats = (catRes?.categories || metaRes?.categories || [])
+          .filter((c) => (typeof c === 'string' ? c : Number(c.is_active ?? 1) === 1))
+          .map((c) => (typeof c === 'string' ? c : c.name))
+          .filter(Boolean);
+        const liveWoods = (metaRes?.wood_species || [])
+          .map((w) => (typeof w === 'string' ? w : w.name))
+          .filter(Boolean);
+        const rateWoods = (pricingRes?.settings?.wood_rates || [])
+          .map((w) => w.name)
+          .filter(Boolean);
+        const livePolishes = (metaRes?.polish_shades || [])
+          .map((p) => (typeof p === 'string' ? p : p.name))
+          .filter(Boolean);
+
+        const mergedWoods = Array.from(new Set([...liveWoods, ...FALLBACK_SELECT_MASTERS.wood_species, ...rateWoods]));
+        const mergedPolishes = livePolishes.length ? livePolishes : FALLBACK_SELECT_MASTERS.polish_shades;
+        const mergedCats = liveCats.length ? liveCats : ['Door', 'Window', 'Wood Frames', 'Hard Wood'];
+
+        const mergedMasters = {
+          ...FALLBACK_SELECT_MASTERS,
+          wood_species: mergedWoods,
+          polish_shades: mergedPolishes,
+        };
+        const mergedFields = FALLBACK_ORDER_FIELDS.map((f) => {
+          if (f.field_key === 'woodwork_category') return { ...f, options: mergedCats };
+          if (f.options_key && mergedMasters[f.options_key]) return { ...f, options: mergedMasters[f.options_key] };
+          return { ...f };
+        });
+
+        setBranches([
+          { id: 1, name: 'Main Branch', order_prefix: 'SUW', address: '', phone: '', is_active: 1, sort_order: 1, order_count: 0 },
+        ]);
+        setSelectMasters(mergedMasters);
+        setFormFields(mergedFields);
+        setError(
+          `Backend server at live API returned "${err.message || 'Route not found'}". Showing existing WoodCraft defaults & live server categories/woods below — upload updated php_api/ files to cPanel & run migrate_updates.sql to save changes.`
+        );
+      } catch {
+        setError(err.message || 'Failed to load master settings');
+      }
     } finally {
       setLoading(false);
     }
