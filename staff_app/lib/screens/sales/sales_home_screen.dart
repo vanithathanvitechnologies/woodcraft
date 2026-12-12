@@ -21,13 +21,15 @@ class SalesHomeScreen extends StatefulWidget {
 class _SalesHomeScreenState extends State<SalesHomeScreen> {
   int _tabIndex = 0;
   String _ordersFilter = 'all';
+  Map<String, dynamic>? _preselectedDesign;
+  int _preselectNonce = 0;
   int _unreadCount = 0;
   int _redAlertCount = 0;
   int _redAlertOrderCount = 0;
   Timer? _notifTimer;
 
   static const _titles = [
-    'Design Catalog',
+    'Catalog',
     'AI Design Combiner',
     'Orders & PDF Print',
     'Live Production Track',
@@ -90,11 +92,26 @@ class _SalesHomeScreenState extends State<SalesHomeScreen> {
     Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => const LoginScreen()));
   }
 
+  void _openDesignInAiMix(Map<String, dynamic> design) {
+    setState(() {
+      _preselectedDesign = design;
+      _preselectNonce++;
+      _tabIndex = 1;
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
+    final userName = (ApiService.instance.user?['name'] ?? '').toString().trim();
+    final headerSubtitle = userName.isNotEmpty ? '$userName • Sales Team' : 'Sales Team';
+    final isCatalogTab = _tabIndex == 0;
+
     final pages = [
-      const DesignCatalogTab(),
-      const AiCombinerTab(),
+      DesignCatalogTab(onCustomizeInAiMix: _openDesignInAiMix),
+      AiCombinerTab(
+        initialDesign: _preselectedDesign,
+        initialDesignNonce: _preselectNonce,
+      ),
       CustomerOrdersTab(initialFilter: _ordersFilter),
       const LiveProductionTrackerTab(),
     ];
@@ -120,7 +137,7 @@ class _SalesHomeScreenState extends State<SalesHomeScreen> {
                   Text(_titles[_tabIndex],
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w800, color: AppTheme.textDark)),
-                  Text('Sales Team • ${ApiService.instance.user?['name'] ?? ''}',
+                  Text(headerSubtitle,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(fontSize: 11, color: AppTheme.textMuted, fontWeight: FontWeight.w500)),
                 ],
@@ -135,55 +152,55 @@ class _SalesHomeScreenState extends State<SalesHomeScreen> {
       ),
       body: Column(
         children: [
-          if (_redAlertCount > 0)
+          if (!isCatalogTab && _redAlertCount > 0)
             Material(
-              color: AppTheme.danger,
+              color: AppTheme.crimsonBanner,
               child: InkWell(
                 onTap: () => _setTab(2, ordersFilter: 'red_alert'),
                 child: Container(
                   width: double.infinity,
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
                   child: Row(
                     children: [
-                      const Icon(Icons.notification_important_rounded, color: Colors.white, size: 20),
+                      const Icon(Icons.notification_important_rounded, color: Colors.white, size: 19),
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
                           'RED ALERT: $_redAlertCount process(es) across $_redAlertOrderCount order(s) not done by 9:00 PM!',
-                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Colors.white),
+                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Colors.white),
                         ),
                       ),
                       const SizedBox(width: 6),
                       const Text('View ->',
-                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w900, color: Colors.white)),
+                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Colors.white)),
                     ],
                   ),
                 ),
               ),
             )
-          else if (_unreadCount > 0)
+          else if (!isCatalogTab && _unreadCount > 0)
             Material(
-              color: const Color(0xFFFFF4E5),
+              color: const Color(0xFFFEF3C7),
               child: InkWell(
                 onTap: _openNotifications,
                 child: Container(
                   width: double.infinity,
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-                  decoration: BoxDecoration(
-                    border: Border(bottom: BorderSide(color: AppTheme.warning.withValues(alpha: 0.4))),
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                  decoration: const BoxDecoration(
+                    border: Border(bottom: BorderSide(color: Color(0xFFFDE68A))),
                   ),
                   child: Row(
                     children: [
-                      const Icon(Icons.notifications_active_rounded, color: AppTheme.danger, size: 18),
+                      const Icon(Icons.notifications_active_rounded, color: Color(0xFFD97706), size: 18),
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
                           '$_unreadCount unread process alert(s)',
-                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppTheme.woodDark),
+                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFF78350F)),
                         ),
                       ),
                       const Text('View ->',
-                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: AppTheme.danger)),
+                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Color(0xFFB45309))),
                     ],
                   ),
                 ),

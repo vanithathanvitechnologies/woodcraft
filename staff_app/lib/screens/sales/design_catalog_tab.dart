@@ -5,7 +5,8 @@ import '../../services/api_service.dart';
 import '../../widgets/ui_kit.dart';
 
 class DesignCatalogTab extends StatefulWidget {
-  const DesignCatalogTab({super.key});
+  final ValueChanged<Map<String, dynamic>>? onCustomizeInAiMix;
+  const DesignCatalogTab({super.key, this.onCustomizeInAiMix});
 
   @override
   State<DesignCatalogTab> createState() => _DesignCatalogTabState();
@@ -103,6 +104,14 @@ class _DesignCatalogTabState extends State<DesignCatalogTab> {
     }).toList();
   }
 
+  String _formatDisplayTitle(String raw) {
+    final trimmed = raw.trim();
+    final stripped = trimmed
+        .replaceFirst(RegExp(r"^suresh\s+timber'?s?\s*[-:|•]?\s*", caseSensitive: false), '')
+        .trim();
+    return stripped.isNotEmpty ? stripped : trimmed;
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -110,7 +119,7 @@ class _DesignCatalogTabState extends State<DesignCatalogTab> {
       body: Column(
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(14, 12, 14, 6),
+            padding: const EdgeInsets.fromLTRB(14, 10, 14, 6),
             child: Row(
               children: [
                 Expanded(
@@ -118,41 +127,79 @@ class _DesignCatalogTabState extends State<DesignCatalogTab> {
                     controller: _searchCtrl,
                     onChanged: (_) => setState(() {}),
                     onSubmitted: (_) => setState(() {}),
-                    decoration: const InputDecoration(
+                    decoration: InputDecoration(
                       hintText: 'Search style, wood, tags...',
-                      prefixIcon: Icon(Icons.search),
+                      hintStyle: const TextStyle(color: AppTheme.textMuted, fontSize: 13.5),
+                      prefixIcon: const Icon(Icons.search_rounded, color: AppTheme.textMuted),
+                      filled: true,
+                      fillColor: Colors.white,
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(14),
+                        borderSide: const BorderSide(color: AppTheme.border),
+                      ),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(14),
+                        borderSide: const BorderSide(color: AppTheme.border),
+                      ),
+                      focusedBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(14),
+                        borderSide: const BorderSide(color: AppTheme.info, width: 1.5),
+                      ),
                     ),
                   ),
                 ),
                 const SizedBox(width: 8),
-                IconButton.filled(
-                  style: IconButton.styleFrom(backgroundColor: AppTheme.woodPrimary),
-                  tooltip: 'Refresh Catalog',
-                  onPressed: _load,
-                  icon: const Icon(Icons.refresh_rounded, color: Colors.white),
+                Container(
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(13),
+                    border: Border.all(color: AppTheme.border),
+                  ),
+                  child: IconButton(
+                    tooltip: 'Refresh Catalog',
+                    onPressed: _load,
+                    icon: const Icon(Icons.refresh_rounded, color: Color(0xFF475569)),
+                  ),
                 ),
               ],
             ),
           ),
           SizedBox(
-            height: 44,
+            height: 40,
             child: ListView(
               scrollDirection: Axis.horizontal,
               padding: const EdgeInsets.symmetric(horizontal: 14),
               children: ['All', ..._categories].map((c) {
+                final selected = _selectedCategory == c;
                 return Padding(
                   padding: const EdgeInsets.only(right: 8),
-                  child: ChoiceChip(
-                    label: Text(c),
-                    selected: _selectedCategory == c,
-                    onSelected: (_) {
-                      setState(() => _selectedCategory = c);
-                    },
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(20),
+                    onTap: () => setState(() => _selectedCategory = c),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: selected ? AppTheme.textDark : Colors.white,
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(color: selected ? AppTheme.textDark : AppTheme.border),
+                      ),
+                      alignment: Alignment.center,
+                      child: Text(
+                        c,
+                        style: TextStyle(
+                          fontSize: 12.2,
+                          fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+                          color: selected ? Colors.white : const Color(0xFF475569),
+                        ),
+                      ),
+                    ),
                   ),
                 );
               }).toList(),
             ),
           ),
+          const SizedBox(height: 4),
           Expanded(
             child: _loading
                 ? const Center(child: CircularProgressIndicator())
@@ -176,10 +223,10 @@ class _DesignCatalogTabState extends State<DesignCatalogTab> {
                         }
                         final cols = constraints.maxWidth > 900 ? 4 : (constraints.maxWidth > 600 ? 3 : 2);
                         return GridView.builder(
-                          padding: const EdgeInsets.fromLTRB(14, 10, 14, 20),
+                          padding: const EdgeInsets.fromLTRB(14, 8, 14, 20),
                           gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                             crossAxisCount: cols,
-                            mainAxisExtent: 285,
+                            mainAxisExtent: 332,
                             crossAxisSpacing: 12,
                             mainAxisSpacing: 12,
                           ),
@@ -189,11 +236,27 @@ class _DesignCatalogTabState extends State<DesignCatalogTab> {
                             final isTrending = d['is_trending'] == 1;
                             final imgUrl = ApiService.instance.mediaUrl(d['image_url']?.toString());
                             final carving = (d['carving_style'] ?? '').toString().trim();
-                            return Card(
+                            final rawTitle = '${d['title'] ?? ''}';
+                            final cleanTitle = _formatDisplayTitle(rawTitle);
+
+                            return Container(
+                              decoration: BoxDecoration(
+                                color: Colors.white,
+                                borderRadius: BorderRadius.circular(18),
+                                border: Border.all(color: AppTheme.border),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: const Color(0xFF0F172A).withValues(alpha: 0.04),
+                                    blurRadius: 10,
+                                    offset: const Offset(0, 3),
+                                  ),
+                                ],
+                              ),
                               clipBehavior: Clip.antiAlias,
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
+                                  // Clean unobstructed door image (TRENDING badge moved below image)
                                   Expanded(
                                     child: MouseRegion(
                                       cursor: SystemMouseCursors.click,
@@ -201,72 +264,113 @@ class _DesignCatalogTabState extends State<DesignCatalogTab> {
                                         onTap: () => UiKit.showFullImagePopup(
                                           context,
                                           imageUrl: imgUrl,
-                                          title: '${d['title'] ?? ''}',
+                                          title: cleanTitle,
                                           subtitle: '${d['wood_species'] ?? ''} • ${d['category'] ?? ''}',
                                           badge: isTrending ? 'TRENDING' : null,
                                         ),
-                                        child: Stack(
-                                          fit: StackFit.expand,
-                                          children: [
-                                            Container(
-                                              color: Colors.white,
-                                              padding: const EdgeInsets.all(6),
-                                              child: Image.network(
-                                                imgUrl,
-                                                fit: BoxFit.contain,
-                                                filterQuality: FilterQuality.medium,
-                                                errorBuilder: (_, __, ___) => Container(
-                                                  color: Colors.brown.shade50,
-                                                  child: const Icon(Icons.door_front_door,
-                                                      size: 48, color: AppTheme.woodPrimary),
-                                                ),
+                                        child: Container(
+                                          width: double.infinity,
+                                          color: Colors.white,
+                                          padding: const EdgeInsets.fromLTRB(8, 8, 8, 4),
+                                          child: Image.network(
+                                            imgUrl,
+                                            fit: BoxFit.contain,
+                                            filterQuality: FilterQuality.medium,
+                                            errorBuilder: (_, __, ___) => Container(
+                                              color: const Color(0xFFF8FAFC),
+                                              child: const Icon(
+                                                Icons.door_front_door_rounded,
+                                                size: 46,
+                                                color: AppTheme.woodPrimary,
                                               ),
                                             ),
-                                            if (isTrending)
-                                              Positioned(
-                                                top: 8,
-                                                left: 8,
-                                                child: Container(
-                                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                                                  decoration: BoxDecoration(
-                                                    color: AppTheme.brass,
-                                                    borderRadius: BorderRadius.circular(12),
-                                                  ),
-                                                  child: const Text('TRENDING',
-                                                      style: TextStyle(
-                                                          fontSize: 9.5,
-                                                          fontWeight: FontWeight.w800,
-                                                          color: Colors.white)),
-                                                ),
-                                              ),
-                                          ],
+                                          ),
                                         ),
                                       ),
                                     ),
                                   ),
                                   Padding(
-                                    padding: const EdgeInsets.all(10),
+                                    padding: const EdgeInsets.fromLTRB(10, 6, 10, 10),
                                     child: Column(
                                       crossAxisAlignment: CrossAxisAlignment.start,
+                                      mainAxisSize: MainAxisSize.min,
                                       children: [
-                                        Text('${d['title']}',
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
-                                        Text('${d['wood_species']} • ${d['category']}',
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: const TextStyle(fontSize: 11, color: Colors.black54)),
+                                        if (isTrending) ...[
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2.5),
+                                            decoration: BoxDecoration(
+                                              color: const Color(0xFFFEF9C3),
+                                              borderRadius: BorderRadius.circular(20),
+                                              border: Border.all(color: const Color(0xFFFDE047)),
+                                            ),
+                                            child: const Text(
+                                              'TRENDING',
+                                              style: TextStyle(
+                                                fontSize: 9.2,
+                                                fontWeight: FontWeight.w800,
+                                                letterSpacing: 0.3,
+                                                color: Color(0xFF854D0E),
+                                              ),
+                                            ),
+                                          ),
+                                          const SizedBox(height: 5),
+                                        ],
+                                        Text(
+                                          cleanTitle,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            fontWeight: FontWeight.w800,
+                                            fontSize: 13.2,
+                                            color: AppTheme.textDark,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          '${d['wood_species'] ?? ''} • ${d['category'] ?? ''}',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(fontSize: 11, color: AppTheme.textMuted),
+                                        ),
                                         if (carving.isNotEmpty) ...[
-                                          const SizedBox(height: 4),
+                                          const SizedBox(height: 2),
                                           Text(
                                             carving,
                                             maxLines: 1,
                                             overflow: TextOverflow.ellipsis,
                                             style: const TextStyle(
-                                                fontSize: 11, fontWeight: FontWeight.w700, color: AppTheme.woodPrimary),
+                                              fontSize: 10.8,
+                                              fontWeight: FontWeight.w600,
+                                              color: AppTheme.woodPrimary,
+                                            ),
                                           ),
                                         ],
+                                        const SizedBox(height: 8),
+                                        SizedBox(
+                                          width: double.infinity,
+                                          child: OutlinedButton(
+                                            style: OutlinedButton.styleFrom(
+                                              foregroundColor: AppTheme.textDark,
+                                              backgroundColor: const Color(0xFFF8FAFC),
+                                              side: const BorderSide(color: AppTheme.border),
+                                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
+                                              minimumSize: const Size(0, 32),
+                                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                              shape: RoundedRectangleBorder(
+                                                borderRadius: BorderRadius.circular(10),
+                                              ),
+                                            ),
+                                            onPressed: widget.onCustomizeInAiMix != null
+                                                ? () => widget.onCustomizeInAiMix!(d)
+                                                : null,
+                                            child: const Text(
+                                              'Customize in AI Mix',
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(fontSize: 11.2, fontWeight: FontWeight.w700),
+                                            ),
+                                          ),
+                                        ),
                                       ],
                                     ),
                                   ),

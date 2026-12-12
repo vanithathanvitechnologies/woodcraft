@@ -10,7 +10,13 @@ import '../../widgets/ui_kit.dart';
 import 'order_form_helpers.dart';
 
 class AiCombinerTab extends StatefulWidget {
-  const AiCombinerTab({super.key});
+  final Map<String, dynamic>? initialDesign;
+  final int initialDesignNonce;
+  const AiCombinerTab({
+    super.key,
+    this.initialDesign,
+    this.initialDesignNonce = 0,
+  });
 
   @override
   State<AiCombinerTab> createState() => _AiCombinerTabState();
@@ -87,10 +93,52 @@ class _AiCombinerTabState extends State<AiCombinerTab> {
   bool _savingOrder = false;
   Map<String, dynamic>? _lastSavedOrder;
 
+  int _appliedInitialDesignNonce = 0;
+
   @override
   void initState() {
     super.initState();
     _loadCatalog();
+  }
+
+  @override
+  void didUpdateWidget(covariant AiCombinerTab oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.initialDesignNonce != _appliedInitialDesignNonce && !_loadingCatalog) {
+      _applyInitialDesignIfNeeded();
+    }
+  }
+
+  void _applyInitialDesignIfNeeded() {
+    final design = widget.initialDesign;
+    if (design == null || widget.initialDesignNonce == _appliedInitialDesignNonce) return;
+    _appliedInitialDesignNonce = widget.initialDesignNonce;
+
+    final id = int.tryParse('${design['id']}');
+    if (id == null) return;
+    final designCat = (design['category'] ?? '').toString().trim();
+
+    setState(() {
+      if (designCat.isNotEmpty && _categories.isNotEmpty) {
+        final matchedIdx = _categories.indexWhere((c) => c.toLowerCase() == designCat.toLowerCase());
+        if (matchedIdx >= 0 && _categories[matchedIdx] != _category) {
+          _category = _categories[matchedIdx];
+          _selectedElements.clear();
+        }
+      }
+      if (!_selectedElements.containsKey(id)) {
+        if (_selectedElements.length >= 5) {
+          _selectedElements.remove(_selectedElements.keys.first);
+        }
+        final used = _selectedElements.values.toSet();
+        final defaultEl = AppConstants.combineElements.firstWhere(
+          (el) => !used.contains(el),
+          orElse: () => AppConstants.combineElements[_selectedElements.length % AppConstants.combineElements.length],
+        );
+        _selectedElements[id] = defaultEl;
+      }
+      _markActiveEdited();
+    });
   }
 
   @override
@@ -261,6 +309,7 @@ class _AiCombinerTabState extends State<AiCombinerTab> {
         _polishShade = syncMaster(_polishShade, 'polish_shades');
         _priority = syncMaster(_priority, 'priorities');
       });
+      _applyInitialDesignIfNeeded();
     } catch (_) {} finally {
       if (mounted) setState(() => _loadingCatalog = false);
     }
