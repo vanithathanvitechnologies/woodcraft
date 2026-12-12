@@ -352,31 +352,43 @@ class PdfService {
   /// Workshop Notes, Target Delivery Date, and the 5-Element Section Details Style Source Guide.
   /// STRICTLY EXCLUDES Customer Name, Mobile, Address, and Pricing!
   static Future<void> printWorkshopJobSheet(Map<String, dynamic> job, {BuildContext? context}) async {
-    final breakdownItems = _resolveStyleGuideBreakdown(job);
-    final refDesigns = (job['reference_designs'] as List?) ?? [];
+    final jobsList = _extractJobsList(job);
+    final topBreakdown = _resolveStyleGuideBreakdown(job);
+    final topRefDesigns = (job['reference_designs'] as List?) ?? [];
 
-    final uniqueSourceUrls = <String>{
-      for (final item in breakdownItems)
-        if (item.designImageUrl.isNotEmpty) item.designImageUrl,
-      for (final r in refDesigns)
-        if (r is Map && (r['image_url'] ?? '').toString().isNotEmpty) (r['image_url'] ?? '').toString(),
+    final primaryUrl = (job['ai_output_image_url'] ?? '').toString().trim();
+    final uniqueImageUrls = <String>{
+      if (primaryUrl.isNotEmpty) primaryUrl,
+      for (final item in topBreakdown)
+        if (item.designImageUrl.trim().isNotEmpty) item.designImageUrl.trim(),
+      for (final r in topRefDesigns)
+        if (r is Map && (r['image_url'] ?? '').toString().trim().isNotEmpty)
+          (r['image_url'] ?? '').toString().trim(),
+      for (final j in jobsList) ...[
+        if ((j['ai_output_image_url'] ?? '').toString().trim().isNotEmpty)
+          (j['ai_output_image_url'] ?? '').toString().trim(),
+        for (final item in _resolveStyleGuideBreakdown(j))
+          if (item.designImageUrl.trim().isNotEmpty) item.designImageUrl.trim(),
+        for (final r in ((j['reference_designs'] as List?) ?? const []))
+          if (r is Map && (r['image_url'] ?? '').toString().trim().isNotEmpty)
+            (r['image_url'] ?? '').toString().trim(),
+      ],
     }.toList();
 
     final loadedImages = await Future.wait<pw.MemoryImage?>([
-      _loadNetworkImage(job['ai_output_image_url']?.toString()),
       _loadAssetLogo(),
-      ...uniqueSourceUrls.map(_loadNetworkImage),
+      ...uniqueImageUrls.map(_loadNetworkImage),
     ]);
 
-    final designImg = loadedImages[0];
-    final logoImg = loadedImages[1];
+    final logoImg = loadedImages[0];
     final sourceImages = <String, pw.MemoryImage>{};
-    for (int i = 0; i < uniqueSourceUrls.length; i++) {
-      final img = loadedImages[i + 2];
+    for (int i = 0; i < uniqueImageUrls.length; i++) {
+      final img = loadedImages[i + 1];
       if (img != null) {
-        sourceImages[uniqueSourceUrls[i]] = img;
+        sourceImages[uniqueImageUrls[i]] = img;
       }
     }
+    final designImg = primaryUrl.isNotEmpty ? sourceImages[primaryUrl] : null;
 
     await _openPreview(
       context: context != null && context.mounted ? context : null,
@@ -532,19 +544,27 @@ class PdfService {
           workshopOnly: true,
         );
         if (jobsList.length <= 1) {
+          final firstJob = jobsList.first;
           final singleJob = {
-            ...jobsList.first,
+            ...firstJob,
             'assigned_production_user_name': job['assigned_production_user_name'],
             'production_place': job['production_place'],
           };
+          final singleUrl = (firstJob['ai_output_image_url'] ?? '').toString().trim();
+          final singleDesignImg = (singleUrl.isNotEmpty ? sourceImages[singleUrl] : null) ?? designImg;
           final jobCustom = _customFieldSpecRows(
-            jobsList.first['custom_fields'],
+            firstJob['custom_fields'],
             compact: isNarrow,
             workshopOnly: true,
           );
+          final singleSchedule = _buildJobProcessScheduleWidget(
+            firstJob,
+            fallbackOrderSteps: job['process_steps'],
+            compact: isNarrow,
+          );
           if (isNarrow) {
             return <pw.Widget>[
-              if (designImg != null) ...[
+              if (singleDesignImg != null) ...[
                 pw.Center(
                   child: pw.Container(
                     width: (contentWidth * 0.80).clamp(110.0, 200.0),
@@ -554,7 +574,7 @@ class PdfService {
                       color: PdfColors.white,
                       border: pw.Border.all(color: PdfColors.black, width: 1.5),
                     ),
-                    child: pw.Center(child: pw.Image(designImg, fit: pw.BoxFit.contain)),
+                    child: pw.Center(child: pw.Image(singleDesignImg, fit: pw.BoxFit.contain)),
                   ),
                 ),
                 pw.SizedBox(height: 10),
@@ -567,13 +587,17 @@ class PdfService {
               ..._workshopSpecRows(singleJob, compact: true),
               ...jobCustom,
               ...orderWorkshopCustom,
+              if (singleSchedule != null) ...[
+                pw.SizedBox(height: 8),
+                singleSchedule,
+              ],
             ];
           }
           return <pw.Widget>[
             pw.Row(
               crossAxisAlignment: pw.CrossAxisAlignment.start,
               children: [
-                if (designImg != null)
+                if (singleDesignImg != null)
                   pw.Container(
                     width: 185,
                     height: 248,
@@ -582,9 +606,9 @@ class PdfService {
                       color: PdfColors.white,
                       border: pw.Border.all(color: PdfColors.black, width: 1.5),
                     ),
-                    child: pw.Center(child: pw.Image(designImg, fit: pw.BoxFit.contain)),
+                    child: pw.Center(child: pw.Image(singleDesignImg, fit: pw.BoxFit.contain)),
                   ),
-                if (designImg != null) pw.SizedBox(width: 16),
+                if (singleDesignImg != null) pw.SizedBox(width: 16),
                 pw.Expanded(
                   child: pw.Column(
                     crossAxisAlignment: pw.CrossAxisAlignment.start,
@@ -602,29 +626,22 @@ class PdfService {
                 ),
               ],
             ),
+            if (singleSchedule != null) ...[
+              pw.SizedBox(height: 10),
+              singleSchedule,
+            ],
           ];
         }
 
-        // Multi-Job Workshop Technical Job Sheet (privacy-protected)
-        return <pw.Widget>[
-          if (designImg != null) ...[
-            pw.Center(
-              child: pw.Container(
-                width: isNarrow ? 145 : 175,
-                height: isNarrow ? 195 : 230,
-                padding: const pw.EdgeInsets.all(4),
-                decoration: pw.BoxDecoration(
-                  color: PdfColors.white,
-                  border: pw.Border.all(color: PdfColors.black, width: 1.5),
-                ),
-                child: pw.Center(child: pw.Image(designImg, fit: pw.BoxFit.contain)),
-              ),
-            ),
-            pw.SizedBox(height: 10),
-          ],
+        // Multi-Job Workshop Technical Job Sheet (privacy-protected — FULL details for EVERY job!)
+        final totalUnits = jobsList.fold<int>(
+          0,
+          (sum, item) => sum + (int.tryParse('${item['quantity'] ?? 1}') ?? 1),
+        );
+        final multiWidgets = <pw.Widget>[
           pw.Text(
-            'TECHNICAL MEASUREMENTS & SPECS (${jobsList.length} JOBS)',
-            style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: isNarrow ? 10 : 11.5),
+            'TECHNICAL MEASUREMENTS & SPECS (${jobsList.length} JOBS - $totalUnits TOTAL UNITS)',
+            style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: isNarrow ? 9.5 : 11.5),
           ),
           pw.SizedBox(height: 6),
           if ((job['assigned_production_user_name'] ?? '').toString().trim().isNotEmpty)
@@ -632,43 +649,291 @@ class PdfService {
           if ((job['production_place'] ?? '').toString().trim().isNotEmpty)
             _specRow('Production Place', '${job['production_place']}', compact: isNarrow),
           ...orderWorkshopCustom,
-          pw.SizedBox(height: 4),
-          ...jobsList.asMap().entries.map((entry) {
-            final idx = entry.key + 1;
-            final j = entry.value;
-            final jobCustom = _customFieldSpecRows(
-              j['custom_fields'],
-              compact: true,
-              workshopOnly: true,
-            );
-            return pw.Container(
+          pw.SizedBox(height: 6),
+
+          // All Jobs Overview Table
+          pw.Container(
+            width: double.infinity,
+            decoration: pw.BoxDecoration(
+              border: pw.Border.all(color: PdfColor.fromHex('#CBB8A0'), width: 0.9),
+              borderRadius: pw.BorderRadius.circular(5),
+            ),
+            child: pw.Table(
+              border: pw.TableBorder.symmetric(
+                inside: pw.BorderSide(color: PdfColor.fromHex('#E2D9CC'), width: 0.6),
+              ),
+              columnWidths: isNarrow
+                  ? const {
+                      0: pw.FlexColumnWidth(1.3),
+                      1: pw.FlexColumnWidth(2.1),
+                      2: pw.FlexColumnWidth(0.7),
+                    }
+                  : const {
+                      0: pw.FlexColumnWidth(1.5),
+                      1: pw.FlexColumnWidth(2.4),
+                      2: pw.FlexColumnWidth(1.7),
+                      3: pw.FlexColumnWidth(0.6),
+                      4: pw.FlexColumnWidth(1.2),
+                    },
+              children: [
+                pw.TableRow(
+                  decoration: pw.BoxDecoration(color: PdfColor.fromHex('#F3EAE0')),
+                  children: [
+                    _pdfTableHeaderCell('Job', compact: isNarrow),
+                    _pdfTableHeaderCell('Type & Size', compact: isNarrow),
+                    if (!isNarrow) _pdfTableHeaderCell('Wood / Polish', compact: false),
+                    _pdfTableHeaderCell('Qty', compact: isNarrow),
+                    if (!isNarrow) _pdfTableHeaderCell('Status', compact: false),
+                  ],
+                ),
+                ...jobsList.asMap().entries.map((entry) {
+                  final idx = entry.key + 1;
+                  final j = entry.value;
+                  final jCode = (j['job_code'] ?? '').toString().trim();
+                  final jCat = (j['woodwork_category'] ?? 'Door').toString().trim();
+                  final jSize = '${j['width_inches'] ?? '-'}" x ${j['height_inches'] ?? '-'}"';
+                  final jWood = (j['wood_species'] ?? '-').toString().trim();
+                  final jPolish = (j['polish_shade'] ?? '').toString().trim();
+                  final jQty = '${j['quantity'] ?? 1}';
+                  final jStatus = _resolveJobProgressLabel(j);
+                  return pw.TableRow(
+                    decoration: pw.BoxDecoration(
+                      color: entry.key.isEven ? PdfColors.white : PdfColor.fromHex('#FAF6F0'),
+                    ),
+                    children: [
+                      _pdfTableCell(
+                        jCode.isNotEmpty ? '#$idx ($jCode)' : 'JOB #$idx',
+                        compact: isNarrow,
+                        bold: true,
+                      ),
+                      _pdfTableCell('$jCat | $jSize', compact: isNarrow),
+                      if (!isNarrow)
+                        _pdfTableCell(jPolish.isNotEmpty ? '$jWood | $jPolish' : jWood, compact: false),
+                      _pdfTableCell(jQty, compact: isNarrow, bold: true),
+                      if (!isNarrow) _pdfTableCell(jStatus, compact: false),
+                    ],
+                  );
+                }),
+              ],
+            ),
+          ),
+          pw.SizedBox(height: 10),
+        ];
+
+        // Individual Detailed Section for EVERY Job in the Order
+        for (int i = 0; i < jobsList.length; i++) {
+          final idx = i + 1;
+          final j = jobsList[i];
+          final jCat = _sanitizePdfText((j['woodwork_category'] ?? 'Door').toString().trim());
+          final jCode = _sanitizePdfText((j['job_code'] ?? '').toString().trim());
+          final jQty = j['quantity'] ?? 1;
+          final jProgress = _resolveJobProgressLabel(j);
+          final jCustom = _customFieldSpecRows(
+            j['custom_fields'],
+            compact: true,
+            workshopOnly: true,
+          );
+          final jNotes = (j['workshop_notes'] ?? j['custom_notes'] ?? '').toString().trim();
+          final jImgUrl = (j['ai_output_image_url'] ?? '').toString().trim();
+          final jDesignImg = (jImgUrl.isNotEmpty ? sourceImages[jImgUrl] : null) ??
+              (i == 0 ? designImg : null);
+
+          var jBreakdown = _resolveStyleGuideBreakdown(j);
+          var jRegions = _resolveStyleGuideRegions(j);
+          if (jBreakdown.isEmpty && i == 0 && breakdownItems.isNotEmpty) {
+            jBreakdown = breakdownItems;
+            jRegions = regions;
+          }
+
+          pw.MemoryImage? jGuideDoorImg = jDesignImg;
+          if (jGuideDoorImg == null && jBreakdown.isNotEmpty) {
+            for (final item in jBreakdown) {
+              final cand = sourceImages[item.designImageUrl];
+              if (cand != null) {
+                jGuideDoorImg = cand;
+                break;
+              }
+            }
+          }
+          final jRawAspect = (j['output_aspect'] as num?)?.toDouble();
+          final double jAspect = (jRawAspect != null && jRawAspect > 0)
+              ? jRawAspect.clamp(0.45, 1.35)
+              : ((jGuideDoorImg != null && (jGuideDoorImg.width ?? 0) > 0 && (jGuideDoorImg.height ?? 0) > 0)
+                  ? (jGuideDoorImg.width! / jGuideDoorImg.height!).clamp(0.45, 1.35)
+                  : doorAspect);
+
+          final jScheduleWidget = _buildJobProcessScheduleWidget(j, compact: isNarrow);
+
+          // Job Spec Card (Header + Design Image + All Measurements + Custom Fields + Notes)
+          multiWidgets.add(
+            pw.Container(
               width: double.infinity,
               margin: const pw.EdgeInsets.only(bottom: 8),
-              padding: const pw.EdgeInsets.all(8),
               decoration: pw.BoxDecoration(
-                border: pw.Border.all(color: PdfColors.black, width: 1),
-                borderRadius: pw.BorderRadius.circular(5),
+                color: PdfColors.white,
+                border: pw.Border.all(color: PdfColor.fromHex('#381E0E'), width: 1.1),
+                borderRadius: pw.BorderRadius.circular(6),
               ),
               child: pw.Column(
                 crossAxisAlignment: pw.CrossAxisAlignment.start,
                 children: [
-                  pw.Text(
-                    'JOB #$idx - ${_sanitizePdfText('${j['woodwork_category'] ?? 'Door'}')} (Qty ${j['quantity'] ?? 1})',
-                    style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: isNarrow ? 9 : 10.5),
+                  pw.Container(
+                    width: double.infinity,
+                    padding: pw.EdgeInsets.symmetric(horizontal: isNarrow ? 7 : 10, vertical: isNarrow ? 5 : 6),
+                    decoration: pw.BoxDecoration(
+                      color: PdfColor.fromHex('#381E0E'),
+                      borderRadius: const pw.BorderRadius.only(
+                        topLeft: pw.Radius.circular(5),
+                        topRight: pw.Radius.circular(5),
+                      ),
+                    ),
+                    child: pw.Row(
+                      mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                      children: [
+                        pw.Expanded(
+                          child: pw.Text(
+                            'JOB #$idx - $jCat (Qty $jQty)${jCode.isNotEmpty ? ' | $jCode' : ''}',
+                            style: pw.TextStyle(
+                              color: PdfColors.white,
+                              fontWeight: pw.FontWeight.bold,
+                              fontSize: isNarrow ? 8.8 : 10.5,
+                            ),
+                          ),
+                        ),
+                        if (jProgress.isNotEmpty)
+                          pw.Container(
+                            padding: const pw.EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                            decoration: pw.BoxDecoration(
+                              color: PdfColor.fromHex('#D4AF37'),
+                              borderRadius: pw.BorderRadius.circular(4),
+                            ),
+                            child: pw.Text(
+                              _sanitizePdfText(jProgress),
+                              style: pw.TextStyle(
+                                color: PdfColor.fromHex('#261B12'),
+                                fontWeight: pw.FontWeight.bold,
+                                fontSize: isNarrow ? 7 : 8,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
                   ),
-                  pw.SizedBox(height: 4),
-                  ..._workshopSpecRows(j, compact: true),
-                  ...jobCustom,
-                  if ((j['workshop_notes'] ?? j['custom_notes'] ?? '').toString().trim().isNotEmpty)
-                    _specRow('Job Notes', '${j['workshop_notes'] ?? j['custom_notes']}', compact: true),
+                  pw.Padding(
+                    padding: pw.EdgeInsets.all(isNarrow ? 7 : 9),
+                    child: isNarrow
+                        ? pw.Column(
+                            crossAxisAlignment: pw.CrossAxisAlignment.start,
+                            children: [
+                              if (jDesignImg != null) ...[
+                                pw.Center(
+                                  child: pw.Container(
+                                    width: (contentWidth * 0.72).clamp(96.0, 165.0),
+                                    height: (contentWidth * 0.94).clamp(125.0, 210.0),
+                                    padding: const pw.EdgeInsets.all(3),
+                                    decoration: pw.BoxDecoration(
+                                      color: PdfColors.white,
+                                      border: pw.Border.all(color: PdfColor.fromHex('#CBB8A0'), width: 1),
+                                    ),
+                                    child: pw.Center(child: pw.Image(jDesignImg, fit: pw.BoxFit.contain)),
+                                  ),
+                                ),
+                                pw.SizedBox(height: 6),
+                              ],
+                              ..._workshopSpecRows(j, compact: true),
+                              ...jCustom,
+                              if (jNotes.isNotEmpty) _specRow('Job Notes', jNotes, compact: true),
+                            ],
+                          )
+                        : pw.Row(
+                            crossAxisAlignment: pw.CrossAxisAlignment.start,
+                            children: [
+                              if (jDesignImg != null) ...[
+                                pw.Container(
+                                  width: 132,
+                                  height: 176,
+                                  padding: const pw.EdgeInsets.all(3),
+                                  decoration: pw.BoxDecoration(
+                                    color: PdfColors.white,
+                                    border: pw.Border.all(color: PdfColor.fromHex('#CBB8A0'), width: 1),
+                                  ),
+                                  child: pw.Center(child: pw.Image(jDesignImg, fit: pw.BoxFit.contain)),
+                                ),
+                                pw.SizedBox(width: 12),
+                              ],
+                              pw.Expanded(
+                                child: pw.Column(
+                                  crossAxisAlignment: pw.CrossAxisAlignment.start,
+                                  children: [
+                                    ..._workshopSpecRows(j, compact: true),
+                                    ...jCustom,
+                                    if (jNotes.isNotEmpty) _specRow('Job Notes', jNotes, compact: true),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                  ),
                 ],
               ),
+            ),
+          );
+
+          // Per-Job Process Schedule / Dates (if planned or completed steps exist)
+          if (jScheduleWidget != null) {
+            multiWidgets.add(jScheduleWidget);
+            multiWidgets.add(pw.SizedBox(height: 8));
+          }
+
+          // Per-Job Selected Reference Photos
+          if (jBreakdown.isNotEmpty) {
+            multiWidgets.add(
+              _buildSelectedReferencePhotosSection(
+                items: jBreakdown,
+                sourceImages: sourceImages,
+                contentWidth: contentWidth,
+                compact: isNarrow,
+                titlePrefix: 'JOB #$idx ($jCat) - ',
+              ),
             );
-          }),
-        ];
+            multiWidgets.add(pw.SizedBox(height: 8));
+
+            // Per-Job Style Source Guide
+            if (isNarrow) {
+              multiWidgets.addAll(
+                _buildStyleSourceGuideCompact(
+                  category: jCat.isEmpty ? 'Door' : jCat,
+                  contentWidth: contentWidth,
+                  doorImg: jGuideDoorImg,
+                  doorAspect: jAspect,
+                  items: jBreakdown,
+                  regions: jRegions,
+                  sourceImages: sourceImages,
+                  titlePrefix: 'JOB #$idx - ',
+                ),
+              );
+            } else {
+              multiWidgets.add(
+                _buildStyleSourceGuideWide(
+                  category: jCat.isEmpty ? 'Door' : jCat,
+                  contentWidth: contentWidth,
+                  doorImg: jGuideDoorImg,
+                  doorAspect: jAspect,
+                  items: jBreakdown,
+                  regions: jRegions,
+                  sourceImages: sourceImages,
+                  titlePrefix: 'JOB #$idx - ',
+                ),
+              );
+            }
+            multiWidgets.add(pw.SizedBox(height: 10));
+          }
+        }
+
+        return multiWidgets;
       })(),
 
-      if ((job['workshop_notes'] ?? '').toString().trim().isNotEmpty) ...[
+      if ((job['workshop_notes'] ?? '').toString().trim().isNotEmpty && _extractJobsList(job).length <= 1) ...[
         pw.SizedBox(height: 10),
         pw.Container(
           width: double.infinity,
@@ -694,8 +959,8 @@ class PdfService {
         ),
       ],
 
-      // Selected Reference Door Photos (clear individual photos of every selected door)
-      if (breakdownItems.isNotEmpty) ...[
+      // Selected Reference Door Photos & Style Source Guide (Single-Job Orders — multi-job renders per job above)
+      if (_extractJobsList(job).length <= 1 && breakdownItems.isNotEmpty) ...[
         pw.SizedBox(height: 10),
         _buildSelectedReferencePhotosSection(
           items: breakdownItems,
@@ -703,10 +968,6 @@ class PdfService {
           contentWidth: contentWidth,
           compact: isNarrow,
         ),
-      ],
-
-      // Section Details - Style Source Guide (Pictorial Breakdown of ONLY the selected elements)
-      if (breakdownItems.isNotEmpty) ...[
         pw.SizedBox(height: 12),
         if (isNarrow)
           ..._buildStyleSourceGuideCompact(
@@ -954,6 +1215,7 @@ class PdfService {
     required Map<String, pw.MemoryImage> sourceImages,
     required double contentWidth,
     required bool compact,
+    String titlePrefix = '',
   }) {
     final cardW = compact ? ((contentWidth - 8) / 2.0).clamp(84.0, 120.0) : 101.0;
     final imgH = compact ? 92.0 : 120.0;
@@ -965,7 +1227,7 @@ class PdfService {
             crossAxisAlignment: pw.CrossAxisAlignment.start,
             children: [
               pw.Text(
-                'SELECTED REFERENCE DOOR PHOTOS (${items.length})',
+                '${_sanitizePdfText(titlePrefix)}SELECTED REFERENCE DOOR PHOTOS (${items.length})',
                 style: pw.TextStyle(
                   fontWeight: pw.FontWeight.bold,
                   fontSize: compact ? 9.5 : 10.5,
@@ -1075,6 +1337,7 @@ class PdfService {
     required List<_PdfElementGuideItem> items,
     required Map<String, _PdfGuideRect> regions,
     required Map<String, pw.MemoryImage> sourceImages,
+    String titlePrefix = '',
   }) {
     final byKey = <String, _PdfElementGuideItem>{
       for (final it in items) it.meta.key: it,
@@ -1128,7 +1391,7 @@ class PdfService {
             crossAxisAlignment: pw.CrossAxisAlignment.stretch,
             children: [
               pw.Text(
-                'SECTION DETAILS - STYLE SOURCE GUIDE',
+                '${_sanitizePdfText(titlePrefix)}SECTION DETAILS - STYLE SOURCE GUIDE',
                 style: pw.TextStyle(
                   fontWeight: pw.FontWeight.bold,
                   fontSize: 10.5,
@@ -1302,6 +1565,7 @@ class PdfService {
     required List<_PdfElementGuideItem> items,
     required Map<String, _PdfGuideRect> regions,
     required Map<String, pw.MemoryImage> sourceImages,
+    String titlePrefix = '',
   }) {
     final byKey = <String, _PdfElementGuideItem>{
       for (final it in items) it.meta.key: it,
@@ -1335,7 +1599,7 @@ class PdfService {
               crossAxisAlignment: pw.CrossAxisAlignment.stretch,
               children: [
                 pw.Text(
-                  'SECTION DETAILS - STYLE SOURCE GUIDE',
+                  '${_sanitizePdfText(titlePrefix)}SECTION DETAILS - STYLE SOURCE GUIDE',
                   style: pw.TextStyle(
                     fontWeight: pw.FontWeight.bold,
                     fontSize: 9.5,
@@ -1780,6 +2044,138 @@ class PdfService {
         canvas.restoreContext();
       }
     }
+  }
+
+  static String _resolveJobProgressLabel(Map<String, dynamic> job) {
+    final summary = job['process_summary'] is Map ? Map<String, dynamic>.from(job['process_summary'] as Map) : null;
+    final done = int.tryParse('${job['done_steps'] ?? summary?['completed_count'] ?? ''}');
+    final total = int.tryParse('${job['total_steps'] ?? summary?['total_steps'] ?? ''}');
+    if (done != null && total != null && total > 0) {
+      return done >= total ? 'Done ($done/$total)' : 'Steps $done/$total';
+    }
+    final status = (job['job_status'] ?? '').toString().trim();
+    if (status.isNotEmpty) {
+      return status[0].toUpperCase() + status.substring(1).replaceAll('_', ' ');
+    }
+    return 'Pending';
+  }
+
+  static pw.Widget? _buildJobProcessScheduleWidget(
+    Map<String, dynamic> job, {
+    dynamic fallbackOrderSteps,
+    required bool compact,
+  }) {
+    final rawSteps = (job['process_steps'] is List && (job['process_steps'] as List).isNotEmpty)
+        ? (job['process_steps'] as List)
+        : (fallbackOrderSteps is List ? fallbackOrderSteps : const []);
+    if (rawSteps.isEmpty) return null;
+
+    final relevant = <Map<String, dynamic>>[];
+    int doneCount = 0;
+    int plannedCount = 0;
+    for (final raw in rawSteps) {
+      if (raw is! Map) continue;
+      final m = Map<String, dynamic>.from(raw);
+      final sNo = int.tryParse('${m['s_no']}') ?? 0;
+      if (sNo < 6) continue;
+      final plan = (m['planning_date'] ?? '').toString().trim();
+      final actual = (m['actual_date'] ?? '').toString().trim();
+      final hasPlan = plan.isNotEmpty && plan != '-';
+      final hasActual = actual.isNotEmpty && actual != '-';
+      if (hasPlan) plannedCount++;
+      if (hasActual) doneCount++;
+      if (hasPlan || hasActual) {
+        relevant.add(m);
+      }
+    }
+    if (relevant.isEmpty) return null;
+
+    final pendingCount = (31 - doneCount).clamp(0, 31);
+    return pw.Container(
+      width: double.infinity,
+      padding: pw.EdgeInsets.all(compact ? 6 : 8),
+      decoration: pw.BoxDecoration(
+        color: PdfColor.fromHex('#FAF7F2'),
+        border: pw.Border.all(color: PdfColor.fromHex('#D5C4AE'), width: 0.8),
+        borderRadius: pw.BorderRadius.circular(5),
+      ),
+      child: pw.Column(
+        crossAxisAlignment: pw.CrossAxisAlignment.start,
+        children: [
+          pw.Text(
+            'PROCESS SCHEDULE - $doneCount Done | $pendingCount Pending | $plannedCount Scheduled',
+            style: pw.TextStyle(
+              fontWeight: pw.FontWeight.bold,
+              fontSize: compact ? 8 : 9,
+              color: PdfColor.fromHex('#381E0E'),
+            ),
+          ),
+          pw.SizedBox(height: 4),
+          pw.Table(
+            border: pw.TableBorder.symmetric(
+              inside: pw.BorderSide(color: PdfColor.fromHex('#E5DACB'), width: 0.5),
+            ),
+            columnWidths: const {
+              0: pw.FlexColumnWidth(0.55),
+              1: pw.FlexColumnWidth(2.6),
+              2: pw.FlexColumnWidth(1.1),
+              3: pw.FlexColumnWidth(1.1),
+            },
+            children: [
+              pw.TableRow(
+                decoration: pw.BoxDecoration(color: PdfColor.fromHex('#F0E6D8')),
+                children: [
+                  _pdfTableHeaderCell('#', compact: true),
+                  _pdfTableHeaderCell('Process Step', compact: true),
+                  _pdfTableHeaderCell('Planned', compact: true),
+                  _pdfTableHeaderCell('Actual', compact: true),
+                ],
+              ),
+              ...relevant.map((st) {
+                final plan = (st['planning_date'] ?? '-').toString().trim();
+                final actual = (st['actual_date'] ?? '-').toString().trim();
+                return pw.TableRow(
+                  children: [
+                    _pdfTableCell('${st['s_no']}', compact: true, bold: true),
+                    _pdfTableCell('${st['process_name'] ?? ''}', compact: true),
+                    _pdfTableCell(plan.isEmpty ? '-' : plan, compact: true),
+                    _pdfTableCell(actual.isEmpty ? 'Pending' : actual, compact: true, bold: actual.isNotEmpty && actual != '-'),
+                  ],
+                );
+              }),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  static pw.Widget _pdfTableHeaderCell(String text, {required bool compact}) {
+    return pw.Padding(
+      padding: pw.EdgeInsets.symmetric(horizontal: compact ? 4 : 6, vertical: compact ? 3 : 4),
+      child: pw.Text(
+        _sanitizePdfText(text),
+        style: pw.TextStyle(
+          fontWeight: pw.FontWeight.bold,
+          fontSize: compact ? 7.2 : 8.2,
+          color: PdfColor.fromHex('#261B12'),
+        ),
+      ),
+    );
+  }
+
+  static pw.Widget _pdfTableCell(String text, {required bool compact, bool bold = false}) {
+    return pw.Padding(
+      padding: pw.EdgeInsets.symmetric(horizontal: compact ? 4 : 6, vertical: compact ? 3 : 4),
+      child: pw.Text(
+        _sanitizePdfText(text),
+        style: pw.TextStyle(
+          fontWeight: bold ? pw.FontWeight.bold : pw.FontWeight.normal,
+          fontSize: compact ? 7.0 : 8.0,
+          color: PdfColor.fromHex('#2A180C'),
+        ),
+      ),
+    );
   }
 
   static List<Map<String, dynamic>> _extractJobsList(Map<String, dynamic> order) {

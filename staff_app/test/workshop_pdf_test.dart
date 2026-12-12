@@ -353,4 +353,124 @@ void main() {
     expect(extracted, isNot(contains('PRIVATE_STREET_99')));
     expect(extracted, isNot(contains('SECRET_PRICE_999')));
   });
+
+  test('Production Copy renders every job summary, specs, schedule, design photo & reference guide on A4, A5 and 80mm', () async {
+    final doorImg = loadDiskImage('../php_api/uploads/catalog/st-product-20-south-indian-main-door.jpg');
+    final src1 = loadDiskImage('../php_api/uploads/catalog/st-product-17-royal-heritage-main-door.jpg');
+    final src2 = loadDiskImage('../php_api/uploads/catalog/st-product-18-classic-single-door.jpg');
+    final sourceImages = <String, pw.MemoryImage>{
+      if (doorImg != null) '/uploads/ai-outputs/job1.png': doorImg,
+      if (src1 != null) '/uploads/catalog/ref-door-1.jpg': src1,
+      if (src2 != null) '/uploads/catalog/ref-frame-2.jpg': src2,
+    };
+
+    final threeJobOrder = {
+      'job_id': 'SUW-2026-0004',
+      'branch_name': 'Main Branch',
+      'expected_delivery_date': '2026-12-25',
+      'priority': 'Normal',
+      'customer_name': 'HIDDEN_CLIENT',
+      'customer_mobile': '9111122222',
+      'customer_address': 'HIDDEN_ADDRESS',
+      'assigned_production_user_name': 'Production Team',
+      'jobs': [
+        {
+          'job_index': 1,
+          'job_code': 'SUW-2026-0004-1',
+          'woodwork_category': 'Door',
+          'width_inches': '42',
+          'height_inches': '84',
+          'frame_section': '5 x 3.5 inch',
+          'door_thickness': '1.75 inch (45mm)',
+          'leaf_type': 'Double Leaf',
+          'wood_species': 'Burma Teak',
+          'carving_pattern': 'Royal Lotus',
+          'polish_shade': 'Natural Teak Matte',
+          'hardware': 'Brass Lock',
+          'quantity': 1,
+          'workshop_notes': 'Main entrance door note',
+          'ai_output_image_url': '/uploads/ai-outputs/job1.png',
+          'reference_elements': [
+            {'design_id': 17, 'element': 'Center Carving'},
+          ],
+          'reference_designs': [
+            {'id': 17, 'title': 'Heritage Main Door #17', 'image_url': '/uploads/catalog/ref-door-1.jpg'},
+          ],
+          'process_steps': [
+            {'s_no': 6, 'process_name': 'Design Confirmation Date', 'planning_date': '12.12.26', 'actual_date': '12.12.26'},
+            {'s_no': 7, 'process_name': 'Raw Material Collection Date', 'planning_date': '14.12.26', 'actual_date': ''},
+          ],
+        },
+        {
+          'job_index': 2,
+          'job_code': 'SUW-2026-0004-2',
+          'woodwork_category': 'Wood Frames',
+          'width_inches': '36',
+          'height_inches': '80',
+          'frame_section': '5 x 3 inch',
+          'door_thickness': '1.5 inch (38mm)',
+          'leaf_type': 'Single Leaf',
+          'wood_species': 'Ghana Teak',
+          'carving_pattern': 'Plain Frame',
+          'polish_shade': 'Honey Gold Gloss',
+          'hardware': 'SS Hinges',
+          'quantity': 2,
+          'workshop_notes': 'Bedroom frames note',
+          'reference_elements': [
+            {'design_id': 18, 'element': 'Frame Style'},
+          ],
+          'reference_designs': [
+            {'id': 18, 'title': 'Classic Frame #18', 'image_url': '/uploads/catalog/ref-frame-2.jpg'},
+          ],
+          'process_steps': [
+            {'s_no': 6, 'process_name': 'Design Confirmation Date', 'planning_date': '13.12.26', 'actual_date': ''},
+          ],
+        },
+        {
+          'job_index': 3,
+          'job_code': 'SUW-2026-0004-3',
+          'woodwork_category': 'Hard Wood',
+          'width_inches': '30',
+          'height_inches': '78',
+          'frame_section': '4 x 3 inch',
+          'door_thickness': '1.25 inch (32mm)',
+          'leaf_type': 'Single Leaf',
+          'wood_species': 'Sal Wood',
+          'carving_pattern': 'Beading',
+          'polish_shade': 'Dark Walnut Satin',
+          'hardware': 'Tower Bolt',
+          'quantity': 3,
+          'workshop_notes': 'Utility hardwood shutters',
+        },
+      ],
+    };
+
+    for (final fmt in [PdfPageFormat.a4, PdfPageFormat.a5, PdfPageFormat.roll80]) {
+      final bytes = await PdfService.buildWorkshopJobSheetPdf(
+        threeJobOrder,
+        pageFormat: fmt,
+        designImg: doorImg,
+        sourceImages: sourceImages,
+      );
+      expect(bytes, isNotEmpty);
+      final sfDoc = sfpdf.PdfDocument(inputBytes: bytes);
+      final text = sfpdf.PdfTextExtractor(sfDoc).extractText().replaceAll(RegExp(r'\s+'), ' ');
+      sfDoc.dispose();
+      expect(text, contains('3 JOBS - 6 TOTAL UNITS'));
+      expect(text, contains('JOB #1 - Door'));
+      expect(text, contains('SUW-2026-0004-1'));
+      expect(text, contains('JOB #2 - Wood Frames'));
+      expect(text, contains('SUW-2026-0004-2'));
+      expect(text, contains('JOB #3 - Hard Wood'));
+      expect(text, contains('SUW-2026-0004-3'));
+      expect(text, contains('Bedroom frames note'));
+      expect(text, contains('Utility hardwood shutters'));
+      expect(text, contains('Design Confirmation Date'));
+      expect(text, contains('Heritage Main Door #17'));
+      expect(text, contains('Classic Frame #18'));
+      expect(text, isNot(contains('HIDDEN_CLIENT')));
+      expect(text, isNot(contains('9111122222')));
+      expect(text, isNot(contains('HIDDEN_ADDRESS')));
+    }
+  });
 }

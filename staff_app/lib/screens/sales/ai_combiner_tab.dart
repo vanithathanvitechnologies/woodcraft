@@ -1150,6 +1150,54 @@ class _AiCombinerTabState extends State<AiCombinerTab> {
       });
 
       final createdOrder = Map<String, dynamic>.from(res['order'] as Map);
+      final rawServerJobs = (createdOrder['jobs'] as List?) ?? [];
+      final enrichedJobs = <Map<String, dynamic>>[];
+      for (int i = 0; i < allJobs.length; i++) {
+        final draft = allJobs[i];
+        final baseMap = i < rawServerJobs.length && rawServerJobs[i] is Map
+            ? Map<String, dynamic>.from(rawServerJobs[i] as Map)
+            : Map<String, dynamic>.from(jobPayloads[i]);
+        baseMap['job_index'] ??= i + 1;
+        final draftBreakdown = draft.elementBreakdown.isNotEmpty
+            ? draft.elementBreakdown
+            : (i == 0 ? _buildBreakdownItems(null) : const <PictorialElementItem>[]);
+        if ((baseMap['element_breakdown'] as List?)?.isNotEmpty != true && draftBreakdown.isNotEmpty) {
+          baseMap['element_breakdown'] = draftBreakdown
+              .map((it) => {
+                    'number': it.meta.number,
+                    'key': it.meta.key,
+                    'label': it.meta.label,
+                    'design_id': it.designId,
+                    'design_title': it.designTitle,
+                    'design_image_url': it.designImageUrl,
+                    'is_explicit': it.isExplicit,
+                    'description': it.description,
+                  })
+              .toList();
+        }
+        if (baseMap['element_regions'] == null && draft.elementRegions != null && draft.elementRegions!.isNotEmpty) {
+          baseMap['element_regions'] = draft.elementRegions!.map(
+            (k, r) => MapEntry(k, {'x': r.left, 'y': r.top, 'w': r.width, 'h': r.height}),
+          );
+        }
+        baseMap['output_aspect'] ??= draft.outputAspect;
+        if ((baseMap['ai_output_image_url'] ?? '').toString().isEmpty &&
+            draft.aiOutputImageUrl != null &&
+            draft.aiOutputImageUrl!.isNotEmpty) {
+          baseMap['ai_output_image_url'] = draft.aiOutputImageUrl;
+        }
+        if ((baseMap['ai_guide_image_url'] ?? '').toString().isEmpty &&
+            draft.aiGuideImageUrl != null &&
+            draft.aiGuideImageUrl!.isNotEmpty) {
+          baseMap['ai_guide_image_url'] = draft.aiGuideImageUrl;
+        }
+        enrichedJobs.add(baseMap);
+      }
+      if (enrichedJobs.isNotEmpty) {
+        createdOrder['jobs'] = enrichedJobs;
+        createdOrder['job_count'] = enrichedJobs.length;
+      }
+
       final breakdownItems = primary.elementBreakdown.isNotEmpty ? primary.elementBreakdown : _buildBreakdownItems(null);
       if ((createdOrder['element_breakdown'] as List?)?.isNotEmpty != true && breakdownItems.isNotEmpty) {
         createdOrder['element_breakdown'] = breakdownItems
