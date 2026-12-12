@@ -134,6 +134,7 @@ function ensureAppSchemaPhp(PDO $pdo): void {
               polish_shade VARCHAR(120) NOT NULL DEFAULT "Natural Teak Matte",
               hardware VARCHAR(255) NULL,
               quantity INT NOT NULL DEFAULT 1,
+              job_status VARCHAR(20) NOT NULL DEFAULT "pending",
               custom_notes TEXT NULL,
               workshop_notes TEXT NULL,
               custom_fields_json LONGTEXT NULL,
@@ -165,6 +166,7 @@ function ensureAppSchemaPhp(PDO $pdo): void {
                   polish_shade VARCHAR(120) NOT NULL DEFAULT "Natural Teak Matte",
                   hardware VARCHAR(255) NULL,
                   quantity INT NOT NULL DEFAULT 1,
+                  job_status VARCHAR(20) NOT NULL DEFAULT "pending",
                   custom_notes TEXT NULL,
                   workshop_notes TEXT NULL,
                   custom_fields_json LONGTEXT NULL,
@@ -180,6 +182,7 @@ function ensureAppSchemaPhp(PDO $pdo): void {
             // Ignore during initial seed
         }
     }
+    ensureColumnExistsPhp($pdo, 'order_jobs', 'job_status', "VARCHAR(20) NOT NULL DEFAULT 'pending' AFTER quantity");
 
     try {
         $pdo->exec(

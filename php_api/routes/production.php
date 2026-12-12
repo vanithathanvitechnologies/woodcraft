@@ -323,6 +323,46 @@ function handleProductionRoutes(string $method, array $segments): void {
         jsonResponse(['success' => true, 'job' => enrichRestrictedJobPhp($pdo, $stmt->fetch())]);
     }
 
+    // PATCH /api/production/jobs/:orderId/items/:jobItemId/status
+    if (
+        $method === 'PATCH' &&
+        $id !== null &&
+        ($segments[2] ?? '') === 'items' &&
+        is_numeric($segments[3] ?? null) &&
+        ($segments[4] ?? '') === 'status'
+    ) {
+        $authUser = requireRoles(['production', 'owner', 'admin']);
+        assertProductionJobAccessPhp($pdo, $authUser, $id);
+
+        $jobItemId = (int)$segments[3];
+        $body = getJsonBody();
+        $status = strtolower(trim((string)($body['status'] ?? '')));
+        if (!in_array($status, ['pending', 'completed'], true)) {
+            jsonResponse(['success' => false, 'message' => 'Invalid status (use pending or completed)'], 400);
+        }
+
+        $jobStmt = $pdo->prepare(
+            'SELECT id FROM order_jobs WHERE id = ? AND order_id = ? LIMIT 1'
+        );
+        $jobStmt->execute([$jobItemId, $id]);
+        if (!$jobStmt->fetch()) {
+            jsonResponse(['success' => false, 'message' => 'Order job not found'], 404);
+        }
+
+        $pdo->prepare(
+            'UPDATE order_jobs SET job_status = ? WHERE id = ? AND order_id = ?'
+        )->execute([$status, $jobItemId, $id]);
+        $updatedStmt = $pdo->prepare(
+            'SELECT id, order_id, job_index, job_code, job_status FROM order_jobs WHERE id = ? LIMIT 1'
+        );
+        $updatedStmt->execute([$jobItemId]);
+        jsonResponse([
+            'success' => true,
+            'message' => 'Job status updated',
+            'job' => $updatedStmt->fetch(),
+        ]);
+    }
+
     // PATCH or POST /api/production/jobs/:id/process — Update Planning Date, Actual Date, or Revert to Pending (per job_item_id)
     if (($method === 'PATCH' || $method === 'POST') && $id !== null && ($segments[2] ?? '') === 'process') {
         $authUser = requireRoles(['production', 'admin']);

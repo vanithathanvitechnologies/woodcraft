@@ -80,6 +80,7 @@ class _CustomerOrdersTabState extends State<CustomerOrdersTab> {
       final jobsList = OrderFormHelpers.normalizeOrderJobs(order);
       final orderCustomFields = OrderFormHelpers.extractCustomFieldsList(order['custom_fields']);
       final role = ApiService.instance.role.toLowerCase();
+      final canUpdateJobStatus = ['admin', 'owner', 'production'].contains(role);
       final canSchedule = role == 'admin';
       final redAlertCount = int.tryParse('${order['red_alert_count']}') ?? 0;
       final redAlertSteps = (order['red_alert_steps'] as List?) ?? [];
@@ -215,56 +216,79 @@ class _CustomerOrdersTabState extends State<CustomerOrdersTab> {
                     ],
                   ),
                   const SizedBox(height: 14),
-                  if (jobsList.length > 1 || jobsList.any((j) => OrderFormHelpers.extractCustomFieldsList(j['custom_fields']).isNotEmpty)) ...[
-                    UiKit.sectionHeader(Icons.layers_rounded, 'Order Jobs Breakdown (${jobsList.length})'),
-                    const SizedBox(height: 8),
-                    ...jobsList.asMap().entries.map((entry) {
-                      final i = entry.key + 1;
-                      final j = entry.value;
-                      final jCustom = OrderFormHelpers.extractCustomFieldsList(j['custom_fields']);
-                      return Container(
-                        width: double.infinity,
-                        margin: const EdgeInsets.only(bottom: 8),
-                        padding: const EdgeInsets.all(10),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFFAF6EE),
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: AppTheme.border),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Job $i: ${j['woodwork_category']} • ${j['width_inches']}"×${j['height_inches']}" • Qty ${j['quantity'] ?? 1}',
-                              style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              '${j['wood_species']} • Frame ${j['frame_section']} • ${j['door_thickness']} • ${j['leaf_type']} • ${j['polish_shade']}',
-                              style: const TextStyle(fontSize: 11.5, color: AppTheme.textMuted),
-                            ),
-                            if ((j['carving_pattern'] ?? '').toString().trim().isNotEmpty)
-                              Text('Carving: ${j['carving_pattern']}', style: const TextStyle(fontSize: 11.5)),
-                            if ((j['hardware'] ?? '').toString().trim().isNotEmpty)
-                              Text('Hardware: ${j['hardware']}', style: const TextStyle(fontSize: 11.5)),
-                            if (jCustom.isNotEmpty)
-                              Padding(
-                                padding: const EdgeInsets.only(top: 4),
-                                child: Wrap(
-                                  spacing: 6,
-                                  runSpacing: 4,
-                                  children: jCustom
-                                      .map((cf) => UiKit.iconChip(Icons.label_outline_rounded, '${cf['label']}: ${cf['value']}',
-                                          color: AppTheme.woodPrimary))
-                                      .toList(),
+                  UiKit.sectionHeader(Icons.layers_rounded, 'Order Jobs Breakdown (${jobsList.length})'),
+                  const SizedBox(height: 8),
+                  ...jobsList.asMap().entries.map((entry) {
+                    final i = entry.key + 1;
+                    final j = entry.value;
+                    final jobItemId = int.tryParse('${j['id'] ?? ''}');
+                    final jCustom = OrderFormHelpers.extractCustomFieldsList(j['custom_fields']);
+                    return Container(
+                      width: double.infinity,
+                      margin: const EdgeInsets.only(bottom: 8),
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFAF6EE),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: AppTheme.border),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  'Job $i: ${j['woodwork_category']} • ${j['width_inches']}"×${j['height_inches']}" • Qty ${j['quantity'] ?? 1}',
+                                  style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
                                 ),
                               ),
-                          ],
-                        ),
-                      );
-                    }),
-                    const SizedBox(height: 8),
-                  ],
+                              const SizedBox(width: 8),
+                              _JobStatusPicker(
+                                initialStatus: (j['job_status'] ?? 'pending').toString(),
+                                enabled: canUpdateJobStatus && jobItemId != null,
+                                onChanged: (status) async {
+                                  if (jobItemId == null) {
+                                    throw StateError('This job does not have a saved job record.');
+                                  }
+                                  final result = await ApiService.instance.patch(
+                                    '/production/jobs/$orderId/items/$jobItemId/status',
+                                    {'status': status},
+                                  );
+                                  final updated = result['job'];
+                                  j['job_status'] = updated is Map
+                                      ? (updated['job_status'] ?? status).toString()
+                                      : status;
+                                },
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            '${j['wood_species']} • Frame ${j['frame_section']} • ${j['door_thickness']} • ${j['leaf_type']} • ${j['polish_shade']}',
+                            style: const TextStyle(fontSize: 11.5, color: AppTheme.textMuted),
+                          ),
+                          if ((j['carving_pattern'] ?? '').toString().trim().isNotEmpty)
+                            Text('Carving: ${j['carving_pattern']}', style: const TextStyle(fontSize: 11.5)),
+                          if ((j['hardware'] ?? '').toString().trim().isNotEmpty)
+                            Text('Hardware: ${j['hardware']}', style: const TextStyle(fontSize: 11.5)),
+                          if (jCustom.isNotEmpty)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 4),
+                              child: Wrap(
+                                spacing: 6,
+                                runSpacing: 4,
+                                children: jCustom
+                                    .map((cf) => UiKit.iconChip(Icons.label_outline_rounded, '${cf['label']}: ${cf['value']}',
+                                        color: AppTheme.woodPrimary))
+                                    .toList(),
+                              ),
+                            ),
+                        ],
+                      ),
+                    );
+                  }),
+                  const SizedBox(height: 8),
                   if (orderCustomFields.isNotEmpty) ...[
                     Wrap(
                       spacing: 6,
@@ -771,6 +795,93 @@ class _CustomerOrdersTabState extends State<CustomerOrdersTab> {
                     ),
         ),
       ],
+    );
+  }
+}
+
+class _JobStatusPicker extends StatefulWidget {
+  final String initialStatus;
+  final bool enabled;
+  final Future<void> Function(String status) onChanged;
+
+  const _JobStatusPicker({
+    required this.initialStatus,
+    required this.enabled,
+    required this.onChanged,
+  });
+
+  @override
+  State<_JobStatusPicker> createState() => _JobStatusPickerState();
+}
+
+class _JobStatusPickerState extends State<_JobStatusPicker> {
+  late String _status;
+  bool _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _status = _normalizeStatus(widget.initialStatus);
+  }
+
+  @override
+  void didUpdateWidget(covariant _JobStatusPicker oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.initialStatus != widget.initialStatus) {
+      _status = _normalizeStatus(widget.initialStatus);
+    }
+  }
+
+  String _normalizeStatus(String value) => value == 'completed' ? 'completed' : 'pending';
+
+  @override
+  Widget build(BuildContext context) {
+    final isComplete = _status == 'completed';
+    final color = isComplete ? AppTheme.success : AppTheme.warning;
+
+    if (!widget.enabled) {
+      return UiKit.iconChip(
+        isComplete ? Icons.check_circle_rounded : Icons.hourglass_bottom_rounded,
+        isComplete ? 'Complete' : 'Pending',
+        color: color,
+      );
+    }
+
+    return DropdownButton<String>(
+      value: _status,
+      isDense: true,
+      underline: const SizedBox.shrink(),
+      borderRadius: BorderRadius.circular(10),
+      icon: Icon(Icons.arrow_drop_down_rounded, color: color),
+      style: TextStyle(color: color, fontSize: 12, fontWeight: FontWeight.w800),
+      items: const [
+        DropdownMenuItem(value: 'pending', child: Text('Pending')),
+        DropdownMenuItem(value: 'completed', child: Text('Complete')),
+      ],
+      onChanged: _saving
+          ? null
+          : (nextStatus) async {
+              if (nextStatus == null || nextStatus == _status) return;
+              final previousStatus = _status;
+              setState(() {
+                _status = nextStatus;
+                _saving = true;
+              });
+              final messenger = ScaffoldMessenger.of(context);
+              try {
+                await widget.onChanged(nextStatus);
+                if (!mounted) return;
+              } catch (error) {
+                if (mounted) {
+                  setState(() => _status = previousStatus);
+                  messenger.showSnackBar(
+                    SnackBar(content: Text('Could not update job status: $error')),
+                  );
+                }
+              } finally {
+                if (mounted) setState(() => _saving = false);
+              }
+            },
     );
   }
 }

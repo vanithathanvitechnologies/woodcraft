@@ -64,6 +64,9 @@ CREATE TABLE IF NOT EXISTS order_jobs (
   CONSTRAINT fk_order_jobs_order FOREIGN KEY (order_id) REFERENCES orders(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+ALTER TABLE order_jobs
+  ADD COLUMN job_status VARCHAR(20) NOT NULL DEFAULT 'pending' AFTER quantity;
+
 -- 3. Orders table additions (Branch, Multi-Job, Custom Fields, Job Sheet, Half/Full Delivery)
 ALTER TABLE orders
   ADD COLUMN branch_id INT NULL AFTER job_id,
