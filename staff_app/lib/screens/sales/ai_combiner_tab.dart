@@ -54,16 +54,17 @@ class _AiCombinerTabState extends State<AiCombinerTab> {
 
   // Specifications (active job)
   String _category = AppConstants.woodworkCategories.first;
-  final _widthCtrl = TextEditingController(text: '42');
-  final _heightCtrl = TextEditingController(text: '84');
-  String _frameSection = AppConstants.frameSections[2];
-  String _doorThickness = AppConstants.doorThicknesses[2];
-  String _leafType = 'Double Leaf';
-  String _woodSpecies = AppConstants.woodSpecies.first;
-  String _polishShade = AppConstants.polishShades.first;
-  final _carvingCtrl = TextEditingController(text: 'Royal Lotus & Pillar Carving');
-  final _hardwareCtrl = TextEditingController(text: 'Antique Brass Handles & Mortise Lock');
-  final _qtyCtrl = TextEditingController(text: '1');
+  String _formWoodworkCategory = '';
+  final _widthCtrl = TextEditingController();
+  final _heightCtrl = TextEditingController();
+  String _frameSection = '';
+  String _doorThickness = '';
+  String _leafType = '';
+  String _woodSpecies = '';
+  String _polishShade = '';
+  final _carvingCtrl = TextEditingController();
+  final _hardwareCtrl = TextEditingController();
+  final _qtyCtrl = TextEditingController();
   final _notesCtrl = TextEditingController();
 
   // AI Output
@@ -81,7 +82,7 @@ class _AiCombinerTabState extends State<AiCombinerTab> {
   final _custAddressCtrl = TextEditingController();
   final _productionPlaceCtrl = TextEditingController();
   int? _selectedProductionUserId;
-  String _priority = 'Normal';
+  String _priority = '';
   DateTime _deliveryDate = DateTime.now().add(const Duration(days: 14));
   bool _savingOrder = false;
   Map<String, dynamic>? _lastSavedOrder;
@@ -229,9 +230,7 @@ class _AiCombinerTabState extends State<AiCombinerTab> {
 
         String syncMaster(String current, String key) {
           final opts = _selectMasters[key] ?? const <String>[];
-          if (opts.isEmpty) return current;
-          if (opts.contains(current)) return current;
-          return opts.first;
+          return opts.contains(current) ? current : '';
         }
 
         _frameSection = syncMaster(_frameSection, 'frame_sections');
@@ -275,81 +274,39 @@ class _AiCombinerTabState extends State<AiCombinerTab> {
   }
 
   void _selectCategory(String newCategory) {
-    if (_category == newCategory) return;
+    if (_category == newCategory && _formWoodworkCategory == newCategory) return;
     setState(() {
       _markActiveEdited();
       _category = newCategory;
+      _formWoodworkCategory = newCategory;
       _selectedElements.clear();
       _aiImageUrl = null;
       _aiGuideImageUrl = null;
       _aiPromptUsed = null;
       _aiElementRegions = null;
       _aiBreakdownItems = [];
-
-      // Apply sensible default dimensions & carving hint for the chosen woodwork category
-      switch (newCategory) {
-        case 'Door':
-          _widthCtrl.text = '42';
-          _heightCtrl.text = '84';
-          _leafType = (_selectMasters['leaf_types'] ?? const []).contains('Double Leaf')
-              ? 'Double Leaf'
-              : (_selectMasters['leaf_types']?.first ?? 'Double Leaf');
-          _carvingCtrl.text = 'Royal Lotus & Pillar Carving';
-          break;
-        case 'Window':
-          _widthCtrl.text = '48';
-          _heightCtrl.text = '48';
-          _leafType = (_selectMasters['leaf_types'] ?? const []).contains('Double Leaf')
-              ? 'Double Leaf'
-              : (_selectMasters['leaf_types']?.first ?? 'Double Leaf');
-          _carvingCtrl.text = 'Teak Louver / Grill Window';
-          break;
-        case 'Wood Frames':
-          _widthCtrl.text = '42';
-          _heightCtrl.text = '84';
-          _leafType = (_selectMasters['leaf_types'] ?? const []).contains('Single Leaf')
-              ? 'Single Leaf'
-              : (_selectMasters['leaf_types']?.first ?? 'Single Leaf');
-          _carvingCtrl.text = 'Hand-Carved Teak Nilai Frame';
-          break;
-        case 'Hard Wood':
-          _widthCtrl.text = '48';
-          _heightCtrl.text = '96';
-          _leafType = (_selectMasters['leaf_types'] ?? const []).contains('Single Leaf')
-              ? 'Single Leaf'
-              : (_selectMasters['leaf_types']?.first ?? 'Single Leaf');
-          _carvingCtrl.text = 'Seasoned A-Grade Burma Teak';
-          break;
-        default:
-          _widthCtrl.text = '42';
-          _heightCtrl.text = '84';
-          _leafType = (_selectMasters['leaf_types'] ?? const []).contains('Single Leaf')
-              ? 'Single Leaf'
-              : (_selectMasters['leaf_types']?.first ?? 'Single Leaf');
-          _carvingCtrl.text = 'Custom Handcrafted Carving';
-          break;
-      }
     });
   }
 
   void _applyCategoryDefaultsOnly(String cat) {
     _category = cat;
+    _formWoodworkCategory = '';
     _selectedElements.clear();
     _aiImageUrl = null;
     _aiGuideImageUrl = null;
     _aiPromptUsed = null;
     _aiElementRegions = null;
     _aiBreakdownItems = [];
-    if (cat == 'Window') {
-      _widthCtrl.text = '48';
-      _heightCtrl.text = '48';
-      _carvingCtrl.text = 'Teak Window Frame & Shutter';
-    } else {
-      _widthCtrl.text = '42';
-      _heightCtrl.text = '84';
-      _carvingCtrl.text = cat == 'Door' ? 'Royal Lotus & Pillar Carving' : 'Custom Woodwork';
-    }
-    _qtyCtrl.text = '1';
+    _widthCtrl.clear();
+    _heightCtrl.clear();
+    _frameSection = '';
+    _doorThickness = '';
+    _leafType = '';
+    _woodSpecies = '';
+    _polishShade = '';
+    _carvingCtrl.clear();
+    _hardwareCtrl.clear();
+    _qtyCtrl.clear();
     _notesCtrl.clear();
     _jobCustomValues.clear();
     _customFieldCtrls.removeWhere((k, c) {
@@ -363,7 +320,7 @@ class _AiCombinerTabState extends State<AiCombinerTab> {
 
   OrderJobDraft _buildCurrentJobDraft() {
     return OrderJobDraft(
-      woodworkCategory: _category,
+      woodworkCategory: _formWoodworkCategory,
       widthInches: _widthCtrl.text.trim(),
       heightInches: _heightCtrl.text.trim(),
       frameSection: _frameSection,
@@ -390,6 +347,7 @@ class _AiCombinerTabState extends State<AiCombinerTab> {
     _category = _categories.contains(draft.woodworkCategory)
         ? draft.woodworkCategory
         : (_categories.isNotEmpty ? _categories.first : draft.woodworkCategory);
+    _formWoodworkCategory = draft.woodworkCategory;
     _widthCtrl.text = draft.widthInches;
     _heightCtrl.text = draft.heightInches;
     _frameSection = draft.frameSection;
@@ -399,7 +357,7 @@ class _AiCombinerTabState extends State<AiCombinerTab> {
     _polishShade = draft.polishShade;
     _carvingCtrl.text = draft.carvingPattern;
     _hardwareCtrl.text = draft.hardware;
-    _qtyCtrl.text = '${draft.quantity}';
+    _qtyCtrl.text = draft.quantity > 0 ? '${draft.quantity}' : '';
     _notesCtrl.text = draft.customNotes;
     _selectedElements
       ..clear()
@@ -517,7 +475,7 @@ class _AiCombinerTabState extends State<AiCombinerTab> {
       String val = '';
       switch (key) {
         case 'woodwork_category':
-          val = _category;
+          val = _formWoodworkCategory;
           break;
         case 'width_inches':
           val = (double.tryParse(_widthCtrl.text.trim()) ?? 0) > 0 ? _widthCtrl.text.trim() : '';
@@ -1207,6 +1165,7 @@ class _AiCombinerTabState extends State<AiCombinerTab> {
         _custMobileCtrl.clear();
         _custAddressCtrl.clear();
         _productionPlaceCtrl.clear();
+        _priority = '';
         _orderCustomValues.clear();
         _customFieldCtrls.removeWhere((k, c) {
           if (k.startsWith('order::')) {
@@ -1341,11 +1300,44 @@ class _AiCombinerTabState extends State<AiCombinerTab> {
     );
   }
 
+  Widget _fieldLabel(String text, {required bool required}) {
+    return Text.rich(
+      TextSpan(
+        children: [
+          TextSpan(text: text),
+          if (required)
+            const TextSpan(
+              text: ' *',
+              style: TextStyle(color: AppTheme.danger, fontWeight: FontWeight.w700),
+            ),
+        ],
+      ),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+    );
+  }
+
+  Widget _buildFieldGrid(List<Map<String, dynamic>> fields) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final twoColumns = constraints.maxWidth >= 560;
+        final fieldWidth = twoColumns ? (constraints.maxWidth - 12) / 2 : constraints.maxWidth;
+        return Wrap(
+          spacing: 12,
+          runSpacing: 10,
+          children: fields
+              .map((field) => SizedBox(width: fieldWidth, child: _buildDynamicFieldWidget(field)))
+              .toList(),
+        );
+      },
+    );
+  }
+
   Widget _buildDynamicFieldWidget(Map<String, dynamic> field) {
     final key = (field['field_key'] ?? '').toString();
     final section = (field['section'] ?? 'job').toString();
     final rawLabel = (field['label'] ?? key).toString();
-    final label = field['required'] == true ? '$rawLabel *' : rawLabel;
+    final isRequired = field['required'] == true;
     final fieldType = (field['field_type'] ?? 'text').toString();
     final placeholder = (field['placeholder'] ?? '').toString();
     final options = OrderFormHelpers.resolveSelectOptions(field, _selectMasters, _categories);
@@ -1353,11 +1345,12 @@ class _AiCombinerTabState extends State<AiCombinerTab> {
     // Built-in fields bound to existing controllers/state with dynamic labels & options
     switch (key) {
       case 'woodwork_category':
-        final safeVal = options.contains(_category) ? _category : (options.isNotEmpty ? options.first : null);
+        final safeVal = options.contains(_formWoodworkCategory) ? _formWoodworkCategory : null;
         return DropdownButtonFormField<String>(
-          key: ValueKey('cat_${_category}_${options.length}'),
+          key: ValueKey('cat_${_formWoodworkCategory}_${options.length}'),
           initialValue: safeVal,
-          decoration: InputDecoration(labelText: label),
+          decoration: InputDecoration(label: _fieldLabel(rawLabel, required: isRequired)),
+          hint: const Text('Select'),
           items: options.map((c) => DropdownMenuItem(value: c, child: Text(c))).toList(),
           onChanged: (v) {
             if (v != null) _selectCategory(v);
@@ -1368,107 +1361,112 @@ class _AiCombinerTabState extends State<AiCombinerTab> {
           controller: _widthCtrl,
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
           onChanged: (_) => _markActiveEdited(),
-          decoration: InputDecoration(labelText: label, hintText: placeholder.isNotEmpty ? placeholder : null),
+          decoration: InputDecoration(label: _fieldLabel(rawLabel, required: isRequired), hintText: placeholder.isNotEmpty ? placeholder : null),
         );
       case 'height_inches':
         return TextField(
           controller: _heightCtrl,
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
           onChanged: (_) => _markActiveEdited(),
-          decoration: InputDecoration(labelText: label, hintText: placeholder.isNotEmpty ? placeholder : null),
+          decoration: InputDecoration(label: _fieldLabel(rawLabel, required: isRequired), hintText: placeholder.isNotEmpty ? placeholder : null),
         );
       case 'frame_section':
-        final items = {...options, _frameSection}.toList();
+        final items = {...options, if (_frameSection.isNotEmpty) _frameSection}.toList();
         return DropdownButtonFormField<String>(
           key: ValueKey('frame_${_frameSection}_${items.length}'),
-          initialValue: _frameSection,
-          decoration: InputDecoration(labelText: label),
+          initialValue: _frameSection.isNotEmpty ? _frameSection : null,
+          decoration: InputDecoration(label: _fieldLabel(rawLabel, required: isRequired)),
+          hint: const Text('Select'),
           items: items.map((f) => DropdownMenuItem(value: f, child: Text(f))).toList(),
           onChanged: (v) => setState(() {
             _markActiveEdited();
-            _frameSection = v ?? _frameSection;
+            _frameSection = v ?? '';
           }),
         );
       case 'door_thickness':
-        final items = {...options, _doorThickness}.toList();
+        final items = {...options, if (_doorThickness.isNotEmpty) _doorThickness}.toList();
         return DropdownButtonFormField<String>(
           key: ValueKey('thick_${_doorThickness}_${items.length}'),
-          initialValue: _doorThickness,
-          decoration: InputDecoration(labelText: label),
+          initialValue: _doorThickness.isNotEmpty ? _doorThickness : null,
+          decoration: InputDecoration(label: _fieldLabel(rawLabel, required: isRequired)),
+          hint: const Text('Select'),
           items: items.map((t) => DropdownMenuItem(value: t, child: Text(t))).toList(),
           onChanged: (v) => setState(() {
             _markActiveEdited();
-            _doorThickness = v ?? _doorThickness;
+            _doorThickness = v ?? '';
           }),
         );
       case 'leaf_type':
-        final items = {...options, _leafType}.toList();
+        final items = {...options, if (_leafType.isNotEmpty) _leafType}.toList();
         return DropdownButtonFormField<String>(
           key: ValueKey('leaf_${_leafType}_${items.length}'),
-          initialValue: _leafType,
-          decoration: InputDecoration(labelText: label),
+          initialValue: _leafType.isNotEmpty ? _leafType : null,
+          decoration: InputDecoration(label: _fieldLabel(rawLabel, required: isRequired)),
+          hint: const Text('Select'),
           items: items.map((l) => DropdownMenuItem(value: l, child: Text(l))).toList(),
           onChanged: (v) => setState(() {
             _markActiveEdited();
-            _leafType = v ?? _leafType;
+            _leafType = v ?? '';
           }),
         );
       case 'wood_species':
-        final items = {...options, _woodSpecies}.toList();
+        final items = {...options, if (_woodSpecies.isNotEmpty) _woodSpecies}.toList();
         return DropdownButtonFormField<String>(
           key: ValueKey('wood_${_woodSpecies}_${items.length}'),
-          initialValue: _woodSpecies,
-          decoration: InputDecoration(labelText: label),
+          initialValue: _woodSpecies.isNotEmpty ? _woodSpecies : null,
+          decoration: InputDecoration(label: _fieldLabel(rawLabel, required: isRequired)),
+          hint: const Text('Select'),
           items: items.map((w) => DropdownMenuItem(value: w, child: Text(w))).toList(),
           onChanged: (v) => setState(() {
             _markActiveEdited();
-            _woodSpecies = v ?? _woodSpecies;
+            _woodSpecies = v ?? '';
           }),
         );
       case 'polish_shade':
-        final items = {...options, _polishShade}.toList();
+        final items = {...options, if (_polishShade.isNotEmpty) _polishShade}.toList();
         return DropdownButtonFormField<String>(
           key: ValueKey('polish_${_polishShade}_${items.length}'),
-          initialValue: _polishShade,
-          decoration: InputDecoration(labelText: label),
+          initialValue: _polishShade.isNotEmpty ? _polishShade : null,
+          decoration: InputDecoration(label: _fieldLabel(rawLabel, required: isRequired)),
+          hint: const Text('Select'),
           items: items.map((p) => DropdownMenuItem(value: p, child: Text(p))).toList(),
           onChanged: (v) => setState(() {
             _markActiveEdited();
-            _polishShade = v ?? _polishShade;
+            _polishShade = v ?? '';
           }),
         );
       case 'carving_pattern':
         return TextField(
           controller: _carvingCtrl,
           onChanged: (_) => _markActiveEdited(),
-          decoration: InputDecoration(labelText: label, hintText: placeholder.isNotEmpty ? placeholder : null),
+          decoration: InputDecoration(label: _fieldLabel(rawLabel, required: isRequired), hintText: placeholder.isNotEmpty ? placeholder : null),
         );
       case 'hardware':
         return TextField(
           controller: _hardwareCtrl,
           onChanged: (_) => _markActiveEdited(),
-          decoration: InputDecoration(labelText: label, hintText: placeholder.isNotEmpty ? placeholder : null),
+          decoration: InputDecoration(label: _fieldLabel(rawLabel, required: isRequired), hintText: placeholder.isNotEmpty ? placeholder : null),
         );
       case 'quantity':
         return TextField(
           controller: _qtyCtrl,
           keyboardType: TextInputType.number,
           onChanged: (_) => _markActiveEdited(),
-          decoration: InputDecoration(labelText: label, hintText: placeholder.isNotEmpty ? placeholder : null),
+          decoration: InputDecoration(label: _fieldLabel(rawLabel, required: isRequired), hintText: placeholder.isNotEmpty ? placeholder : null),
         );
       case 'custom_notes':
         return TextField(
           controller: _notesCtrl,
           maxLines: 2,
           onChanged: (_) => _markActiveEdited(),
-          decoration: InputDecoration(labelText: label, hintText: placeholder.isNotEmpty ? placeholder : null),
+          decoration: InputDecoration(label: _fieldLabel(rawLabel, required: isRequired), hintText: placeholder.isNotEmpty ? placeholder : null),
         );
       case 'production_place':
         final places = _selectMasters['production_places'] ?? const [];
         return TextField(
           controller: _productionPlaceCtrl,
           decoration: InputDecoration(
-            labelText: label,
+            label: _fieldLabel(rawLabel, required: isRequired),
             hintText: placeholder.isNotEmpty
                 ? placeholder
                 : (places.isNotEmpty ? 'e.g. ${places.take(2).join(' / ')}' : 'e.g. Workshop Bay 2'),
@@ -1486,27 +1484,28 @@ class _AiCombinerTabState extends State<AiCombinerTab> {
           ),
         );
       case 'priority':
-        final items = {...options, _priority}.toList();
+        final items = {...options, if (_priority.isNotEmpty) _priority}.toList();
         return DropdownButtonFormField<String>(
           key: ValueKey('priority_${_priority}_${items.length}'),
-          initialValue: _priority,
-          decoration: InputDecoration(labelText: label),
+          initialValue: _priority.isNotEmpty ? _priority : null,
+          decoration: InputDecoration(label: _fieldLabel(rawLabel, required: isRequired)),
+          hint: const Text('Select'),
           items: items.map((p) => DropdownMenuItem(value: p, child: Text(p))).toList(),
-          onChanged: (v) => setState(() => _priority = v ?? _priority),
+          onChanged: (v) => setState(() => _priority = v ?? ''),
         );
     }
 
     // Admin Custom Fields
     final valMap = section == 'order' ? _orderCustomValues : _jobCustomValues;
-    final currentVal = valMap[key] ?? (field['default_value'] ?? '').toString();
-    if (fieldType == 'select' && options.isNotEmpty) {
+    final currentVal = valMap[key] ?? '';
+    if (fieldType == 'select') {
       final safeItems = <String>[...options];
       if (currentVal.isNotEmpty && !safeItems.contains(currentVal)) safeItems.add(currentVal);
       return DropdownButtonFormField<String>(
         key: ValueKey('cf_${section}_${key}_$currentVal'),
         initialValue: currentVal.isNotEmpty ? currentVal : null,
-        decoration: InputDecoration(labelText: label),
-        hint: Text(placeholder.isNotEmpty ? placeholder : 'Select $rawLabel'),
+        decoration: InputDecoration(label: _fieldLabel(rawLabel, required: isRequired)),
+        hint: const Text('Select'),
         items: safeItems.map((o) => DropdownMenuItem(value: o, child: Text(o))).toList(),
         onChanged: (v) {
           setState(() {
@@ -1521,7 +1520,7 @@ class _AiCombinerTabState extends State<AiCombinerTab> {
       return CheckboxListTile(
         contentPadding: EdgeInsets.zero,
         controlAffinity: ListTileControlAffinity.leading,
-        title: Text(label, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
+        title: _fieldLabel(rawLabel, required: isRequired),
         value: checked,
         onChanged: (v) {
           setState(() {
@@ -1544,7 +1543,7 @@ class _AiCombinerTabState extends State<AiCombinerTab> {
         valMap[key] = v;
       },
       decoration: InputDecoration(
-        labelText: label,
+        label: _fieldLabel(rawLabel, required: isRequired),
         hintText: placeholder.isNotEmpty ? placeholder : null,
       ),
     );
@@ -2020,12 +2019,11 @@ class _AiCombinerTabState extends State<AiCombinerTab> {
                   ],
                 ),
                 const SizedBox(height: 12),
-                ..._orderFormFields
-                    .where((f) => f['enabled'] != false && (f['section'] ?? 'job').toString() == 'job')
-                    .map((field) => Padding(
-                          padding: const EdgeInsets.only(bottom: 10),
-                          child: _buildDynamicFieldWidget(field),
-                        )),
+                _buildFieldGrid(
+                  _orderFormFields
+                      .where((f) => f['enabled'] != false && (f['section'] ?? 'job').toString() == 'job')
+                      .toList(),
+                ),
                 const SizedBox(height: 4),
                 Row(
                   children: [
@@ -2391,17 +2389,14 @@ class _AiCombinerTabState extends State<AiCombinerTab> {
                 const SizedBox(height: 10),
 
                 // Admin-controlled Order-level fields (Production Place, Priority & custom order fields)
-                ..._orderFormFields
-                    .where((f) {
-                      final k = (f['field_key'] ?? '').toString();
-                      return f['enabled'] != false &&
-                          (f['section'] ?? 'job').toString() == 'order' &&
-                          k != 'priority';
-                    })
-                    .map((field) => Padding(
-                          padding: const EdgeInsets.only(bottom: 10),
-                          child: _buildDynamicFieldWidget(field),
-                        )),
+                _buildFieldGrid(
+                  _orderFormFields.where((f) {
+                    final k = (f['field_key'] ?? '').toString();
+                    return f['enabled'] != false &&
+                        (f['section'] ?? 'job').toString() == 'order' &&
+                        k != 'priority';
+                  }).toList(),
+                ),
 
                 Row(
                   children: [
@@ -2431,14 +2426,16 @@ class _AiCombinerTabState extends State<AiCombinerTab> {
                           return const SizedBox.shrink();
                         }
                         final priLabel = (priField?['label'] ?? 'Priority').toString();
+                        final priRequired = priField?['required'] == true;
                         final priOpts = _selectMasters['priorities'] ?? const ['Normal', 'High', 'Urgent'];
-                        final safeItems = {...priOpts, _priority}.toList();
+                        final safeItems = {...priOpts, if (_priority.isNotEmpty) _priority}.toList();
                         return DropdownButtonFormField<String>(
                           key: ValueKey('pri_$_priority'),
-                          initialValue: _priority,
-                          decoration: InputDecoration(labelText: priLabel),
+                          initialValue: _priority.isNotEmpty ? _priority : null,
+                          decoration: InputDecoration(label: _fieldLabel(priLabel, required: priRequired)),
+                          hint: const Text('Select'),
                           items: safeItems.map((p) => DropdownMenuItem(value: p, child: Text(p))).toList(),
-                          onChanged: (v) => setState(() => _priority = v ?? 'Normal'),
+                          onChanged: (v) => setState(() => _priority = v ?? ''),
                         );
                       }),
                     ),

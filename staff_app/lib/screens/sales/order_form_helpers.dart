@@ -161,7 +161,7 @@ class OrderFormHelpers {
       'section': 'order',
       'field_type': 'select',
       'select_key': 'priorities',
-      'required': false,
+      'required': true,
       'enabled': true,
       'show_in_workshop': true,
       'is_custom': false,
@@ -207,6 +207,15 @@ class OrderFormHelpers {
       if (item is Map) {
         final m = Map<String, dynamic>.from(item);
         if ((m['field_key'] ?? '').toString().trim().isNotEmpty) {
+          m['required'] = _asBool(m['required'] ?? m['is_required']);
+          m['enabled'] = _asBool(m['enabled'] ?? m['is_active'], fallback: true);
+          m['section'] = (m['section'] ?? m['scope'] ?? 'job').toString();
+          m['select_key'] = (m['select_key'] ?? m['options_key'] ?? '').toString();
+          m['display_order'] = m['display_order'] ?? m['sort_order'] ?? 999;
+          m['is_custom'] = _asBool(
+            m['is_custom'],
+            fallback: !_asBool(m['is_system']),
+          );
           list.add(m);
         }
       }
@@ -220,6 +229,13 @@ class OrderFormHelpers {
       return da.compareTo(db);
     });
     return list;
+  }
+
+  static bool _asBool(dynamic value, {bool fallback = false}) {
+    if (value is bool) return value;
+    if (value is num) return value != 0;
+    if (value == null) return fallback;
+    return const {'1', 'true', 'yes'}.contains(value.toString().toLowerCase());
   }
 
   static List<String> resolveSelectOptions(
@@ -415,20 +431,22 @@ class OrderJobDraft {
     required Map<String, List<String>> selectMasters,
     required List<String> categories,
   }) {
-    final rawCat = (raw['woodwork_category'] ?? 'Door').toString().trim();
-    final matchedCat = categories.firstWhere(
-      (c) => c.toLowerCase() == rawCat.toLowerCase(),
-      orElse: () => categories.isNotEmpty ? categories.first : 'Door',
-    );
+    final rawCat = (raw['woodwork_category'] ?? '').toString().trim();
+    final matchedCat = rawCat.isEmpty
+        ? ''
+        : categories.firstWhere(
+            (c) => c.toLowerCase() == rawCat.toLowerCase(),
+            orElse: () => categories.isNotEmpty ? categories.first : rawCat,
+          );
 
-    String pick(String val, String masterKey, String fallback) {
+    String pick(String val, String masterKey) {
       final opts = selectMasters[masterKey] ?? const <String>[];
       if (val.trim().isNotEmpty) {
         final match = opts.where((o) => o.toLowerCase() == val.trim().toLowerCase());
         if (match.isNotEmpty) return match.first;
         return val.trim();
       }
-      return opts.isNotEmpty ? opts.first : fallback;
+      return '';
     }
 
     final customMap = <String, String>{};
@@ -439,16 +457,16 @@ class OrderJobDraft {
 
     return OrderJobDraft(
       woodworkCategory: matchedCat,
-      widthInches: (raw['width_inches'] ?? 36).toString(),
-      heightInches: (raw['height_inches'] ?? 84).toString(),
-      frameSection: pick((raw['frame_section'] ?? '').toString(), 'frame_sections', '5" x 3"'),
-      doorThickness: pick((raw['door_thickness'] ?? '').toString(), 'door_thicknesses', '35mm'),
-      leafType: pick((raw['leaf_type'] ?? '').toString(), 'leaf_types', 'Single Leaf'),
-      woodSpecies: pick((raw['wood_species'] ?? '').toString(), 'wood_species', 'Teak Wood'),
-      polishShade: pick((raw['polish_shade'] ?? '').toString(), 'polish_shades', 'Natural Glossy'),
+      widthInches: (raw['width_inches'] ?? '').toString(),
+      heightInches: (raw['height_inches'] ?? '').toString(),
+      frameSection: pick((raw['frame_section'] ?? '').toString(), 'frame_sections'),
+      doorThickness: pick((raw['door_thickness'] ?? '').toString(), 'door_thicknesses'),
+      leafType: pick((raw['leaf_type'] ?? '').toString(), 'leaf_types'),
+      woodSpecies: pick((raw['wood_species'] ?? '').toString(), 'wood_species'),
+      polishShade: pick((raw['polish_shade'] ?? '').toString(), 'polish_shades'),
       carvingPattern: (raw['carving_pattern'] ?? '').toString(),
       hardware: (raw['hardware'] ?? '').toString(),
-      quantity: (int.tryParse('${raw['quantity'] ?? 1}') ?? 1).clamp(1, 999),
+      quantity: raw['quantity'] == null ? 0 : (int.tryParse('${raw['quantity']}') ?? 0).clamp(0, 999),
       customNotes: (raw['custom_notes'] ?? '').toString(),
       customFieldValues: customMap,
     );
