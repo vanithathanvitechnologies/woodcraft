@@ -63,22 +63,30 @@ class UiKit {
     }
   }
 
-  static Widget sectionHeader(IconData icon, String title, {Widget? trailing}) {
+  static Widget sectionHeader(
+    IconData icon,
+    String title, {
+    Widget? trailing,
+    Color? iconColor,
+    Color? iconBg,
+  }) {
+    final effectiveColor = iconColor ?? const Color(0xFF475569);
+    final effectiveBg = iconBg ?? effectiveColor.withValues(alpha: 0.12);
     return Row(
       children: [
         Container(
-          padding: const EdgeInsets.all(7),
+          padding: const EdgeInsets.all(6.5),
           decoration: BoxDecoration(
-            color: AppTheme.woodPrimary.withValues(alpha: 0.1),
+            color: effectiveBg,
             borderRadius: BorderRadius.circular(9),
           ),
-          child: Icon(icon, size: 17, color: AppTheme.woodPrimary),
+          child: Icon(icon, size: 16.5, color: effectiveColor),
         ),
-        const SizedBox(width: 10),
+        const SizedBox(width: 9),
         Expanded(
           child: Text(
             title,
-            style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800, color: AppTheme.textDark),
+            style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800, color: AppTheme.textDark),
           ),
         ),
         if (trailing != null) trailing,
@@ -199,9 +207,9 @@ class UiKit {
         border: Border.all(color: AppTheme.border),
         boxShadow: [
           BoxShadow(
-            color: AppTheme.woodDark.withValues(alpha: 0.05),
+            color: const Color(0xFF0F172A).withValues(alpha: 0.04),
             blurRadius: 12,
-            offset: const Offset(0, 4),
+            offset: const Offset(0, 3),
           ),
         ],
       ),

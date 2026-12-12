@@ -15,7 +15,7 @@ class LiveProductionTrackerTab extends StatefulWidget {
 }
 
 class _LiveProductionTrackerTabState extends State<LiveProductionTrackerTab> {
-  List<dynamic> _orders = [];
+  List<Map<String, dynamic>> _allOrders = [];
   bool _loading = true;
   bool _onlyPending = false;
   bool _onlyDelayed = false;
@@ -28,17 +28,32 @@ class _LiveProductionTrackerTabState extends State<LiveProductionTrackerTab> {
     _load();
   }
 
+  bool _isRedAlert(Map<String, dynamic> o) => (int.tryParse('${o['red_alert_count']}') ?? 0) > 0;
+  bool _isPending(Map<String, dynamic> o) =>
+      o['is_pending'] == true || (int.tryParse('${o['current_stage']}') ?? 1) < 8;
+  bool _isDelayed(Map<String, dynamic> o) =>
+      o['is_delivery_reached'] == true || o['is_delayed'] == true;
+  bool _isBlocker(Map<String, dynamic> o) => o['has_blocker'] == 1 || o['has_blocker'] == true;
+
+  List<Map<String, dynamic>> get _filteredOrders {
+    return _allOrders.where((o) {
+      if (_onlyPending && !_isPending(o)) return false;
+      if (_onlyDelayed && !_isDelayed(o)) return false;
+      if (_onlyBlockers && !_isBlocker(o)) return false;
+      if (_onlyRedAlerts && !_isRedAlert(o)) return false;
+      return true;
+    }).toList();
+  }
+
   Future<void> _load() async {
     setState(() => _loading = true);
     try {
-      final params = <String>[];
-      if (_onlyPending) params.add('pending_only=true');
-      if (_onlyDelayed) params.add('due_reached_only=true');
-      if (_onlyBlockers) params.add('blocker_only=true');
-      if (_onlyRedAlerts) params.add('red_alert_only=true');
-      final qs = params.isNotEmpty ? '?${params.join('&')}' : '';
-      final data = await ApiService.instance.get('/orders$qs');
-      setState(() => _orders = (data['orders'] as List?) ?? []);
+      final data = await ApiService.instance.get('/orders');
+      if (!mounted) return;
+      final raw = (data['orders'] as List?) ?? [];
+      setState(() {
+        _allOrders = raw.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+      });
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
     } finally {
@@ -260,12 +275,93 @@ class _LiveProductionTrackerTabState extends State<LiveProductionTrackerTab> {
     }
   }
 
+  Widget _statusFilterPill({
+    required IconData icon,
+    required String label,
+    required int count,
+    required bool selected,
+    required Color tintBg,
+    required Color tintBorder,
+    required Color tintFg,
+    required Color activeBg,
+    required VoidCallback onTap,
+  }) {
+    final bg = selected ? activeBg : tintBg;
+    final fg = selected ? Colors.white : tintFg;
+    final border = selected ? activeBg : tintBorder;
+    return InkWell(
+      borderRadius: BorderRadius.circular(20),
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
+        decoration: BoxDecoration(
+          color: bg,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: border),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 14.5, color: fg),
+            const SizedBox(width: 5),
+            Text(
+              '$label ($count)',
+              style: TextStyle(
+                fontSize: 11.8,
+                fontWeight: FontWeight.w700,
+                color: fg,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _softPill({
+    IconData? icon,
+    required String text,
+    Color bg = const Color(0xFFF1F5F9),
+    Color fg = const Color(0xFF334155),
+  }) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4.5),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (icon != null) ...[
+            Icon(icon, size: 13, color: fg),
+            const SizedBox(width: 4.5),
+          ],
+          Flexible(
+            child: Text(
+              text,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 11.2, fontWeight: FontWeight.w700, color: fg),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final redCount = _allOrders.where(_isRedAlert).length;
+    final pendingCount = _allOrders.where(_isPending).length;
+    final delayedCount = _allOrders.where(_isDelayed).length;
+    final blockerCount = _allOrders.where(_isBlocker).length;
+    final orders = _filteredOrders;
+
     return Column(
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
+          padding: const EdgeInsets.fromLTRB(14, 12, 14, 6),
           child: Row(
             children: [
               Expanded(
@@ -273,76 +369,87 @@ class _LiveProductionTrackerTabState extends State<LiveProductionTrackerTab> {
                   scrollDirection: Axis.horizontal,
                   child: Row(
                     children: [
-                      FilterChip(
-                        avatar: Icon(
-                          Icons.notification_important_rounded,
-                          size: 16,
-                          color: _onlyRedAlerts ? Colors.white : AppTheme.danger,
-                        ),
-                        label: Text(
-                          'Red Alert',
-                          style: TextStyle(
-                            color: _onlyRedAlerts ? Colors.white : AppTheme.danger,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
+                      _statusFilterPill(
+                        icon: Icons.notification_important_rounded,
+                        label: 'Red Alert',
+                        count: redCount,
                         selected: _onlyRedAlerts,
-                        selectedColor: AppTheme.danger,
-                        onSelected: (v) {
-                          setState(() => _onlyRedAlerts = v);
-                          _load();
-                        },
+                        tintBg: const Color(0xFFFEE2E2),
+                        tintBorder: const Color(0xFFFECACA),
+                        tintFg: const Color(0xFFB91C1C),
+                        activeBg: AppTheme.danger,
+                        onTap: () => setState(() => _onlyRedAlerts = !_onlyRedAlerts),
                       ),
                       const SizedBox(width: 8),
-                      FilterChip(
-                        avatar: const Icon(Icons.hourglass_bottom_rounded, size: 16),
-                        label: const Text('Pending'),
+                      _statusFilterPill(
+                        icon: Icons.hourglass_bottom_rounded,
+                        label: 'Pending',
+                        count: pendingCount,
                         selected: _onlyPending,
-                        onSelected: (v) {
-                          setState(() => _onlyPending = v);
-                          _load();
-                        },
+                        tintBg: const Color(0xFFFEF3C7),
+                        tintBorder: const Color(0xFFFDE68A),
+                        tintFg: const Color(0xFFB45309),
+                        activeBg: AppTheme.warning,
+                        onTap: () => setState(() => _onlyPending = !_onlyPending),
                       ),
                       const SizedBox(width: 8),
-                      FilterChip(
-                        avatar: const Icon(Icons.schedule_rounded, size: 16),
-                        label: const Text('Delivery Reached'),
+                      _statusFilterPill(
+                        icon: Icons.warning_amber_rounded,
+                        label: 'Delivery Reached',
+                        count: delayedCount,
                         selected: _onlyDelayed,
-                        onSelected: (v) {
-                          setState(() => _onlyDelayed = v);
-                          _load();
-                        },
+                        tintBg: Colors.white,
+                        tintBorder: AppTheme.border,
+                        tintFg: const Color(0xFF475569),
+                        activeBg: AppTheme.danger,
+                        onTap: () => setState(() => _onlyDelayed = !_onlyDelayed),
                       ),
                       const SizedBox(width: 8),
-                      FilterChip(
-                        avatar: const Icon(Icons.warning_amber_rounded, size: 16),
-                        label: const Text('Blockers'),
+                      _statusFilterPill(
+                        icon: Icons.report_problem_rounded,
+                        label: 'Blockers',
+                        count: blockerCount,
                         selected: _onlyBlockers,
-                        onSelected: (v) {
-                          setState(() => _onlyBlockers = v);
-                          _load();
-                        },
+                        tintBg: Colors.white,
+                        tintBorder: AppTheme.border,
+                        tintFg: const Color(0xFF475569),
+                        activeBg: AppTheme.warning,
+                        onTap: () => setState(() => _onlyBlockers = !_onlyBlockers),
                       ),
                     ],
                   ),
                 ),
               ),
-              IconButton.filledTonal(onPressed: _load, icon: const Icon(Icons.refresh_rounded)),
+              const SizedBox(width: 8),
+              Container(
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  shape: BoxShape.circle,
+                  border: Border.all(color: AppTheme.border),
+                ),
+                child: IconButton(
+                  tooltip: 'Refresh',
+                  constraints: const BoxConstraints(minWidth: 38, minHeight: 38),
+                  padding: EdgeInsets.zero,
+                  onPressed: _load,
+                  icon: const Icon(Icons.refresh_rounded, size: 19, color: Color(0xFF475569)),
+                ),
+              ),
             ],
           ),
         ),
         Expanded(
           child: _loading
               ? const Center(child: CircularProgressIndicator())
-              : _orders.isEmpty
+              : orders.isEmpty
                   ? const Center(child: Text('No active production jobs match this filter.'))
                   : RefreshIndicator(
                       onRefresh: _load,
                       child: ListView.builder(
-                        padding: const EdgeInsets.all(14),
-                        itemCount: _orders.length,
+                        padding: const EdgeInsets.fromLTRB(14, 8, 14, 16),
+                        itemCount: orders.length,
                         itemBuilder: (ctx, i) {
-                          final o = Map<String, dynamic>.from(_orders[i] as Map);
+                          final o = orders[i];
                           final stage = int.tryParse('${o['current_stage']}') ?? 1;
                           final doneSteps = int.tryParse('${o['process_done_count']}') ?? 0;
                           final totalSteps = int.tryParse('${o['process_total_steps']}') ?? 31;
@@ -357,6 +464,7 @@ class _LiveProductionTrackerTabState extends State<LiveProductionTrackerTab> {
                           final prodMember = (o['assigned_production_user_name'] ?? '').toString().trim();
                           final prodPlace = (o['production_place'] ?? '').toString().trim();
                           final orderDateText = UiKit.formatDate(o['created_at']);
+                          final imageUrl = (o['ai_output_image_url'] ?? '').toString().trim();
 
                           return InkWell(
                             borderRadius: BorderRadius.circular(18),
@@ -365,17 +473,14 @@ class _LiveProductionTrackerTabState extends State<LiveProductionTrackerTab> {
                               margin: const EdgeInsets.only(bottom: 12),
                               padding: const EdgeInsets.all(14),
                               decoration: BoxDecoration(
-                                color: hasRedAlert ? const Color(0xFFFFF5F5) : Colors.white,
+                                color: Colors.white,
                                 borderRadius: BorderRadius.circular(18),
-                                border: Border.all(
-                                  color: hasRedAlert ? AppTheme.danger : AppTheme.border,
-                                  width: hasRedAlert ? 1.6 : 1,
-                                ),
+                                border: Border.all(color: AppTheme.border),
                                 boxShadow: [
                                   BoxShadow(
-                                    color: (hasRedAlert ? AppTheme.danger : AppTheme.woodDark).withValues(alpha: 0.05),
+                                    color: const Color(0xFF0F172A).withValues(alpha: 0.045),
                                     blurRadius: 12,
-                                    offset: const Offset(0, 4),
+                                    offset: const Offset(0, 3),
                                   ),
                                 ],
                               ),
@@ -385,16 +490,16 @@ class _LiveProductionTrackerTabState extends State<LiveProductionTrackerTab> {
                                   if (hasRedAlert)
                                     Container(
                                       width: double.infinity,
-                                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                                      margin: const EdgeInsets.only(bottom: 10),
+                                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                                      margin: const EdgeInsets.only(bottom: 12),
                                       decoration: BoxDecoration(
-                                        color: AppTheme.danger,
+                                        color: AppTheme.crimsonBanner,
                                         borderRadius: BorderRadius.circular(10),
                                       ),
                                       child: Row(
                                         children: [
                                           const Icon(Icons.notification_important_rounded, color: Colors.white, size: 15),
-                                          const SizedBox(width: 6),
+                                          const SizedBox(width: 7),
                                           Expanded(
                                             child: Text(
                                               firstRedStep != null
@@ -402,81 +507,191 @@ class _LiveProductionTrackerTabState extends State<LiveProductionTrackerTab> {
                                                   : 'RED ALERT • $redAlertCount overdue process(es) not done by 9 PM',
                                               maxLines: 2,
                                               overflow: TextOverflow.ellipsis,
-                                              style: const TextStyle(color: Colors.white, fontSize: 11.5, fontWeight: FontWeight.w800),
+                                              style: const TextStyle(
+                                                color: Colors.white,
+                                                fontSize: 11.5,
+                                                fontWeight: FontWeight.w700,
+                                              ),
                                             ),
                                           ),
                                         ],
                                       ),
                                     ),
+                                  // Header + Chips on Left, Carved Door Thumbnail Preview on Right
                                   Row(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
                                     children: [
-                                      Container(
-                                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                                        decoration: BoxDecoration(
-                                          color: AppTheme.woodDark,
-                                          borderRadius: BorderRadius.circular(8),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          children: [
+                                            Wrap(
+                                              spacing: 6,
+                                              runSpacing: 5,
+                                              crossAxisAlignment: WrapCrossAlignment.center,
+                                              children: [
+                                                Container(
+                                                  padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                                                  decoration: BoxDecoration(
+                                                    color: const Color(0xFF27272A),
+                                                    borderRadius: BorderRadius.circular(8),
+                                                  ),
+                                                  child: Text(
+                                                    '${o['job_id']}',
+                                                    style: const TextStyle(
+                                                      fontWeight: FontWeight.w800,
+                                                      fontSize: 11.5,
+                                                      color: Color(0xFFFDE68A),
+                                                    ),
+                                                  ),
+                                                ),
+                                                _softPill(
+                                                  text: 'Delivery: ${o['expected_delivery_date'] ?? '-'}',
+                                                  bg: isDelayed ? const Color(0xFFFEE2E2) : const Color(0xFFEAF0F6),
+                                                  fg: isDelayed ? const Color(0xFFB91C1C) : const Color(0xFF334155),
+                                                ),
+                                                if (isDelayed)
+                                                  _softPill(
+                                                    icon: Icons.warning_amber_rounded,
+                                                    text: 'Delivery Reached',
+                                                    bg: const Color(0xFFFEE2E2),
+                                                    fg: const Color(0xFFB91C1C),
+                                                  ),
+                                                if (hasBlocker)
+                                                  _softPill(
+                                                    icon: Icons.warning_rounded,
+                                                    text: 'Blocker',
+                                                    bg: const Color(0xFFFEF3C7),
+                                                    fg: const Color(0xFFB45309),
+                                                  ),
+                                              ],
+                                            ),
+                                            const SizedBox(height: 6),
+                                            Text(
+                                              '${o['customer_name']}',
+                                              style: const TextStyle(
+                                                fontWeight: FontWeight.w800,
+                                                fontSize: 15,
+                                                color: AppTheme.textDark,
+                                              ),
+                                            ),
+                                            const SizedBox(height: 6),
+                                            Wrap(
+                                              spacing: 6,
+                                              runSpacing: 5,
+                                              children: [
+                                                _softPill(
+                                                  icon: Icons.door_front_door_rounded,
+                                                  text: '${o['woodwork_category']}',
+                                                  bg: const Color(0xFFF1EFEA),
+                                                  fg: const Color(0xFF44403C),
+                                                ),
+                                                _softPill(
+                                                  icon: Icons.forest_rounded,
+                                                  text: '${o['wood_species']}',
+                                                  bg: const Color(0xFFF1EFEA),
+                                                  fg: const Color(0xFF44403C),
+                                                ),
+                                              ],
+                                            ),
+                                            const SizedBox(height: 6),
+                                            Wrap(
+                                              spacing: 6,
+                                              runSpacing: 5,
+                                              children: [
+                                                _softPill(
+                                                  icon: Icons.calendar_today_rounded,
+                                                  text: 'Order Date: $orderDateText',
+                                                  bg: const Color(0xFFEAF0F6),
+                                                  fg: const Color(0xFF334155),
+                                                ),
+                                                if (prodMember.isNotEmpty)
+                                                  _softPill(
+                                                    icon: Icons.engineering_rounded,
+                                                    text: prodMember,
+                                                    bg: const Color(0xFFEAF0F6),
+                                                    fg: const Color(0xFF334155),
+                                                  ),
+                                                if (prodPlace.isNotEmpty)
+                                                  _softPill(
+                                                    icon: Icons.location_city_rounded,
+                                                    text: prodPlace,
+                                                    bg: AppTheme.softBlueBg,
+                                                    fg: const Color(0xFF1D4ED8),
+                                                  ),
+                                              ],
+                                            ),
+                                          ],
                                         ),
-                                        child: Text('${o['job_id']}',
-                                            style: const TextStyle(
-                                                fontWeight: FontWeight.w800, fontSize: 12, color: AppTheme.brass)),
                                       ),
-                                      const SizedBox(width: 8),
-                                      if (isDelayed) UiKit.iconChip(Icons.warning_amber_rounded, 'Delivery Reached', color: AppTheme.danger),
-                                      if (hasBlocker)
-                                        Padding(
-                                          padding: const EdgeInsets.only(left: 6),
-                                          child: UiKit.iconChip(Icons.warning_rounded, 'Blocker', color: AppTheme.warning),
+                                      const SizedBox(width: 10),
+                                      ClipRRect(
+                                        borderRadius: BorderRadius.circular(10),
+                                        child: Container(
+                                          width: 58,
+                                          height: 82,
+                                          padding: const EdgeInsets.all(2),
+                                          decoration: BoxDecoration(
+                                            color: const Color(0xFFF8FAFC),
+                                            borderRadius: BorderRadius.circular(10),
+                                            border: Border.all(color: AppTheme.border),
+                                          ),
+                                          child: imageUrl.isNotEmpty
+                                              ? Image.network(
+                                                  ApiService.instance.mediaUrl(imageUrl),
+                                                  fit: BoxFit.contain,
+                                                  errorBuilder: (_, __, ___) => const Icon(
+                                                    Icons.door_front_door_rounded,
+                                                    size: 28,
+                                                    color: AppTheme.woodPrimary,
+                                                  ),
+                                                )
+                                              : const Icon(
+                                                  Icons.door_front_door_rounded,
+                                                  size: 28,
+                                                  color: AppTheme.woodPrimary,
+                                                ),
                                         ),
-                                      const Spacer(),
-                                      UiKit.iconChip(Icons.event_rounded, 'Delivery: ${o['expected_delivery_date']}',
-                                          color: isDelayed ? AppTheme.danger : AppTheme.textMuted),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 10),
-                                  Wrap(
-                                    spacing: 8,
-                                    runSpacing: 6,
-                                    children: [
-                                      UiKit.iconChip(Icons.person_rounded, '${o['customer_name']}', color: AppTheme.woodDark),
-                                      UiKit.iconChip(Icons.door_front_door_rounded, '${o['woodwork_category']}'),
-                                      UiKit.iconChip(Icons.forest_rounded, '${o['wood_species']}', color: AppTheme.woodAccent),
-                                      UiKit.iconChip(Icons.calendar_today_rounded, 'Order Date: $orderDateText',
-                                          color: AppTheme.textMuted),
-                                      if (prodMember.isNotEmpty)
-                                        UiKit.iconChip(Icons.engineering_rounded, prodMember, color: AppTheme.woodPrimary),
-                                      if (prodPlace.isNotEmpty)
-                                        UiKit.iconChip(Icons.location_city_rounded, prodPlace, color: AppTheme.info),
+                                      ),
                                     ],
                                   ),
                                   const SizedBox(height: 12),
+                                  // High-Contrast Blue Progress Bar on Clean Surface
                                   Container(
-                                    padding: const EdgeInsets.all(10),
+                                    padding: const EdgeInsets.all(11),
                                     decoration: BoxDecoration(
-                                      color: (isDone ? AppTheme.success : AppTheme.woodPrimary).withValues(alpha: 0.07),
+                                      color: const Color(0xFFF8FAFC),
                                       borderRadius: BorderRadius.circular(12),
+                                      border: Border.all(color: AppTheme.border.withValues(alpha: 0.7)),
                                     ),
                                     child: Column(
                                       children: [
                                         Row(
                                           children: [
-                                            Icon(UiKit.stageIcon(stage),
-                                                size: 18, color: isDone ? AppTheme.success : AppTheme.woodPrimary),
-                                            const SizedBox(width: 8),
+                                            Icon(
+                                              UiKit.stageIcon(stage),
+                                              size: 17,
+                                              color: isDone ? AppTheme.success : const Color(0xFF475569),
+                                            ),
+                                            const SizedBox(width: 7),
                                             Expanded(
                                               child: Text(
                                                 'Process $doneSteps/$totalSteps • ${o['current_stage_name']}',
                                                 style: TextStyle(
-                                                  fontSize: 12.5,
-                                                  fontWeight: FontWeight.w800,
-                                                  color: isDone ? AppTheme.success : AppTheme.woodPrimary,
+                                                  fontSize: 12.2,
+                                                  fontWeight: FontWeight.w700,
+                                                  color: isDone ? AppTheme.success : AppTheme.textDark,
                                                 ),
                                               ),
                                             ),
-                                            Text('${(progressRatio * 100).round()}%',
-                                                style: TextStyle(
-                                                    fontSize: 12,
-                                                    fontWeight: FontWeight.w900,
-                                                    color: isDone ? AppTheme.success : AppTheme.woodPrimary)),
+                                            Text(
+                                              '${(progressRatio * 100).round()}%',
+                                              style: TextStyle(
+                                                fontSize: 12,
+                                                fontWeight: FontWeight.w800,
+                                                color: isDone ? AppTheme.success : AppTheme.info,
+                                              ),
+                                            ),
                                           ],
                                         ),
                                         const SizedBox(height: 8),
@@ -485,22 +700,28 @@ class _LiveProductionTrackerTabState extends State<LiveProductionTrackerTab> {
                                           child: LinearProgressIndicator(
                                             value: progressRatio,
                                             minHeight: 7,
-                                            color: isDone ? AppTheme.success : AppTheme.woodPrimary,
-                                            backgroundColor: Colors.white,
+                                            color: isDone ? AppTheme.success : AppTheme.info,
+                                            backgroundColor: const Color(0xFFE2E8F0),
                                           ),
                                         ),
                                       ],
                                     ),
                                   ),
                                   JobWiseStatusTable(order: o),
-                                  const SizedBox(height: 6),
+                                  const SizedBox(height: 4),
                                   Row(
                                     mainAxisAlignment: MainAxisAlignment.end,
                                     children: [
                                       TextButton.icon(
+                                        style: TextButton.styleFrom(
+                                          foregroundColor: const Color(0xFF334155),
+                                        ),
                                         onPressed: () => _shareWhatsApp(o),
                                         icon: const Icon(Icons.share_rounded, size: 16),
-                                        label: const Text('Notify Customer'),
+                                        label: const Text(
+                                          'Notify Customer',
+                                          style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5),
+                                        ),
                                       ),
                                     ],
                                   ),

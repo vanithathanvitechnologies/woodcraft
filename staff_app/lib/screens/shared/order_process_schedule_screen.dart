@@ -1159,12 +1159,12 @@ class _OrderProcessScheduleScreenState extends State<OrderProcessScheduleScreen>
           children: [
             Text(
               widget.editable ? 'Process Dates & Notifications' : 'Process Schedule & Alerts',
-              style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800),
+              style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800, color: AppTheme.textDark),
             ),
             Text(
               custName.isNotEmpty ? '$jobId • $custName' : jobId,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 11.5, color: Colors.white70),
+              style: const TextStyle(fontSize: 11.5, color: AppTheme.textMuted),
             ),
           ],
         ),
@@ -1173,9 +1173,9 @@ class _OrderProcessScheduleScreenState extends State<OrderProcessScheduleScreen>
         ],
         bottom: TabBar(
           controller: _tabCtrl,
-          indicatorColor: AppTheme.brass,
-          labelColor: Colors.white,
-          unselectedLabelColor: Colors.white70,
+          indicatorColor: AppTheme.info,
+          labelColor: AppTheme.info,
+          unselectedLabelColor: AppTheme.textMuted,
           tabs: [
             Tab(icon: const Icon(Icons.calendar_month_rounded, size: 18), text: 'Process Dates ($datedCount/31)'),
             Tab(

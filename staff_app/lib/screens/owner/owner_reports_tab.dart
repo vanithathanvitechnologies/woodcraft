@@ -431,41 +431,79 @@ class _OwnerReportsTabState extends State<OwnerReportsTab> {
     }
   }
 
-  Widget _kpiCard(IconData icon, String label, String value, Color color) {
+  Widget _summaryStripTile({
+    required IconData icon,
+    required Color cardBg,
+    required Color borderColor,
+    required Color iconBg,
+    required Color iconColor,
+    required String label,
+    required String value,
+  }) {
     return Container(
-      padding: const EdgeInsets.all(14),
+      height: 98,
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
       decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: AppTheme.border),
+        color: cardBg,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: borderColor.withValues(alpha: 0.75)),
         boxShadow: [
-          BoxShadow(color: AppTheme.woodDark.withValues(alpha: 0.04), blurRadius: 10, offset: const Offset(0, 4)),
+          BoxShadow(
+            color: const Color(0xFF0F172A).withValues(alpha: 0.03),
+            blurRadius: 6,
+            offset: const Offset(0, 2),
+          ),
         ],
       ),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(7),
-                decoration: BoxDecoration(color: color.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(10)),
-                child: Icon(icon, size: 17, color: color),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 11.5, color: AppTheme.textMuted, fontWeight: FontWeight.w700)),
-              ),
-            ],
+          Container(
+            padding: const EdgeInsets.all(6.5),
+            decoration: BoxDecoration(color: iconBg, shape: BoxShape.circle),
+            child: Icon(icon, size: 17, color: iconColor),
           ),
-          Text(value,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 19, fontWeight: FontWeight.w900, color: color)),
+          const SizedBox(height: 5),
+          Text(
+            label,
+            maxLines: 2,
+            textAlign: TextAlign.center,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              fontSize: 10,
+              height: 1.15,
+              color: Color(0xFF475569),
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 3),
+          Text(
+            value,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: AppTheme.textDark),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _countPill(IconData icon, String text) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4.5),
+      decoration: BoxDecoration(
+        color: const Color(0xFFEAF0F6),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 13, color: const Color(0xFF334155)),
+          const SizedBox(width: 4.5),
+          Text(
+            text,
+            style: const TextStyle(fontSize: 11.2, fontWeight: FontWeight.w700, color: Color(0xFF334155)),
+          ),
         ],
       ),
     );
@@ -475,16 +513,24 @@ class _OwnerReportsTabState extends State<OwnerReportsTab> {
   Widget build(BuildContext context) {
     final switcher = Container(
       color: Colors.white,
-      padding: const EdgeInsets.fromLTRB(14, 10, 14, 8),
+      padding: const EdgeInsets.fromLTRB(14, 9, 14, 9),
       child: Row(
         children: [
           ChoiceChip(
-            avatar: const Icon(Icons.bar_chart_rounded, size: 16),
+            avatar: Icon(
+              Icons.bar_chart_rounded,
+              size: 16,
+              color: !_showOrderTable ? const Color(0xFF1D4ED8) : const Color(0xFF64748B),
+            ),
             label: const Text('Analytics Summary'),
             selected: !_showOrderTable,
-            selectedColor: AppTheme.woodPrimary,
+            showCheckmark: false,
+            backgroundColor: const Color(0xFFF8FAFC),
+            selectedColor: AppTheme.softBlueBg,
+            side: BorderSide(color: !_showOrderTable ? const Color(0xFFBFDBFE) : AppTheme.border),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
             labelStyle: TextStyle(
-              color: !_showOrderTable ? Colors.white : AppTheme.woodDark,
+              color: !_showOrderTable ? const Color(0xFF1D4ED8) : const Color(0xFF475569),
               fontWeight: FontWeight.w700,
               fontSize: 12,
             ),
@@ -492,12 +538,20 @@ class _OwnerReportsTabState extends State<OwnerReportsTab> {
           ),
           const SizedBox(width: 8),
           ChoiceChip(
-            avatar: const Icon(Icons.table_chart_rounded, size: 16),
+            avatar: Icon(
+              Icons.table_chart_rounded,
+              size: 16,
+              color: _showOrderTable ? const Color(0xFF1D4ED8) : const Color(0xFF64748B),
+            ),
             label: const Text('Order Table & Excel'),
             selected: _showOrderTable,
-            selectedColor: AppTheme.woodPrimary,
+            showCheckmark: false,
+            backgroundColor: const Color(0xFFF8FAFC),
+            selectedColor: AppTheme.softBlueBg,
+            side: BorderSide(color: _showOrderTable ? const Color(0xFFBFDBFE) : AppTheme.border),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
             labelStyle: TextStyle(
-              color: _showOrderTable ? Colors.white : AppTheme.woodDark,
+              color: _showOrderTable ? const Color(0xFF1D4ED8) : const Color(0xFF475569),
               fontWeight: FontWeight.w700,
               fontSize: 12,
             ),
@@ -511,7 +565,7 @@ class _OwnerReportsTabState extends State<OwnerReportsTab> {
       return Column(
         children: [
           switcher,
-          const Divider(height: 1),
+          const Divider(height: 1, color: AppTheme.border),
           Expanded(
             child: OrdersReportTableTab(
               isProductionWorkshop: false,
@@ -529,7 +583,7 @@ class _OwnerReportsTabState extends State<OwnerReportsTab> {
       return Column(
         children: [
           switcher,
-          const Divider(height: 1),
+          const Divider(height: 1, color: AppTheme.border),
           const Expanded(child: Center(child: CircularProgressIndicator())),
         ],
       );
@@ -538,7 +592,7 @@ class _OwnerReportsTabState extends State<OwnerReportsTab> {
       return Column(
         children: [
           switcher,
-          const Divider(height: 1),
+          const Divider(height: 1, color: AppTheme.border),
           Expanded(child: Center(child: ElevatedButton(onPressed: _load, child: const Text('Retry')))),
         ],
       );
@@ -553,161 +607,211 @@ class _OwnerReportsTabState extends State<OwnerReportsTab> {
     return Column(
       children: [
         switcher,
-        const Divider(height: 1),
+        const Divider(height: 1, color: AppTheme.border),
         Expanded(
           child: RefreshIndicator(
             onRefresh: _load,
             child: ListView(
-        padding: const EdgeInsets.all(14),
-        children: [
-          LayoutBuilder(
-            builder: (ctx, constraints) {
-              final cols = constraints.maxWidth > 720 ? 4 : 2;
-              return GridView(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: cols,
-                  mainAxisExtent: 108,
-                  crossAxisSpacing: 10,
-                  mainAxisSpacing: 10,
-                ),
-                children: [
-                  _kpiCard(Icons.inventory_2_rounded, 'Total Orders', '${kpis['total_orders'] ?? 0}', AppTheme.woodDark),
-                  _kpiCard(Icons.hourglass_bottom_rounded, 'Pending Orders',
-                      '${kpis['pending_orders'] ?? kpis['active_orders'] ?? 0}', AppTheme.warning),
-                  _kpiCard(Icons.warning_amber_rounded, 'Delivery Reached',
-                      '${kpis['delivery_reached_incomplete_orders'] ?? kpis['delayed_orders'] ?? 0}', AppTheme.danger),
-                  _kpiCard(Icons.verified_rounded, 'Completed', '${kpis['completed_orders'] ?? 0}', AppTheme.success),
-                ],
-              );
-            },
-          ),
-          const SizedBox(height: 16),
-          UiKit.cardContainer(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              padding: const EdgeInsets.all(14),
               children: [
-                UiKit.sectionHeader(Icons.timeline_rounded, 'Orders by Production Stage'),
-                const SizedBox(height: 14),
-                if (byStage.isEmpty) const Text('No orders yet.'),
-                ...byStage.map((s) {
-                  final stNum = int.tryParse('${s['stage_number']}') ?? 1;
-                  final stName = (s['stage_name'] ?? '').toString().trim();
-                  final cnt = int.tryParse('${s['count']}') ?? 0;
-                  final jobLabel = '$cnt ${cnt == 1 ? 'job' : 'jobs'}';
-                  return Padding(
-                    padding: const EdgeInsets.only(bottom: 10),
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(12),
-                      onTap: () => _openFilteredOrdersModal(
-                        title: '$stNum. $stName',
-                        icon: UiKit.stageIcon(stNum),
-                        query: '?stage=$stNum',
-                        filterFn: (o) => (o['current_stage_name'] ?? '').toString().trim() == stName,
-                      ),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 2),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                Icon(UiKit.stageIcon(stNum), size: 16, color: AppTheme.woodPrimary),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: Text('$stNum. $stName',
-                                      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
-                                ),
-                                UiKit.iconChip(Icons.work_outline_rounded, jobLabel),
-                                const SizedBox(width: 4),
-                                const Icon(Icons.chevron_right_rounded, size: 18, color: AppTheme.textMuted),
-                              ],
-                            ),
-                            const SizedBox(height: 6),
-                            ClipRRect(
-                              borderRadius: BorderRadius.circular(8),
-                              child: LinearProgressIndicator(
-                                value: cnt / maxStage,
-                                minHeight: 7,
-                                color: AppTheme.woodPrimary,
-                                backgroundColor: AppTheme.bg,
-                              ),
-                            ),
-                          ],
-                        ),
+                // Single-Row 4-Metric Summary Strip
+                Row(
+                  children: [
+                    Expanded(
+                      child: _summaryStripTile(
+                        icon: Icons.inventory_2_rounded,
+                        cardBg: const Color(0xFFEFF6FF),
+                        borderColor: const Color(0xFFBFDBFE),
+                        iconBg: const Color(0xFFDBEAFE),
+                        iconColor: const Color(0xFF2563EB),
+                        label: 'Total\nOrders',
+                        value: '${kpis['total_orders'] ?? 0}',
                       ),
                     ),
-                  );
-                }),
-              ],
-            ),
-          ),
-          UiKit.cardContainer(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                UiKit.sectionHeader(Icons.forest_rounded, 'Orders by Wood Species'),
-                const SizedBox(height: 12),
-                if (byWood.isEmpty) const Text('No wood data yet.'),
-                ...byWood.map((w) {
-                  final woodName = (w['wood_species'] ?? '').toString().trim();
-                  final cnt = int.tryParse('${w['order_count'] ?? 0}') ?? 0;
-                  return Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(12),
-                      onTap: () => _openFilteredOrdersModal(
-                        title: woodName,
-                        icon: Icons.forest_rounded,
-                        query: '',
-                        filterFn: (o) => (o['wood_species'] ?? '').toString().trim() == woodName,
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: _summaryStripTile(
+                        icon: Icons.hourglass_bottom_rounded,
+                        cardBg: const Color(0xFFFFF7ED),
+                        borderColor: const Color(0xFFFED7AA),
+                        iconBg: const Color(0xFFFFEDD5),
+                        iconColor: const Color(0xFFD97706),
+                        label: 'Pending\nOrders',
+                        value: '${kpis['pending_orders'] ?? kpis['active_orders'] ?? 0}',
                       ),
-                      child: Container(
-                        padding: const EdgeInsets.all(11),
-                        decoration: BoxDecoration(
-                          color: AppTheme.bg,
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: AppTheme.border),
-                        ),
-                        child: Row(
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.all(8),
-                              decoration: BoxDecoration(
-                                color: AppTheme.woodAccent.withValues(alpha: 0.14),
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                              child: const Icon(Icons.forest_rounded, size: 17, color: AppTheme.woodPrimary),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: _summaryStripTile(
+                        icon: Icons.warning_amber_rounded,
+                        cardBg: const Color(0xFFFEF2F2),
+                        borderColor: const Color(0xFFFECACA),
+                        iconBg: const Color(0xFFFEE2E2),
+                        iconColor: const Color(0xFFDC2626),
+                        label: 'Delivery\nReached',
+                        value: '${kpis['delivery_reached_incomplete_orders'] ?? kpis['delayed_orders'] ?? 0}',
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: _summaryStripTile(
+                        icon: Icons.verified_rounded,
+                        cardBg: const Color(0xFFF0FDF4),
+                        borderColor: const Color(0xFFBBF7D0),
+                        iconBg: const Color(0xFFDCFCE7),
+                        iconColor: const Color(0xFF16A34A),
+                        label: 'Completed',
+                        value: '${kpis['completed_orders'] ?? 0}',
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                UiKit.cardContainer(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      UiKit.sectionHeader(
+                        Icons.timeline_rounded,
+                        'Orders by Production Stage',
+                        iconBg: AppTheme.softSlateBg,
+                        iconColor: const Color(0xFF334155),
+                      ),
+                      const SizedBox(height: 12),
+                      if (byStage.isEmpty) const Text('No orders yet.'),
+                      ...byStage.map((s) {
+                        final stNum = int.tryParse('${s['stage_number']}') ?? 1;
+                        final stName = (s['stage_name'] ?? '').toString().trim();
+                        final cnt = int.tryParse('${s['count']}') ?? 0;
+                        final jobLabel = '$cnt ${cnt == 1 ? 'job' : 'jobs'}';
+                        return Padding(
+                          padding: const EdgeInsets.only(bottom: 10),
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(12),
+                            onTap: () => _openFilteredOrdersModal(
+                              title: '$stNum. $stName',
+                              icon: UiKit.stageIcon(stNum),
+                              query: '?stage=$stNum',
+                              filterFn: (o) => (o['current_stage_name'] ?? '').toString().trim() == stName,
                             ),
-                            const SizedBox(width: 10),
-                            Expanded(
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 2),
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Text(woodName, style: const TextStyle(fontWeight: FontWeight.w800)),
-                                  Text('${w['pending_count'] ?? 0} pending • ${w['completed_count'] ?? 0} completed',
-                                      style: const TextStyle(fontSize: 11.5, color: AppTheme.textMuted)),
+                                  Row(
+                                    children: [
+                                      Icon(UiKit.stageIcon(stNum), size: 16, color: const Color(0xFF475569)),
+                                      const SizedBox(width: 8),
+                                      Expanded(
+                                        child: Text(
+                                          '$stNum. $stName',
+                                          style: const TextStyle(
+                                            fontSize: 13,
+                                            fontWeight: FontWeight.w700,
+                                            color: AppTheme.textDark,
+                                          ),
+                                        ),
+                                      ),
+                                      _countPill(Icons.work_outline_rounded, jobLabel),
+                                      const SizedBox(width: 4),
+                                      const Icon(Icons.chevron_right_rounded, size: 18, color: AppTheme.textMuted),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 7),
+                                  ClipRRect(
+                                    borderRadius: BorderRadius.circular(8),
+                                    child: LinearProgressIndicator(
+                                      value: cnt / maxStage,
+                                      minHeight: 7,
+                                      color: const Color(0xFF3B82F6),
+                                      backgroundColor: const Color(0xFFE2E8F0),
+                                    ),
+                                  ),
                                 ],
                               ),
                             ),
-                            UiKit.iconChip(Icons.inventory_2_rounded, '$cnt ${cnt == 1 ? 'order' : 'orders'}'),
-                            const SizedBox(width: 4),
-                            const Icon(Icons.chevron_right_rounded, size: 18, color: AppTheme.textMuted),
-                          ],
-                        ),
+                          ),
+                        );
+                      }),
+                    ],
+                  ),
+                ),
+                UiKit.cardContainer(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      UiKit.sectionHeader(
+                        Icons.forest_rounded,
+                        'Orders by Wood Species',
+                        iconBg: AppTheme.softSlateBg,
+                        iconColor: const Color(0xFF334155),
                       ),
-                    ),
-                  );
-                }),
+                      const SizedBox(height: 12),
+                      if (byWood.isEmpty) const Text('No wood data yet.'),
+                      ...byWood.map((w) {
+                        final woodName = (w['wood_species'] ?? '').toString().trim();
+                        final cnt = int.tryParse('${w['order_count'] ?? 0}') ?? 0;
+                        return Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(12),
+                            onTap: () => _openFilteredOrdersModal(
+                              title: woodName,
+                              icon: Icons.forest_rounded,
+                              query: '',
+                              filterFn: (o) => (o['wood_species'] ?? '').toString().trim() == woodName,
+                            ),
+                            child: Container(
+                              padding: const EdgeInsets.all(11),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFF8FAFC),
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(color: AppTheme.border),
+                              ),
+                              child: Row(
+                                children: [
+                                  Container(
+                                    padding: const EdgeInsets.all(8),
+                                    decoration: BoxDecoration(
+                                      color: const Color(0xFFEAF0F6),
+                                      borderRadius: BorderRadius.circular(10),
+                                    ),
+                                    child: const Icon(Icons.forest_rounded, size: 17, color: Color(0xFF475569)),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          woodName,
+                                          style: const TextStyle(fontWeight: FontWeight.w800, color: AppTheme.textDark),
+                                        ),
+                                        Text(
+                                          '${w['pending_count'] ?? 0} pending • ${w['completed_count'] ?? 0} completed',
+                                          style: const TextStyle(fontSize: 11.5, color: AppTheme.textMuted),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  _countPill(Icons.inventory_2_rounded, '$cnt ${cnt == 1 ? 'order' : 'orders'}'),
+                                  const SizedBox(width: 4),
+                                  const Icon(Icons.chevron_right_rounded, size: 18, color: AppTheme.textMuted),
+                                ],
+                              ),
+                            ),
+                          ),
+                        );
+                      }),
+                    ],
+                  ),
+                ),
               ],
             ),
           ),
-        ],
-      ),
-    ),
-    ),
-    ],
+        ),
+      ],
     );
   }
 }

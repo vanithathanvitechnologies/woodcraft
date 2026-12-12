@@ -18,7 +18,7 @@ class CustomerOrdersTab extends StatefulWidget {
 class _CustomerOrdersTabState extends State<CustomerOrdersTab> {
   final _searchCtrl = TextEditingController();
   late String _statusFilter;
-  List<dynamic> _orders = [];
+  List<Map<String, dynamic>> _allOrders = [];
   bool _loading = true;
 
   @override
@@ -33,7 +33,7 @@ class _CustomerOrdersTabState extends State<CustomerOrdersTab> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.initialFilter != widget.initialFilter && widget.initialFilter != _statusFilter) {
       _statusFilter = widget.initialFilter;
-      _load();
+      setState(() {});
     }
   }
 
@@ -43,22 +43,39 @@ class _CustomerOrdersTabState extends State<CustomerOrdersTab> {
     super.dispose();
   }
 
+  bool _isRedAlert(Map<String, dynamic> o) => (int.tryParse('${o['red_alert_count']}') ?? 0) > 0;
+  bool _isPending(Map<String, dynamic> o) =>
+      o['is_pending'] == true || (int.tryParse('${o['current_stage']}') ?? 1) < 8;
+  bool _isDueReached(Map<String, dynamic> o) =>
+      o['is_delivery_reached'] == true || o['is_delayed'] == true;
+  bool _isCompleted(Map<String, dynamic> o) => (int.tryParse('${o['current_stage']}') ?? 1) == 8;
+
+  List<Map<String, dynamic>> get _filteredOrders {
+    switch (_statusFilter) {
+      case 'red_alert':
+        return _allOrders.where(_isRedAlert).toList();
+      case 'pending':
+        return _allOrders.where(_isPending).toList();
+      case 'due_reached':
+        return _allOrders.where(_isDueReached).toList();
+      case 'completed':
+        return _allOrders.where(_isCompleted).toList();
+      default:
+        return _allOrders;
+    }
+  }
+
   Future<void> _load() async {
     setState(() => _loading = true);
     try {
-      final params = <String>[];
       final q = _searchCtrl.text.trim();
-      if (q.isNotEmpty) params.add('search=${Uri.encodeQueryComponent(q)}');
-      if (_statusFilter == 'pending') params.add('pending_only=true');
-      if (_statusFilter == 'due_reached') params.add('due_reached_only=true');
-      if (_statusFilter == 'red_alert') params.add('red_alert_only=true');
-      if (_statusFilter == 'completed') params.add('completed_only=true');
-      final qs = params.isNotEmpty ? '?${params.join('&')}' : '';
+      final qs = q.isNotEmpty ? '?search=${Uri.encodeQueryComponent(q)}' : '';
 
       final res = await ApiService.instance.get('/orders$qs');
       if (!mounted) return;
+      final raw = (res['orders'] as List?) ?? [];
       setState(() {
-        _orders = (res['orders'] as List?) ?? [];
+        _allOrders = raw.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
       });
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
@@ -522,84 +539,200 @@ class _CustomerOrdersTabState extends State<CustomerOrdersTab> {
     }
   }
 
-  Widget _filterChip(String key, String label, IconData icon) {
-    final selected = _statusFilter == key;
-    return Padding(
-      padding: const EdgeInsets.only(right: 8),
-      child: ChoiceChip(
-        avatar: Icon(icon, size: 15, color: selected ? Colors.white : AppTheme.woodPrimary),
-        label: Text(
-          label,
-          style: TextStyle(
-            fontSize: 12,
-            fontWeight: FontWeight.w700,
-            color: selected ? Colors.white : AppTheme.woodDark,
+  Widget _softPill({
+    IconData? icon,
+    required String text,
+    Color bg = const Color(0xFFF1F5F9),
+    Color fg = const Color(0xFF334155),
+  }) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4.5),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (icon != null) ...[
+            Icon(icon, size: 13, color: fg),
+            const SizedBox(width: 5),
+          ],
+          Flexible(
+            child: Text(
+              text,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 11.2, fontWeight: FontWeight.w700, color: fg),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _metaCell({
+    required IconData icon,
+    required String label,
+    required String value,
+    Color? iconColor,
+    Color? valueColor,
+  }) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(top: 2),
+          child: Icon(icon, size: 15, color: iconColor ?? const Color(0xFF475569)),
+        ),
+        const SizedBox(width: 6),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 10.5, color: AppTheme.textMuted, fontWeight: FontWeight.w500),
+              ),
+              const SizedBox(height: 1),
+              Text(
+                value,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w700,
+                  color: valueColor ?? AppTheme.textDark,
+                ),
+              ),
+            ],
           ),
         ),
-        selected: selected,
-        showCheckmark: false,
-        selectedColor: (key == 'due_reached' || key == 'red_alert') ? AppTheme.danger : AppTheme.woodPrimary,
-        onSelected: (_) {
-          setState(() => _statusFilter = key);
-          _load();
-        },
+      ],
+    );
+  }
+
+  Widget _filterChip(String key, String label, int count) {
+    final selected = _statusFilter == key;
+    final isAlertKey = key == 'red_alert' || key == 'due_reached';
+    final selectedBg = isAlertKey ? const Color(0xFFFEE2E2) : AppTheme.softBlueBg;
+    final selectedFg = isAlertKey ? const Color(0xFFB91C1C) : const Color(0xFF1D4ED8);
+    final selectedBorder = isAlertKey ? const Color(0xFFFECACA) : const Color(0xFFBFDBFE);
+
+    return Padding(
+      padding: const EdgeInsets.only(right: 8),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(20),
+        onTap: () => setState(() => _statusFilter = key),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
+          decoration: BoxDecoration(
+            color: selected ? selectedBg : Colors.white,
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: selected ? selectedBorder : AppTheme.border),
+          ),
+          alignment: Alignment.center,
+          child: Text(
+            '$label ($count)',
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+              color: selected ? selectedFg : const Color(0xFF475569),
+            ),
+          ),
+        ),
       ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    final allCount = _allOrders.length;
+    final redCount = _allOrders.where(_isRedAlert).length;
+    final pendingCount = _allOrders.where(_isPending).length;
+    final dueReachedCount = _allOrders.where(_isDueReached).length;
+    final completedCount = _allOrders.where(_isCompleted).length;
+    final orders = _filteredOrders;
+
     return Column(
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(14, 12, 14, 6),
+          padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
           child: Row(
             children: [
               Expanded(
                 child: TextField(
                   controller: _searchCtrl,
                   onSubmitted: (_) => _load(),
-                  decoration: const InputDecoration(
+                  decoration: InputDecoration(
                     hintText: 'Search Job ID, customer, mobile, place...',
-                    prefixIcon: Icon(Icons.search_rounded),
+                    hintStyle: const TextStyle(color: AppTheme.textMuted, fontSize: 13.5),
+                    prefixIcon: const Icon(Icons.search_rounded, color: AppTheme.textMuted),
+                    filled: true,
+                    fillColor: Colors.white,
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(14),
+                      borderSide: const BorderSide(color: AppTheme.border),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(14),
+                      borderSide: const BorderSide(color: AppTheme.border),
+                    ),
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(14),
+                      borderSide: const BorderSide(color: AppTheme.info, width: 1.5),
+                    ),
                   ),
                 ),
               ),
               const SizedBox(width: 8),
-              IconButton.filled(
-                style: IconButton.styleFrom(backgroundColor: AppTheme.woodPrimary),
-                onPressed: _load,
-                icon: const Icon(Icons.search_rounded, color: Colors.white),
+              SizedBox(
+                width: 46,
+                height: 46,
+                child: IconButton.filled(
+                  style: IconButton.styleFrom(
+                    backgroundColor: AppTheme.softBlueBg,
+                    foregroundColor: AppTheme.info,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
+                  ),
+                  onPressed: _load,
+                  icon: const Icon(Icons.search_rounded, size: 22),
+                ),
               ),
             ],
           ),
         ),
         SizedBox(
-          height: 42,
+          height: 38,
           child: ListView(
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.symmetric(horizontal: 14),
             children: [
-              _filterChip('all', 'All Orders', Icons.list_alt_rounded),
-              _filterChip('red_alert', 'Red Alert', Icons.notification_important_rounded),
-              _filterChip('pending', 'Pending', Icons.hourglass_bottom_rounded),
-              _filterChip('due_reached', 'Delivery Reached', Icons.warning_amber_rounded),
-              _filterChip('completed', 'Completed', Icons.verified_rounded),
+              _filterChip('all', 'All Orders', allCount),
+              _filterChip('red_alert', 'Red Alert', redCount),
+              _filterChip('pending', 'Pending', pendingCount),
+              _filterChip('due_reached', 'Delivery Reached', dueReachedCount),
+              _filterChip('completed', 'Completed', completedCount),
             ],
           ),
         ),
+        const SizedBox(height: 4),
         Expanded(
           child: _loading
               ? const Center(child: CircularProgressIndicator())
-              : _orders.isEmpty
+              : orders.isEmpty
                   ? const Center(child: Text('No orders match this filter.'))
                   : RefreshIndicator(
                       onRefresh: _load,
                       child: ListView.builder(
-                        padding: const EdgeInsets.all(14),
-                        itemCount: _orders.length,
+                        padding: const EdgeInsets.fromLTRB(14, 8, 14, 16),
+                        itemCount: orders.length,
                         itemBuilder: (_, i) {
-                          final o = Map<String, dynamic>.from(_orders[i] as Map);
+                          final o = orders[i];
                           final stage = int.tryParse('${o['current_stage']}') ?? 1;
                           final isReached = o['is_delivery_reached'] == true || o['is_delayed'] == true;
                           final isDueSoon = o['is_due_soon'] == true;
@@ -622,17 +755,14 @@ class _CustomerOrdersTabState extends State<CustomerOrdersTab> {
                               margin: const EdgeInsets.only(bottom: 12),
                               padding: const EdgeInsets.all(14),
                               decoration: BoxDecoration(
-                                color: hasRedAlert ? const Color(0xFFFFF5F5) : Colors.white,
+                                color: Colors.white,
                                 borderRadius: BorderRadius.circular(18),
-                                border: Border.all(
-                                  color: hasRedAlert ? AppTheme.danger : AppTheme.border,
-                                  width: hasRedAlert ? 1.6 : 1,
-                                ),
+                                border: Border.all(color: AppTheme.border),
                                 boxShadow: [
                                   BoxShadow(
-                                    color: (hasRedAlert ? AppTheme.danger : AppTheme.woodDark).withValues(alpha: 0.06),
+                                    color: const Color(0xFF0F172A).withValues(alpha: 0.045),
                                     blurRadius: 12,
-                                    offset: const Offset(0, 4),
+                                    offset: const Offset(0, 3),
                                   ),
                                 ],
                               ),
@@ -642,16 +772,16 @@ class _CustomerOrdersTabState extends State<CustomerOrdersTab> {
                                   if (hasRedAlert) ...[
                                     Container(
                                       width: double.infinity,
-                                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                                      margin: const EdgeInsets.only(bottom: 10),
+                                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                                      margin: const EdgeInsets.only(bottom: 12),
                                       decoration: BoxDecoration(
-                                        color: AppTheme.danger,
+                                        color: AppTheme.crimsonBanner,
                                         borderRadius: BorderRadius.circular(10),
                                       ),
                                       child: Row(
                                         children: [
                                           const Icon(Icons.notification_important_rounded, color: Colors.white, size: 16),
-                                          const SizedBox(width: 6),
+                                          const SizedBox(width: 7),
                                           Expanded(
                                             child: Text(
                                               firstRedStep != null
@@ -662,7 +792,7 @@ class _CustomerOrdersTabState extends State<CustomerOrdersTab> {
                                               style: const TextStyle(
                                                 color: Colors.white,
                                                 fontSize: 11.5,
-                                                fontWeight: FontWeight.w800,
+                                                fontWeight: FontWeight.w700,
                                               ),
                                             ),
                                           ),
@@ -674,20 +804,24 @@ class _CustomerOrdersTabState extends State<CustomerOrdersTab> {
                                     crossAxisAlignment: CrossAxisAlignment.start,
                                     children: [
                                       ClipRRect(
-                                        borderRadius: BorderRadius.circular(12),
+                                        borderRadius: BorderRadius.circular(10),
                                         child: Container(
-                                          width: 58,
-                                          height: 82,
-                                          padding: const EdgeInsets.all(3),
-                                          color: Colors.white,
+                                          width: 56,
+                                          height: 80,
+                                          padding: const EdgeInsets.all(2),
+                                          decoration: BoxDecoration(
+                                            color: const Color(0xFFF8FAFC),
+                                            borderRadius: BorderRadius.circular(10),
+                                            border: Border.all(color: AppTheme.border),
+                                          ),
                                           child: (o['ai_output_image_url'] ?? '').toString().isNotEmpty
                                               ? Image.network(
                                                   ApiService.instance.mediaUrl(o['ai_output_image_url'].toString()),
                                                   fit: BoxFit.contain,
                                                   errorBuilder: (_, __, ___) =>
-                                                      const Icon(Icons.door_front_door_rounded, size: 32, color: AppTheme.woodPrimary),
+                                                      const Icon(Icons.door_front_door_rounded, size: 30, color: AppTheme.woodPrimary),
                                                 )
-                                              : const Icon(Icons.door_front_door_rounded, size: 32, color: AppTheme.woodPrimary),
+                                              : const Icon(Icons.door_front_door_rounded, size: 30, color: AppTheme.woodPrimary),
                                         ),
                                       ),
                                       const SizedBox(width: 12),
@@ -698,46 +832,85 @@ class _CustomerOrdersTabState extends State<CustomerOrdersTab> {
                                             Row(
                                               children: [
                                                 Container(
-                                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                                  padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3.5),
                                                   decoration: BoxDecoration(
-                                                    color: AppTheme.woodDark,
-                                                    borderRadius: BorderRadius.circular(7),
+                                                    color: const Color(0xFF27272A),
+                                                    borderRadius: BorderRadius.circular(8),
                                                   ),
-                                                  child: Text('${o['job_id']}',
-                                                      style: const TextStyle(
-                                                          color: AppTheme.brass, fontWeight: FontWeight.w800, fontSize: 11)),
+                                                  child: Text(
+                                                    '#${o['job_id']}',
+                                                    style: const TextStyle(
+                                                      color: Color(0xFFFDE68A),
+                                                      fontWeight: FontWeight.w800,
+                                                      fontSize: 11,
+                                                    ),
+                                                  ),
                                                 ),
                                                 const SizedBox(width: 6),
                                                 if (isReached)
-                                                  UiKit.iconChip(
-                                                    Icons.warning_amber_rounded,
-                                                    daysLeft == 0 ? 'Due Today' : 'Overdue ${daysLeft.abs()}d',
-                                                    color: AppTheme.danger,
+                                                  _softPill(
+                                                    icon: Icons.warning_amber_rounded,
+                                                    text: daysLeft == 0 ? 'Due Today' : 'Overdue ${daysLeft.abs()}d',
+                                                    bg: const Color(0xFFFEE2E2),
+                                                    fg: const Color(0xFFB91C1C),
                                                   )
                                                 else if (isDueSoon)
-                                                  UiKit.iconChip(Icons.schedule_rounded, 'Due in ${daysLeft}d', color: AppTheme.warning),
+                                                  _softPill(
+                                                    icon: Icons.schedule_rounded,
+                                                    text: 'Due in ${daysLeft}d',
+                                                    bg: const Color(0xFFFEF3C7),
+                                                    fg: const Color(0xFFB45309),
+                                                  ),
                                                 const Spacer(),
-                                                const Icon(Icons.picture_as_pdf_rounded, size: 18, color: AppTheme.woodPrimary),
+                                                const Icon(Icons.picture_as_pdf_rounded, size: 19, color: Color(0xFF475569)),
                                               ],
                                             ),
                                             const SizedBox(height: 5),
-                                            Text('${o['customer_name']}',
-                                                style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15, color: AppTheme.textDark)),
-                                            const SizedBox(height: 4),
+                                            Text(
+                                              '${o['customer_name']}',
+                                              style: const TextStyle(
+                                                fontWeight: FontWeight.w800,
+                                                fontSize: 15,
+                                                color: AppTheme.textDark,
+                                              ),
+                                            ),
+                                            const SizedBox(height: 6),
                                             Wrap(
                                               spacing: 6,
                                               runSpacing: 5,
                                               children: [
                                                 if ((o['branch_name'] ?? '').toString().isNotEmpty)
-                                                  UiKit.iconChip(Icons.store_mall_directory_rounded, '${o['branch_name']}',
-                                                      color: AppTheme.woodDark),
+                                                  _softPill(
+                                                    icon: Icons.store_mall_directory_rounded,
+                                                    text: '${o['branch_name']}',
+                                                    bg: const Color(0xFFF1F5F9),
+                                                    fg: AppTheme.textDark,
+                                                  ),
                                                 if ((int.tryParse('${o['job_count'] ?? 1}') ?? 1) > 1)
-                                                  UiKit.iconChip(Icons.layers_rounded, '${o['job_count']} Jobs',
-                                                      color: AppTheme.woodPrimary),
-                                                UiKit.iconChip(Icons.phone_rounded, '${o['customer_mobile']}', color: AppTheme.info),
-                                                UiKit.iconChip(Icons.forest_rounded, '${o['wood_species']}'),
-                                                UiKit.iconChip(UiKit.stageIcon(stage), '${o['current_stage_name']}',
-                                                    color: stage == 8 ? AppTheme.success : AppTheme.woodAccent),
+                                                  _softPill(
+                                                    icon: Icons.layers_rounded,
+                                                    text: '${o['job_count']} Jobs',
+                                                    bg: AppTheme.softBlueBg,
+                                                    fg: AppTheme.info,
+                                                  ),
+                                                _softPill(
+                                                  icon: Icons.phone_rounded,
+                                                  text: '${o['customer_mobile']}',
+                                                  bg: const Color(0xFFDBEAFE),
+                                                  fg: const Color(0xFF1D4ED8),
+                                                ),
+                                                _softPill(
+                                                  icon: Icons.forest_rounded,
+                                                  text: '${o['wood_species']}',
+                                                  bg: const Color(0xFFF1EFEA),
+                                                  fg: const Color(0xFF44403C),
+                                                ),
+                                                _softPill(
+                                                  icon: UiKit.stageIcon(stage),
+                                                  text: '${o['current_stage_name']}',
+                                                  bg: stage == 8 ? const Color(0xFFDCFCE7) : const Color(0xFFF1EFEA),
+                                                  fg: stage == 8 ? const Color(0xFF15803D) : const Color(0xFF44403C),
+                                                ),
                                               ],
                                             ),
                                           ],
@@ -745,51 +918,91 @@ class _CustomerOrdersTabState extends State<CustomerOrdersTab> {
                                       ),
                                     ],
                                   ),
+                                  const SizedBox(height: 12),
+                                  const Divider(height: 1, color: AppTheme.border),
                                   const SizedBox(height: 10),
-                                  Wrap(
-                                    spacing: 6,
-                                    runSpacing: 6,
+                                  // Structured 2x2 Bottom Metadata Grid
+                                  Row(
+                                    crossAxisAlignment: CrossAxisAlignment.center,
                                     children: [
-                                      UiKit.iconChip(
-                                        Icons.engineering_rounded,
-                                        prodMember.isNotEmpty ? 'Prod: $prodMember' : 'Unassigned',
-                                        color: AppTheme.woodPrimary,
-                                      ),
-                                      if (prodPlace.isNotEmpty)
-                                        UiKit.iconChip(Icons.location_city_rounded, prodPlace, color: AppTheme.info),
-                                      UiKit.iconChip(
-                                        Icons.calendar_today_rounded,
-                                        'Order Date: $orderDateText',
-                                        color: AppTheme.textMuted,
-                                      ),
-                                      UiKit.iconChip(
-                                        Icons.event_available_rounded,
-                                        'Delivery: ${o['expected_delivery_date']}',
-                                        color: isReached ? AppTheme.danger : AppTheme.textMuted,
-                                      ),
-                                        UiKit.iconChip(
-                                          Icons.update_rounded,
-                                          'Last Progress: $lastProgressText',
-                                          color: AppTheme.woodAccent,
+                                      Expanded(
+                                        child: Align(
+                                          alignment: Alignment.centerLeft,
+                                          child: _softPill(
+                                            icon: Icons.engineering_rounded,
+                                            text: prodMember.isNotEmpty ? 'Prod: $prodMember' : 'Unassigned',
+                                            bg: const Color(0xFFEAF0F6),
+                                            fg: const Color(0xFF334155),
+                                          ),
                                         ),
+                                      ),
+                                      const SizedBox(width: 10),
+                                      Expanded(
+                                        child: _metaCell(
+                                          icon: Icons.calendar_today_rounded,
+                                          label: 'Order Date:',
+                                          value: orderDateText,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 8),
+                                  Row(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Expanded(
+                                        child: _metaCell(
+                                          icon: Icons.event_available_rounded,
+                                          label: 'Delivery:',
+                                          value: '${o['expected_delivery_date'] ?? '-'}',
+                                          iconColor: isReached ? AppTheme.danger : const Color(0xFF475569),
+                                          valueColor: isReached ? AppTheme.danger : AppTheme.textDark,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 10),
+                                      Expanded(
+                                        child: _metaCell(
+                                          icon: Icons.schedule_rounded,
+                                          label: 'Last Progress:',
+                                          value: lastProgressText,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  if (plannedCount > 0 || prodPlace.isNotEmpty || (dueTodayCount > 0 && !hasRedAlert)) ...[
+                                    const SizedBox(height: 9),
+                                    Wrap(
+                                      spacing: 6,
+                                      runSpacing: 6,
+                                      children: [
                                         if (plannedCount > 0)
-                                          UiKit.iconChip(
-                                            Icons.calendar_month_rounded,
-                                            'Dates Set: $plannedCount/31',
-                                            color: AppTheme.woodPrimary,
+                                          _softPill(
+                                            icon: Icons.calendar_month_rounded,
+                                            text: 'Dates Set: $plannedCount/31',
+                                            bg: const Color(0xFFEAF0F6),
+                                            fg: const Color(0xFF334155),
+                                          ),
+                                        if (prodPlace.isNotEmpty)
+                                          _softPill(
+                                            icon: Icons.location_city_rounded,
+                                            text: prodPlace,
+                                            bg: AppTheme.softBlueBg,
+                                            fg: const Color(0xFF1D4ED8),
                                           ),
                                         if (dueTodayCount > 0 && !hasRedAlert)
-                                          UiKit.iconChip(
-                                            Icons.schedule_rounded,
-                                            '$dueTodayCount Due Today (<9 PM)',
-                                            color: AppTheme.warning,
+                                          _softPill(
+                                            icon: Icons.schedule_rounded,
+                                            text: '$dueTodayCount Due Today (<9 PM)',
+                                            bg: const Color(0xFFFEF3C7),
+                                            fg: const Color(0xFFB45309),
                                           ),
                                       ],
                                     ),
                                   ],
-                                ),
+                                ],
                               ),
-                            );
+                            ),
+                          );
                         },
                       ),
                     ),

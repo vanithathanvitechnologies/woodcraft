@@ -142,18 +142,10 @@ class _ProductionHomeScreenState extends State<ProductionHomeScreen> with Single
       appBar: AppBar(
         title: Row(
           children: [
-            Container(
-              width: 82,
-              height: 36,
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(7),
-                child: Image.asset('assets/images/app_logo.png', fit: BoxFit.contain),
-              ),
+            SizedBox(
+              width: 78,
+              height: 34,
+              child: Image.asset('assets/images/app_logo.png', fit: BoxFit.contain),
             ),
             const SizedBox(width: 10),
             Expanded(
@@ -162,10 +154,10 @@ class _ProductionHomeScreenState extends State<ProductionHomeScreen> with Single
                 children: [
                   const Text('Workshop Job Queue',
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w800)),
+                      style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w800, color: AppTheme.textDark)),
                   Text('${ApiService.instance.user?['name'] ?? ''} • Door Specs Only',
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 11, color: Colors.white70)),
+                      style: const TextStyle(fontSize: 11, color: AppTheme.textMuted, fontWeight: FontWeight.w500)),
                 ],
               ),
             ),
@@ -179,9 +171,9 @@ class _ProductionHomeScreenState extends State<ProductionHomeScreen> with Single
         bottom: TabBar(
           controller: _tabCtrl,
           isScrollable: true,
-          indicatorColor: AppTheme.brass,
-          labelColor: Colors.white,
-          unselectedLabelColor: Colors.white70,
+          indicatorColor: AppTheme.info,
+          labelColor: AppTheme.info,
+          unselectedLabelColor: AppTheme.textMuted,
           labelStyle: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
           tabs: [
             const Tab(icon: Icon(Icons.fiber_new_rounded, size: 18), text: 'New'),
@@ -190,7 +182,7 @@ class _ProductionHomeScreenState extends State<ProductionHomeScreen> with Single
               icon: Icon(
                 Icons.notification_important_rounded,
                 size: 18,
-                color: _redAlertCount > 0 ? const Color(0xFFFF8A80) : null,
+                color: _redAlertCount > 0 ? AppTheme.danger : null,
               ),
               text: _redAlertCount > 0 ? 'Red Alert ($_redAlertOrderCount)' : 'Red Alert',
             ),

@@ -101,20 +101,16 @@ class _SalesHomeScreenState extends State<SalesHomeScreen> {
 
     return Scaffold(
       appBar: AppBar(
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(1),
+          child: Container(height: 1, color: AppTheme.border),
+        ),
         title: Row(
           children: [
-            Container(
-              width: 82,
-              height: 36,
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(7),
-                child: Image.asset('assets/images/app_logo.png', fit: BoxFit.contain),
-              ),
+            SizedBox(
+              width: 78,
+              height: 34,
+              child: Image.asset('assets/images/app_logo.png', fit: BoxFit.contain),
             ),
             const SizedBox(width: 10),
             Expanded(
@@ -123,10 +119,10 @@ class _SalesHomeScreenState extends State<SalesHomeScreen> {
                 children: [
                   Text(_titles[_tabIndex],
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+                      style: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w800, color: AppTheme.textDark)),
                   Text('Sales Team • ${ApiService.instance.user?['name'] ?? ''}',
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 11.5, color: Colors.white70)),
+                      style: const TextStyle(fontSize: 11, color: AppTheme.textMuted, fontWeight: FontWeight.w500)),
                 ],
               ),
             ),
@@ -134,7 +130,7 @@ class _SalesHomeScreenState extends State<SalesHomeScreen> {
         ),
         actions: [
           UiKit.notificationBellButton(unreadCount: _unreadCount, onPressed: _openNotifications),
-          IconButton(tooltip: 'Logout', onPressed: _logout, icon: const Icon(Icons.logout)),
+          IconButton(tooltip: 'Logout', onPressed: _logout, icon: const Icon(Icons.logout_rounded)),
         ],
       ),
       body: Column(
@@ -196,15 +192,21 @@ class _SalesHomeScreenState extends State<SalesHomeScreen> {
           Expanded(child: pages[_tabIndex]),
         ],
       ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _tabIndex,
-        onDestinationSelected: (idx) => _setTab(idx),
-        destinations: const [
-          NavigationDestination(icon: Icon(Icons.grid_view), label: 'Catalog'),
-          NavigationDestination(icon: Icon(Icons.auto_awesome), label: 'AI Mix'),
-          NavigationDestination(icon: Icon(Icons.picture_as_pdf), label: 'Orders'),
-          NavigationDestination(icon: Icon(Icons.track_changes), label: 'Track'),
-        ],
+      bottomNavigationBar: Container(
+        decoration: const BoxDecoration(
+          color: Colors.white,
+          border: Border(top: BorderSide(color: AppTheme.border)),
+        ),
+        child: NavigationBar(
+          selectedIndex: _tabIndex,
+          onDestinationSelected: (idx) => _setTab(idx),
+          destinations: const [
+            NavigationDestination(icon: Icon(Icons.grid_view), label: 'Catalog'),
+            NavigationDestination(icon: Icon(Icons.auto_awesome), label: 'AI Mix'),
+            NavigationDestination(icon: Icon(Icons.picture_as_pdf), label: 'Orders'),
+            NavigationDestination(icon: Icon(Icons.track_changes), label: 'Track'),
+          ],
+        ),
       ),
     );
   }

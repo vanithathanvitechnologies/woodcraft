@@ -184,13 +184,17 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
 
     return Scaffold(
       appBar: AppBar(
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(1),
+          child: Container(height: 1, color: AppTheme.border),
+        ),
         title: const Text('Alerts & Notifications', style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w800)),
         actions: [
           if ((feed?.unreadCount ?? 0) > 0)
             TextButton.icon(
               onPressed: _markAllRead,
-              icon: const Icon(Icons.done_all_rounded, color: Colors.white, size: 18),
-              label: const Text('Mark All', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
+              icon: const Icon(Icons.done_all_rounded, color: AppTheme.info, size: 18),
+              label: const Text('Mark All', style: TextStyle(color: AppTheme.info, fontWeight: FontWeight.w700)),
             ),
           IconButton(tooltip: 'Refresh', onPressed: _load, icon: const Icon(Icons.refresh_rounded)),
         ],

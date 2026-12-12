@@ -330,6 +330,54 @@ class _OwnerDashboardTabState extends State<OwnerDashboardTab> {
     }
   }
 
+  Widget _metaCell({
+    required IconData icon,
+    required String label,
+    required String value,
+    Color? iconColor,
+    Color? valueColor,
+  }) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(top: 2),
+          child: Icon(icon, size: 15.5, color: iconColor ?? const Color(0xFF475569)),
+        ),
+        const SizedBox(width: 7),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w500,
+                  color: AppTheme.textMuted,
+                ),
+              ),
+              const SizedBox(height: 1),
+              Text(
+                value,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 11.8,
+                  fontWeight: FontWeight.w700,
+                  color: valueColor ?? AppTheme.textDark,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _orderPreviewCard(Map<String, dynamic> o, {required bool highlightDueReached}) {
     final stage = int.tryParse('${o['current_stage']}') ?? 1;
     final prodMember = (o['assigned_production_user_name'] ?? '').toString().trim();
@@ -339,7 +387,7 @@ class _OwnerDashboardTabState extends State<OwnerDashboardTab> {
     final lastProgressText = UiKit.formatDateTime(o['last_progress_at'] ?? o['updated_at']);
     final daysLeft = int.tryParse('${o['days_left']}') ?? 0;
     final redAlertCount = int.tryParse('${o['red_alert_count']}') ?? 0;
-    final hasRed = highlightDueReached || redAlertCount > 0;
+    final isCompleted = stage == 8;
 
     return InkWell(
       borderRadius: BorderRadius.circular(18),
@@ -351,104 +399,253 @@ class _OwnerDashboardTabState extends State<OwnerDashboardTab> {
       },
       child: Container(
         margin: const EdgeInsets.only(bottom: 10),
-        padding: const EdgeInsets.all(12),
+        padding: const EdgeInsets.all(13),
         decoration: BoxDecoration(
-          color: hasRed ? const Color(0xFFFFF5F5) : Colors.white,
+          color: Colors.white,
           borderRadius: BorderRadius.circular(18),
           border: Border.all(
-            color: redAlertCount > 0
-                ? AppTheme.danger
-                : (highlightDueReached ? AppTheme.danger.withValues(alpha: 0.45) : AppTheme.border),
-            width: redAlertCount > 0 ? 1.5 : 1,
+            color: highlightDueReached && redAlertCount == 0
+                ? AppTheme.danger.withValues(alpha: 0.35)
+                : AppTheme.border,
           ),
           boxShadow: [
-            BoxShadow(color: AppTheme.woodDark.withValues(alpha: 0.04), blurRadius: 10, offset: const Offset(0, 4)),
+            BoxShadow(
+              color: const Color(0xFF0F172A).withValues(alpha: 0.045),
+              blurRadius: 12,
+              offset: const Offset(0, 3),
+            ),
           ],
         ),
-        child: Row(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(10),
-              child: Container(
-                width: 50,
-                height: 68,
-                padding: const EdgeInsets.all(2),
-                color: Colors.white,
-                child: (o['ai_output_image_url'] ?? '').toString().isNotEmpty
-                    ? Image.network(
-                        ApiService.instance.mediaUrl(o['ai_output_image_url'].toString()),
-                        fit: BoxFit.contain,
-                        errorBuilder: (_, __, ___) =>
-                            const Icon(Icons.door_front_door_rounded, color: AppTheme.woodPrimary),
-                      )
-                    : const Icon(Icons.door_front_door_rounded, color: AppTheme.woodPrimary),
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
+            // Top Row: Door Thumbnail cleanly aligned beside Order Header
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(10),
+                  child: Container(
+                    width: 54,
+                    height: 70,
+                    padding: const EdgeInsets.all(2),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF8FAFC),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: AppTheme.border),
+                    ),
+                    child: (o['ai_output_image_url'] ?? '').toString().isNotEmpty
+                        ? Image.network(
+                            ApiService.instance.mediaUrl(o['ai_output_image_url'].toString()),
+                            fit: BoxFit.contain,
+                            errorBuilder: (_, __, ___) =>
+                                const Icon(Icons.door_front_door_rounded, color: AppTheme.woodPrimary),
+                          )
+                        : const Icon(Icons.door_front_door_rounded, color: AppTheme.woodPrimary),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('#${o['job_id']}',
-                          style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14, color: AppTheme.woodDark)),
-                      if (redAlertCount > 0) ...[
-                        const SizedBox(width: 6),
-                        UiKit.iconChip(
-                          Icons.notification_important_rounded,
-                          'RED ALERT ($redAlertCount)',
-                          color: AppTheme.danger,
+                      Wrap(
+                        spacing: 7,
+                        runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Text(
+                            '#${o['job_id']}',
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w800,
+                              fontSize: 14,
+                              color: AppTheme.textDark,
+                            ),
+                          ),
+                          if (redAlertCount > 0)
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3.5),
+                              decoration: BoxDecoration(
+                                color: AppTheme.crimsonBanner,
+                                borderRadius: BorderRadius.circular(20),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const Icon(Icons.notification_important_rounded, color: Colors.white, size: 12.5),
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    'RED ALERT ($redAlertCount)',
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 10.5,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            )
+                          else if (highlightDueReached)
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3.5),
+                              decoration: BoxDecoration(
+                                color: AppTheme.danger,
+                                borderRadius: BorderRadius.circular(20),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const Icon(Icons.warning_amber_rounded, color: Colors.white, size: 12.5),
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    daysLeft == 0 ? 'Reached Today' : 'Overdue ${daysLeft.abs()}d',
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 10.5,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        '${o['customer_name']} • ${o['woodwork_category']} (${o['wood_species']})',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                          color: AppTheme.textDark,
                         ),
-                      ] else if (highlightDueReached) ...[
-                        const SizedBox(width: 8),
-                        UiKit.iconChip(
-                          Icons.warning_amber_rounded,
-                          daysLeft == 0 ? 'Reached Today' : 'Overdue ${daysLeft.abs()}d',
-                          color: AppTheme.danger,
+                      ),
+                      const SizedBox(height: 7),
+                      // High-Contrast Stage Progress Pill
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                        decoration: BoxDecoration(
+                          color: isCompleted ? AppTheme.success : AppTheme.info,
+                          borderRadius: BorderRadius.circular(20),
                         ),
-                      ],
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(UiKit.stageIcon(stage), size: 13.5, color: Colors.white),
+                            const SizedBox(width: 5),
+                            Flexible(
+                              child: Text(
+                                'Steps ${o['process_done_count'] ?? 0}/${o['process_total_steps'] ?? 31} • ${o['current_stage_name']}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 11.2,
+                                  fontWeight: FontWeight.w700,
+                                  color: Colors.white,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     ],
                   ),
-                  const SizedBox(height: 3),
-                  Text(
-                    '${o['customer_name']} • ${o['woodwork_category']} (${o['wood_species']})',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: AppTheme.textDark),
-                  ),
-                  const SizedBox(height: 6),
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 5,
-                    children: [
-                      UiKit.iconChip(
-                        UiKit.stageIcon(stage),
-                        'Steps ${o['process_done_count'] ?? 0}/${o['process_total_steps'] ?? 31} • ${o['current_stage_name']}',
-                        color: stage >= 4 ? AppTheme.warning : AppTheme.info,
-                      ),
-                      UiKit.iconChip(
-                        Icons.calendar_today_rounded,
-                        'Order Date: $orderDateText',
-                        color: AppTheme.textMuted,
-                      ),
-                      UiKit.iconChip(
-                        Icons.event_available_rounded,
-                        'Delivery: ${o['expected_delivery_date'] ?? '-'}',
-                        color: highlightDueReached ? AppTheme.danger : AppTheme.woodPrimary,
-                      ),
-                      if (custMobile.isNotEmpty)
-                        UiKit.iconChip(Icons.phone_rounded, custMobile, color: AppTheme.info),
-                      UiKit.iconChip(Icons.update_rounded, 'Last Progress: $lastProgressText', color: AppTheme.woodAccent),
-                      if (prodMember.isNotEmpty)
-                        UiKit.iconChip(Icons.engineering_rounded, prodMember, color: AppTheme.woodPrimary),
-                      if (prodPlace.isNotEmpty)
-                        UiKit.iconChip(Icons.location_city_rounded, prodPlace, color: AppTheme.info),
-                    ],
-                  ),
-                ],
-              ),
+                ),
+              ],
             ),
+            const SizedBox(height: 11),
+            const Divider(height: 1, color: AppTheme.border),
+            const SizedBox(height: 10),
+            // Clean 2x2 Metadata Grid
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: _metaCell(
+                    icon: Icons.calendar_today_rounded,
+                    label: 'Order Date:',
+                    value: orderDateText,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: _metaCell(
+                    icon: Icons.event_available_rounded,
+                    label: 'Delivery:',
+                    value: '${o['expected_delivery_date'] ?? '-'}',
+                    iconColor: highlightDueReached ? AppTheme.danger : const Color(0xFF475569),
+                    valueColor: highlightDueReached ? AppTheme.danger : AppTheme.textDark,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: _metaCell(
+                    icon: Icons.phone_rounded,
+                    label: 'Phone:',
+                    value: custMobile.isNotEmpty ? custMobile : '-',
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: _metaCell(
+                    icon: Icons.schedule_rounded,
+                    label: 'Last Progress:',
+                    value: lastProgressText,
+                  ),
+                ),
+              ],
+            ),
+            if (prodMember.isNotEmpty || prodPlace.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Align(
+                alignment: Alignment.centerRight,
+                child: Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  alignment: WrapAlignment.end,
+                  children: [
+                    if (prodPlace.isNotEmpty)
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: AppTheme.softBlueBg.withValues(alpha: 0.7),
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        child: Text(
+                          prodPlace,
+                          style: const TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            color: AppTheme.info,
+                          ),
+                        ),
+                      ),
+                    if (prodMember.isNotEmpty)
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFE8EEF6),
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        child: Text(
+                          prodMember,
+                          style: const TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            color: Color(0xFF334155),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ],
           ],
         ),
       ),
@@ -467,17 +664,17 @@ class _OwnerDashboardTabState extends State<OwnerDashboardTab> {
     return RefreshIndicator(
       onRefresh: _load,
       child: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.fromLTRB(14, 12, 14, 18),
         children: [
           if (dueReachedCount > 0 || dueSoonCount > 0)
             Container(
-              margin: const EdgeInsets.only(bottom: 14),
-              padding: const EdgeInsets.all(14),
+              margin: const EdgeInsets.only(bottom: 10),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
               decoration: BoxDecoration(
-                color: dueReachedCount > 0 ? const Color(0xFFFDECEC) : const Color(0xFFFFF5EB),
-                borderRadius: BorderRadius.circular(16),
+                color: dueReachedCount > 0 ? const Color(0xFFFEF2F2) : const Color(0xFFFFFBEB),
+                borderRadius: BorderRadius.circular(14),
                 border: Border.all(
-                  color: (dueReachedCount > 0 ? AppTheme.danger : AppTheme.warning).withValues(alpha: 0.45),
+                  color: (dueReachedCount > 0 ? AppTheme.danger : AppTheme.warning).withValues(alpha: 0.35),
                 ),
               ),
               child: Row(
@@ -485,9 +682,9 @@ class _OwnerDashboardTabState extends State<OwnerDashboardTab> {
                   Icon(
                     dueReachedCount > 0 ? Icons.warning_amber_rounded : Icons.notifications_active_rounded,
                     color: dueReachedCount > 0 ? AppTheme.danger : AppTheme.warning,
-                    size: 26,
+                    size: 22,
                   ),
-                  const SizedBox(width: 12),
+                  const SizedBox(width: 10),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -498,14 +695,14 @@ class _OwnerDashboardTabState extends State<OwnerDashboardTab> {
                               : '$dueSoonCount Order(s) Due Within 2 Days',
                           style: TextStyle(
                             fontWeight: FontWeight.w800,
-                            fontSize: 13.5,
-                            color: dueReachedCount > 0 ? AppTheme.danger : AppTheme.woodDark,
+                            fontSize: 12.5,
+                            color: dueReachedCount > 0 ? AppTheme.danger : AppTheme.textDark,
                           ),
                         ),
-                        const SizedBox(height: 2),
+                        const SizedBox(height: 1),
                         Text(
                           '${dueReachedCount > 0 ? "$dueSoonCount due within 2 days • " : ""}Tap to review incomplete deliveries',
-                          style: const TextStyle(fontSize: 12, color: AppTheme.textMuted),
+                          style: const TextStyle(fontSize: 11.5, color: AppTheme.textMuted),
                         ),
                       ],
                     ),
@@ -518,57 +715,63 @@ class _OwnerDashboardTabState extends State<OwnerDashboardTab> {
               ),
             ),
 
-          // KPI Cards Grid (No amount/revenue details shown)
-          LayoutBuilder(
-            builder: (ctx, constraints) {
-              final cols = constraints.maxWidth > 700 ? 4 : 2;
-              return GridView(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: cols,
-                  mainAxisExtent: 132,
-                  crossAxisSpacing: 12,
-                  mainAxisSpacing: 12,
+          // Compact 4-Column Soft-Tinted KPI Strip (Single Horizontal Row)
+          Row(
+            children: [
+              Expanded(
+                child: _pastelTile(
+                  icon: Icons.hourglass_bottom_rounded,
+                  cardBg: const Color(0xFFFFF7ED),
+                  borderColor: const Color(0xFFFED7AA),
+                  iconBg: const Color(0xFFFFEDD5),
+                  iconColor: const Color(0xFFD97706),
+                  title: 'Pending\nOrders',
+                  value: '$pendingCount',
+                  onTap: () => widget.onNavigateTab(1, ordersFilter: 'pending'),
                 ),
-                children: [
-                  _pastelTile(
-                    icon: Icons.hourglass_bottom_rounded,
-                    iconBg: const Color(0xFFFFF1E0),
-                    iconColor: const Color(0xFFEA580C),
-                    title: 'Pending Orders',
-                    value: '$pendingCount',
-                    onTap: () => widget.onNavigateTab(1, ordersFilter: 'pending'),
-                  ),
-                  _pastelTile(
-                    icon: Icons.warning_amber_rounded,
-                    iconBg: const Color(0xFFFDECEC),
-                    iconColor: AppTheme.danger,
-                    title: 'Delivery Reached',
-                    value: '$dueReachedCount',
-                    onTap: () => widget.onNavigateTab(1, ordersFilter: 'due_reached'),
-                  ),
-                  _pastelTile(
-                    icon: Icons.verified_rounded,
-                    iconBg: const Color(0xFFE7F7EE),
-                    iconColor: const Color(0xFF16A34A),
-                    title: 'Completed',
-                    value: '${k['completed_orders'] ?? 0}',
-                    onTap: () => widget.onNavigateTab(1, ordersFilter: 'completed'),
-                  ),
-                  _pastelTile(
-                    icon: Icons.inventory_2_rounded,
-                    iconBg: const Color(0xFFE8F1FD),
-                    iconColor: const Color(0xFF2563EB),
-                    title: 'Total Orders',
-                    value: '${k['total_orders'] ?? 0}',
-                    onTap: () => widget.onNavigateTab(1, ordersFilter: 'all'),
-                  ),
-                ],
-              );
-            },
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _pastelTile(
+                  icon: Icons.warning_amber_rounded,
+                  cardBg: const Color(0xFFFEF2F2),
+                  borderColor: const Color(0xFFFECACA),
+                  iconBg: const Color(0xFFFEE2E2),
+                  iconColor: const Color(0xFFDC2626),
+                  title: 'Delivery\nReached',
+                  value: '$dueReachedCount',
+                  onTap: () => widget.onNavigateTab(1, ordersFilter: 'due_reached'),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _pastelTile(
+                  icon: Icons.verified_rounded,
+                  cardBg: const Color(0xFFF0FDF4),
+                  borderColor: const Color(0xFFBBF7D0),
+                  iconBg: const Color(0xFFDCFCE7),
+                  iconColor: const Color(0xFF16A34A),
+                  title: 'Completed',
+                  value: '${k['completed_orders'] ?? 0}',
+                  onTap: () => widget.onNavigateTab(1, ordersFilter: 'completed'),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _pastelTile(
+                  icon: Icons.inventory_2_rounded,
+                  cardBg: const Color(0xFFEFF6FF),
+                  borderColor: const Color(0xFFBFDBFE),
+                  iconBg: const Color(0xFFDBEAFE),
+                  iconColor: const Color(0xFF2563EB),
+                  title: 'Total\nOrders',
+                  value: '${k['total_orders'] ?? 0}',
+                  onTap: () => widget.onNavigateTab(1, ordersFilter: 'all'),
+                ),
+              ),
+            ],
           ),
-          const SizedBox(height: 18),
+          const SizedBox(height: 12),
 
           // Section 1: Delivery Date Reached (Not Completed)
           Row(
@@ -578,29 +781,45 @@ class _OwnerDashboardTabState extends State<OwnerDashboardTab> {
                 child: UiKit.sectionHeader(
                   Icons.warning_amber_rounded,
                   'Delivery Date Reached (Not Completed) (${_dueReachedOrders.length})',
+                  iconBg: const Color(0xFF92400E),
+                  iconColor: Colors.white,
                 ),
               ),
               TextButton(
+                style: TextButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  minimumSize: Size.zero,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
                 onPressed: () => widget.onNavigateTab(1, ordersFilter: 'due_reached'),
-                child: const Text('All ->', style: TextStyle(fontWeight: FontWeight.w700)),
+                child: const Text(
+                  'All ->',
+                  style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5, color: Color(0xFF475569)),
+                ),
               ),
             ],
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 7),
           if (_dueReachedOrders.isEmpty)
             UiKit.cardContainer(
+              padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 11),
               child: const Row(
                 children: [
-                  Icon(Icons.check_circle_rounded, color: AppTheme.success),
+                  Icon(Icons.check_circle_rounded, color: AppTheme.success, size: 20),
                   SizedBox(width: 10),
-                  Expanded(child: Text('No overdue or due-today incomplete orders right now.')),
+                  Expanded(
+                    child: Text(
+                      'No overdue or due-today incomplete orders right now.',
+                      style: TextStyle(fontSize: 12.5, color: AppTheme.textDark, fontWeight: FontWeight.w500),
+                    ),
+                  ),
                 ],
               ),
             )
           else
             ..._dueReachedOrders.take(6).map((o) => _orderPreviewCard(o, highlightDueReached: true)),
 
-          const SizedBox(height: 14),
+          const SizedBox(height: 6),
 
           // Section 2: Pending Orders
           Row(
@@ -610,15 +829,25 @@ class _OwnerDashboardTabState extends State<OwnerDashboardTab> {
                 child: UiKit.sectionHeader(
                   Icons.hourglass_bottom_rounded,
                   'Pending Orders (${_pendingOrders.length})',
+                  iconBg: const Color(0xFFFFEDD5),
+                  iconColor: const Color(0xFFD97706),
                 ),
               ),
               TextButton(
+                style: TextButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  minimumSize: Size.zero,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
                 onPressed: () => widget.onNavigateTab(1, ordersFilter: 'pending'),
-                child: const Text('View All ->', style: TextStyle(fontWeight: FontWeight.w700)),
+                child: const Text(
+                  'View All ->',
+                  style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5, color: Color(0xFF475569)),
+                ),
               ),
             ],
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 7),
           if (_pendingOrders.isEmpty)
             UiKit.cardContainer(child: const Center(child: Text('All orders are completed!')))
           else
@@ -630,6 +859,8 @@ class _OwnerDashboardTabState extends State<OwnerDashboardTab> {
 
   Widget _pastelTile({
     required IconData icon,
+    required Color cardBg,
+    required Color borderColor,
     required Color iconBg,
     required Color iconColor,
     required String title,
@@ -637,37 +868,55 @@ class _OwnerDashboardTabState extends State<OwnerDashboardTab> {
     required VoidCallback onTap,
   }) {
     return InkWell(
-      borderRadius: BorderRadius.circular(18),
+      borderRadius: BorderRadius.circular(14),
       onTap: onTap,
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+        height: 98,
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
         decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: AppTheme.border),
+          color: cardBg,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: borderColor.withValues(alpha: 0.75)),
           boxShadow: [
-            BoxShadow(color: AppTheme.woodDark.withValues(alpha: 0.04), blurRadius: 10, offset: const Offset(0, 4)),
+            BoxShadow(
+              color: const Color(0xFF0F172A).withValues(alpha: 0.03),
+              blurRadius: 6,
+              offset: const Offset(0, 2),
+            ),
           ],
         ),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
-          mainAxisSize: MainAxisSize.min,
           children: [
             Container(
-              padding: const EdgeInsets.all(9),
+              padding: const EdgeInsets.all(6.5),
               decoration: BoxDecoration(color: iconBg, shape: BoxShape.circle),
-              child: Icon(icon, size: 22, color: iconColor),
+              child: Icon(icon, size: 17, color: iconColor),
             ),
-            const SizedBox(height: 8),
-            Text(title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppTheme.textMuted)),
-            const SizedBox(height: 2),
-            Text(value,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900, color: AppTheme.woodDark)),
+            const SizedBox(height: 5),
+            Text(
+              title,
+              maxLines: 2,
+              textAlign: TextAlign.center,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 10,
+                height: 1.15,
+                fontWeight: FontWeight.w600,
+                color: Color(0xFF475569),
+              ),
+            ),
+            const SizedBox(height: 3),
+            Text(
+              value,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w900,
+                color: AppTheme.textDark,
+              ),
+            ),
           ],
         ),
       ),

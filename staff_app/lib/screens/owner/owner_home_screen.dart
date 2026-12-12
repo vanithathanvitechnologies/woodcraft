@@ -110,32 +110,40 @@ class _OwnerHomeScreenState extends State<OwnerHomeScreen> {
 
     return Scaffold(
       appBar: AppBar(
+        backgroundColor: Colors.white,
+        foregroundColor: AppTheme.textDark,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(1),
+          child: Container(height: 1, color: AppTheme.border),
+        ),
         title: Row(
           children: [
-            Container(
-              width: 82,
-              height: 36,
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(7),
-                child: Image.asset('assets/images/app_logo.png', fit: BoxFit.contain),
-              ),
+            SizedBox(
+              width: 78,
+              height: 34,
+              child: Image.asset('assets/images/app_logo.png', fit: BoxFit.contain),
             ),
             const SizedBox(width: 10),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(_titles[_tabIndex],
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w800)),
-                  Text('WoodCraft • ${ApiService.instance.user?['name'] ?? ''}',
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 11, color: Colors.white70)),
+                  Text(
+                    _titles[_tabIndex],
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 16.5,
+                      fontWeight: FontWeight.w800,
+                      color: AppTheme.textDark,
+                    ),
+                  ),
+                  Text(
+                    'WoodCraft • ${ApiService.instance.user?['name'] ?? ''}',
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 11, color: AppTheme.textMuted, fontWeight: FontWeight.w500),
+                  ),
                 ],
               ),
             ),
@@ -143,32 +151,38 @@ class _OwnerHomeScreenState extends State<OwnerHomeScreen> {
         ),
         actions: [
           UiKit.notificationBellButton(unreadCount: _unreadCount, onPressed: _openNotifications),
-          IconButton(tooltip: 'Logout', onPressed: _logout, icon: const Icon(Icons.logout_rounded)),
+          IconButton(
+            tooltip: 'Logout',
+            onPressed: _logout,
+            icon: const Icon(Icons.logout_rounded, color: Color(0xFF334155)),
+          ),
         ],
       ),
       body: Column(
         children: [
           if (_redAlertCount > 0)
             Material(
-              color: AppTheme.danger,
+              color: AppTheme.crimsonBanner,
               child: InkWell(
                 onTap: () => _setTab(1, ordersFilter: 'red_alert'),
                 child: Container(
                   width: double.infinity,
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
                   child: Row(
                     children: [
-                      const Icon(Icons.notification_important_rounded, color: Colors.white, size: 20),
+                      const Icon(Icons.notification_important_rounded, color: Colors.white, size: 19),
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
                           'RED ALERT: $_redAlertCount process(es) across $_redAlertOrderCount order(s) missed 9:00 PM deadline!',
-                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Colors.white),
+                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Colors.white),
                         ),
                       ),
                       const SizedBox(width: 6),
-                      const Text('View ->',
-                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w900, color: Colors.white)),
+                      const Text(
+                        'View ->',
+                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Colors.white),
+                      ),
                     ],
                   ),
                 ),
@@ -176,29 +190,31 @@ class _OwnerHomeScreenState extends State<OwnerHomeScreen> {
             ),
           if (_unreadCount > 0 || _urgentWatchCount > 0)
             Material(
-              color: const Color(0xFFFFF4E5),
+              color: const Color(0xFFFEF3C7),
               child: InkWell(
                 onTap: _openNotifications,
                 child: Container(
                   width: double.infinity,
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-                  decoration: BoxDecoration(
-                    border: Border(bottom: BorderSide(color: AppTheme.warning.withValues(alpha: 0.4))),
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                  decoration: const BoxDecoration(
+                    border: Border(bottom: BorderSide(color: Color(0xFFFDE68A))),
                   ),
                   child: Row(
                     children: [
-                      const Icon(Icons.notifications_active_rounded, color: AppTheme.danger, size: 18),
+                      const Icon(Icons.notifications_active_rounded, color: Color(0xFFD97706), size: 18),
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
                           _unreadCount > 0
                               ? '$_unreadCount new delivery alert(s) • Incomplete orders due within 2 days / reached'
                               : '$_urgentWatchCount incomplete order(s) due within 2 days / reached',
-                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppTheme.woodDark),
+                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFF78350F)),
                         ),
                       ),
-                      const Text('View ->',
-                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: AppTheme.danger)),
+                      const Text(
+                        'View ->',
+                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Color(0xFFB45309)),
+                      ),
                     ],
                   ),
                 ),
@@ -207,16 +223,22 @@ class _OwnerHomeScreenState extends State<OwnerHomeScreen> {
           Expanded(child: pages[_tabIndex]),
         ],
       ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _tabIndex,
-        onDestinationSelected: (idx) => _setTab(idx),
-        destinations: const [
-          NavigationDestination(icon: Icon(Icons.dashboard_rounded), label: 'Dashboard'),
-          NavigationDestination(icon: Icon(Icons.receipt_long_rounded), label: 'Orders'),
-          NavigationDestination(icon: Icon(Icons.track_changes_rounded), label: 'Track'),
-          NavigationDestination(icon: Icon(Icons.bar_chart_rounded), label: 'Reports'),
-          NavigationDestination(icon: Icon(Icons.admin_panel_settings_rounded), label: 'Roles'),
-        ],
+      bottomNavigationBar: Container(
+        decoration: const BoxDecoration(
+          color: Colors.white,
+          border: Border(top: BorderSide(color: AppTheme.border)),
+        ),
+        child: NavigationBar(
+          selectedIndex: _tabIndex,
+          onDestinationSelected: (idx) => _setTab(idx),
+          destinations: const [
+            NavigationDestination(icon: Icon(Icons.dashboard_rounded), label: 'Dashboard'),
+            NavigationDestination(icon: Icon(Icons.receipt_long_rounded), label: 'Orders'),
+            NavigationDestination(icon: Icon(Icons.track_changes_rounded), label: 'Track'),
+            NavigationDestination(icon: Icon(Icons.bar_chart_rounded), label: 'Reports'),
+            NavigationDestination(icon: Icon(Icons.admin_panel_settings_rounded), label: 'Roles'),
+          ],
+        ),
       ),
     );
   }
