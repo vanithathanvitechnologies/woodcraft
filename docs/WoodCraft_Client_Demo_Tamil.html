@@ -3,122 +3,514 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>WoodCraft / Suresh Timbers — 4 Apps Full Walkthrough & Tamil Workflow</title>
+  <title>WoodCraft / Suresh Timbers — Full App UI & Workflow Walkthrough (தமிழ்)</title>
   <style>
     :root {
-      --bg: #16110e;
-      --panel: #221a15;
-      --card: #2c221b;
-      --border: #403126;
-      --gold: #d9a05b;
-      --cream: #f7efe6;
-      --muted: #bfa995;
-      --red: #e05252;
-      --green: #4caf7d;
+      --bg: #f4f6fa;
+      --surface: #ffffff;
+      --slate-soft: #f1f5f9;
+      --border: #e2e8f0;
+      --text-dark: #1e293b;
+      --text-muted: #64748b;
+      --blue: #2563eb;
+      --blue-dark: #1d4ed8;
+      --blue-soft: #dbeafe;
+      --blue-border: #bfdbfe;
+      --crimson: #8e1f24;
+      --danger: #dc2626;
+      --danger-soft: #fef2f2;
+      --amber: #d97706;
+      --amber-soft: #fef3c7;
+      --amber-card: #fff7ed;
+      --green: #16a34a;
+      --green-soft: #f0fdf4;
+      --wood-dark: #2d180a;
+      --wood-primary: #6b3e1d;
+      --brass: #d4a037;
+      --shadow-sm: 0 2px 10px rgba(15, 23, 42, 0.045);
+      --shadow-md: 0 12px 32px rgba(15, 23, 42, 0.09);
     }
+
     * { box-sizing: border-box; margin: 0; padding: 0; }
+
     body {
-      font-family: "Segoe UI", "Nirmala UI", "Latha", system-ui, sans-serif;
+      font-family: "Segoe UI", "Nirmala UI", "Latha", system-ui, -apple-system, sans-serif;
       background: var(--bg);
-      color: var(--cream);
+      color: var(--text-dark);
       min-height: 100vh;
       display: flex;
       flex-direction: column;
     }
+
+    /* Bright White Top Header (matching current AppTheme) */
     header {
-      background: linear-gradient(90deg, #2b1a10, #3d2415);
+      background: var(--surface);
       border-bottom: 1px solid var(--border);
       padding: 14px 24px;
       display: flex;
       flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
+      gap: 14px;
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      box-shadow: 0 2px 12px rgba(15, 23, 42, 0.04);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
       gap: 12px;
     }
-    .brand h1 { font-size: 20px; color: var(--gold); letter-spacing: 0.3px; }
-    .brand p { font-size: 13px; color: var(--muted); margin-top: 2px; }
+
+    .brand-badge {
+      width: 44px;
+      height: 44px;
+      border-radius: 12px;
+      background: linear-gradient(135deg, var(--blue), #1e40af);
+      color: #fff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 900;
+      font-size: 16px;
+      letter-spacing: -0.5px;
+      flex-shrink: 0;
+      box-shadow: 0 4px 12px rgba(37, 99, 235, 0.28);
+    }
+
+    .brand h1 {
+      font-size: 18px;
+      font-weight: 800;
+      color: var(--text-dark);
+      letter-spacing: -0.2px;
+    }
+
+    .brand p {
+      font-size: 12.5px;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
     .tabs {
       display: flex;
       flex-wrap: wrap;
       gap: 8px;
       align-items: center;
     }
+
     .tab-btn {
-      background: var(--card);
-      color: var(--cream);
+      background: var(--surface);
+      color: #475569;
       border: 1px solid var(--border);
-      padding: 9px 15px;
-      border-radius: 10px;
-      font-size: 14px;
-      font-weight: 600;
-      cursor: pointer;
-      transition: all 0.2s;
-    }
-    .tab-btn:hover { border-color: var(--gold); }
-    .tab-btn.active {
-      background: var(--gold);
-      color: #1f140d;
-      border-color: var(--gold);
-    }
-    .play-all-btn {
-      background: var(--green);
-      color: #0f1d15;
-      border: none;
-      padding: 9px 15px;
-      border-radius: 10px;
-      font-size: 14px;
+      padding: 8px 14px;
+      border-radius: 999px;
+      font-size: 13px;
       font-weight: 700;
       cursor: pointer;
+      transition: all 0.18s ease;
     }
+
+    .tab-btn:hover {
+      border-color: var(--blue-border);
+      background: #f8fafc;
+      color: var(--blue-dark);
+    }
+
+    .tab-btn.active {
+      background: var(--blue-soft);
+      color: var(--blue-dark);
+      border-color: var(--blue-border);
+      box-shadow: 0 2px 6px rgba(37, 99, 235, 0.12);
+    }
+
+    .play-all-btn {
+      background: var(--blue);
+      color: #ffffff;
+      border: none;
+      padding: 9px 15px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.18s;
+      box-shadow: 0 4px 10px rgba(37, 99, 235, 0.24);
+    }
+
+    .play-all-btn:hover { background: var(--blue-dark); }
+    .play-all-btn.playing { background: var(--danger); }
+
+    /* Main Grid */
     main {
       flex: 1;
       display: grid;
-      grid-template-columns: 380px 1fr;
+      grid-template-columns: 390px 1fr;
       gap: 24px;
-      padding: 20px 24px;
-      max-width: 1440px;
+      padding: 20px 24px 28px;
+      max-width: 1460px;
       width: 100%;
       margin: 0 auto;
+      align-items: start;
     }
+
     main.desktop-mode {
-      grid-template-columns: minmax(480px, 680px) 1fr;
+      grid-template-columns: minmax(460px, 640px) 1fr;
     }
-    @media (max-width: 960px) {
+
+    @media (max-width: 980px) {
       main, main.desktop-mode { grid-template-columns: 1fr; }
     }
+
     .phone-col {
       display: flex;
       flex-direction: column;
       align-items: center;
       gap: 12px;
+      position: sticky;
+      top: 86px;
     }
+
+    @media (max-width: 980px) {
+      .phone-col { position: static; }
+    }
+
+    /* Mode Switcher (Live New UI Preview vs Recorded Video/Screenshots) */
+    .view-mode-bar {
+      display: inline-flex;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 4px;
+      gap: 4px;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .mode-pill {
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      padding: 7px 14px;
+      border-radius: 999px;
+      font-size: 12.5px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.18s;
+    }
+
+    .mode-pill.active {
+      background: var(--blue-soft);
+      color: var(--blue-dark);
+    }
+
+    /* Device Frame */
     .phone-frame {
-      width: 340px;
-      background: #0b0908;
-      border: 3px solid #4a392c;
-      border-radius: 32px;
-      padding: 10px;
-      box-shadow: 0 18px 50px rgba(0,0,0,0.55);
+      width: 356px;
+      background: #0f172a;
+      border: 4px solid #334155;
+      border-radius: 34px;
+      padding: 9px;
+      box-shadow: var(--shadow-md);
       transition: all 0.25s;
     }
+
     .phone-frame.desktop-frame {
       width: 100%;
-      border-radius: 16px;
+      border-radius: 18px;
       padding: 8px;
+      background: #1e293b;
+      border-color: #cbd5e1;
     }
+
     .phone-frame video {
       width: 100%;
-      border-radius: 22px;
-      display: block;
+      border-radius: 24px;
+      display: none;
       background: #000;
     }
+
     .phone-frame img {
       width: 100%;
       border-radius: 10px;
       display: none;
       cursor: zoom-in;
-      background: #111;
+      background: #fff;
     }
+
+    /* Live Interactive UI Mockup Screen */
+    .live-ui-screen {
+      width: 100%;
+      min-height: 580px;
+      max-height: 640px;
+      background: var(--bg);
+      border-radius: 24px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      border: 1px solid rgba(255, 255, 255, 0.15);
+    }
+
+    .phone-frame.desktop-frame .live-ui-screen {
+      min-height: 450px;
+      max-height: 540px;
+      border-radius: 11px;
+    }
+
+    /* Mockup Shared Components */
+    .m-topbar {
+      background: #fff;
+      border-bottom: 1px solid var(--border);
+      padding: 10px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .m-topbar.dark-customer {
+      background: var(--wood-dark);
+      border-bottom-color: #4a2e1a;
+      color: #fff;
+    }
+
+    .m-logo {
+      font-size: 9.5px;
+      font-weight: 900;
+      letter-spacing: 0.3px;
+      color: var(--wood-dark);
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      padding: 4px 6px;
+      border-radius: 7px;
+      line-height: 1.05;
+      text-align: center;
+      flex-shrink: 0;
+    }
+
+    .m-topbar.dark-customer .m-logo {
+      background: #fff;
+      border: none;
+    }
+
+    .m-title-wrap { flex: 1; min-width: 0; }
+    .m-title { font-size: 13px; font-weight: 800; color: var(--text-dark); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .m-sub { font-size: 10px; color: var(--text-muted); }
+    .m-topbar.dark-customer .m-title { color: #fff; }
+    .m-topbar.dark-customer .m-sub { color: #e2d4c5; }
+
+    .m-icons { display: flex; align-items: center; gap: 6px; font-size: 13px; color: #334155; }
+    .m-bell { position: relative; display: inline-flex; }
+    .m-bell-dot {
+      position: absolute; top: -4px; right: -5px;
+      background: var(--danger); color: #fff; font-size: 8.5px; font-weight: 900;
+      padding: 1px 4px; border-radius: 99px; border: 1.5px solid #fff;
+    }
+
+    .m-red-banner {
+      background: var(--crimson);
+      color: #fff;
+      font-size: 10px;
+      font-weight: 700;
+      padding: 6px 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .m-amber-banner {
+      background: var(--amber-soft);
+      color: #78350f;
+      border-bottom: 1px solid #fde68a;
+      font-size: 10px;
+      font-weight: 700;
+      padding: 6px 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .m-body {
+      flex: 1;
+      overflow-y: auto;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .m-kpi-row {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+    }
+
+    .m-kpi {
+      border-radius: 12px;
+      padding: 7px 4px;
+      text-align: center;
+      border: 1px solid transparent;
+    }
+
+    .m-kpi.amber { background: var(--amber-card); border-color: #fed7aa; }
+    .m-kpi.rose { background: var(--danger-soft); border-color: #fecaca; }
+    .m-kpi.green { background: var(--green-soft); border-color: #bbf7d0; }
+    .m-kpi.blue { background: #eff6ff; border-color: var(--blue-border); }
+
+    .m-kpi-ic {
+      width: 22px; height: 22px; border-radius: 50%; margin: 0 auto 3px;
+      display: flex; align-items: center; justify-content: center; font-size: 11px;
+    }
+    .m-kpi.amber .m-kpi-ic { background: #ffedd5; color: var(--amber); }
+    .m-kpi.rose .m-kpi-ic { background: #fee2e2; color: var(--danger); }
+    .m-kpi.green .m-kpi-ic { background: #dcfce7; color: var(--green); }
+    .m-kpi.blue .m-kpi-ic { background: var(--blue-soft); color: var(--blue); }
+
+    .m-kpi-lbl { font-size: 8.5px; font-weight: 700; color: #475569; line-height: 1.15; }
+    .m-kpi-val { font-size: 13.5px; font-weight: 900; color: var(--text-dark); margin-top: 2px; }
+
+    .m-card {
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 10px;
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.03);
+    }
+
+    .m-sec-head {
+      display: flex; align-items: center; justify-content: space-between;
+      font-size: 11px; font-weight: 800; color: var(--text-dark);
+    }
+
+    .m-sec-left { display: flex; align-items: center; gap: 6px; }
+    .m-sec-ic {
+      width: 20px; height: 20px; border-radius: 6px;
+      display: inline-flex; align-items: center; justify-content: center; font-size: 11px;
+    }
+
+    .m-door-thumb {
+      width: 42px; height: 56px; border-radius: 8px;
+      background: linear-gradient(180deg, #7c4722, #4d2911);
+      border: 2px solid #9c6631;
+      display: flex; align-items: center; justify-content: center;
+      color: #fde68a; font-size: 16px; flex-shrink: 0;
+      box-shadow: inset 0 0 0 3px rgba(255, 224, 178, 0.16);
+    }
+
+    .m-pill {
+      display: inline-flex; align-items: center; gap: 4px;
+      padding: 3px 8px; border-radius: 99px;
+      font-size: 9.5px; font-weight: 700;
+    }
+    .m-pill.blue-solid { background: var(--blue); color: #fff; }
+    .m-pill.crimson { background: var(--crimson); color: #fff; }
+    .m-pill.blue-soft { background: var(--blue-soft); color: var(--blue-dark); }
+    .m-pill.slate { background: #eaf0f6; color: #334155; }
+    .m-pill.warm { background: #f1efea; color: #44403c; }
+    .m-pill.yellow { background: #fef9c3; color: #854d0e; border: 1px solid #fde047; }
+    .m-pill.rose-soft { background: #fee2e2; color: #b91c1c; border: 1px solid #fecaca; }
+    .m-pill.amber-soft { background: var(--amber-soft); color: #b45309; border: 1px solid #fde68a; }
+    .m-pill.dark { background: #27272a; color: #fde68a; border-radius: 6px; }
+    .m-pill.green-soft { background: #dcfce7; color: #15803d; }
+
+    .m-grid2 {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 6px 8px;
+      margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border);
+    }
+
+    .m-meta-lbl { font-size: 8.8px; color: var(--text-muted); }
+    .m-meta-val { font-size: 10px; font-weight: 700; color: var(--text-dark); }
+
+    .m-prog-track {
+      height: 6px; background: var(--border); border-radius: 99px; overflow: hidden; margin-top: 5px;
+    }
+    .m-prog-fill { height: 100%; background: var(--blue); border-radius: 99px; }
+
+    .m-bottom-nav {
+      background: #fff;
+      border-top: 1px solid var(--border);
+      padding: 6px 6px 8px;
+      display: grid;
+      grid-auto-flow: column;
+      grid-auto-columns: 1fr;
+      gap: 2px;
+    }
+
+    .m-nav-item {
+      display: flex; flex-direction: column; align-items: center; gap: 2px;
+      font-size: 9px; font-weight: 600; color: var(--text-muted);
+    }
+    .m-nav-pill {
+      padding: 3px 12px; border-radius: 99px; font-size: 13px;
+    }
+    .m-nav-item.active { color: var(--blue); font-weight: 800; }
+    .m-nav-item.active .m-nav-pill { background: var(--blue-soft); color: var(--blue); }
+
+    .m-cat-grid {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 8px;
+    }
+
+    .m-cat-card {
+      background: #fff; border: 1px solid var(--border); border-radius: 14px;
+      padding: 8px; display: flex; flex-direction: column; gap: 5px;
+    }
+
+    .m-cat-img {
+      height: 82px; border-radius: 10px; background: #f8fafc;
+      display: flex; align-items: center; justify-content: center;
+    }
+
+    .m-cat-btn {
+      width: 100%; border: 1px solid var(--border); background: #f8fafc;
+      color: var(--text-dark); border-radius: 8px; padding: 5px 4px;
+      font-size: 9.2px; font-weight: 700; text-align: center;
+    }
+
+    .m-role-row {
+      background: #fff; border: 1px solid var(--border); border-radius: 13px;
+      padding: 9px 10px; display: flex; align-items: center; gap: 10px;
+    }
+
+    .m-avatar {
+      width: 34px; height: 34px; border-radius: 50%;
+      display: flex; align-items: center; justify-content: center;
+      color: #fff; font-weight: 800; font-size: 13px; flex-shrink: 0;
+    }
+
+    .m-switch {
+      margin-left: auto; width: 32px; height: 18px; border-radius: 99px;
+      background: var(--green); position: relative; flex-shrink: 0;
+    }
+    .m-switch::after {
+      content: ""; position: absolute; right: 2px; top: 2px;
+      width: 14px; height: 14px; border-radius: 50%; background: #fff;
+    }
+
+    .m-fab {
+      align-self: flex-end; background: var(--blue); color: #fff;
+      font-size: 10.5px; font-weight: 800; padding: 7px 12px;
+      border-radius: 12px; box-shadow: 0 4px 10px rgba(37, 99, 235, 0.3);
+      margin-top: auto;
+    }
+
+    /* Desktop Admin Mockup */
+    .m-admin-shell {
+      display: grid; grid-template-columns: 148px 1fr; height: 100%; min-height: 450px;
+      background: var(--bg);
+    }
+    .m-admin-side {
+      background: #1e293b; color: #e2e8f0; padding: 12px 8px;
+      display: flex; flex-direction: column; gap: 4px;
+    }
+    .m-admin-nav {
+      font-size: 10px; font-weight: 600; padding: 6px 8px; border-radius: 8px;
+      color: #cbd5e1; display: flex; align-items: center; gap: 6px;
+    }
+    .m-admin-nav.active { background: var(--blue); color: #fff; font-weight: 700; }
+    .m-admin-main { padding: 12px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
+
+    /* Controls & Caption */
     .slide-controls {
       display: none;
       width: 100%;
@@ -126,35 +518,184 @@
       justify-content: center;
       flex-wrap: wrap;
     }
+
     .slide-btn {
-      background: var(--card);
-      color: var(--cream);
+      background: var(--surface);
+      color: var(--text-dark);
       border: 1px solid var(--border);
       padding: 7px 13px;
-      border-radius: 8px;
-      font-size: 13px;
-      font-weight: 600;
+      border-radius: 10px;
+      font-size: 12.5px;
+      font-weight: 700;
       cursor: pointer;
     }
-    .slide-btn:hover { border-color: var(--gold); color: var(--gold); }
-    .slide-btn.active { background: var(--gold); color: #1f140d; border-color: var(--gold); }
+
+    .slide-btn:hover { border-color: var(--blue); color: var(--blue); }
+    .slide-btn.active { background: var(--blue); color: #fff; border-color: var(--blue); }
+
     .live-caption {
       width: 100%;
-      max-width: 680px;
-      background: #2b1d14;
-      border: 1px solid var(--gold);
-      border-radius: 12px;
+      max-width: 640px;
+      background: var(--surface);
+      border: 1px solid var(--blue-border);
+      border-left: 4px solid var(--blue);
+      border-radius: 14px;
       padding: 12px 14px;
-      font-size: 14px;
+      font-size: 13.5px;
       line-height: 1.55;
-      color: #fff6ec;
-      min-height: 78px;
+      color: var(--text-dark);
+      box-shadow: var(--shadow-sm);
     }
+
+    .live-caption .tag {
+      display: inline-block;
+      background: var(--blue-soft);
+      color: var(--blue-dark);
+      font-size: 11px;
+      font-weight: 800;
+      padding: 2px 9px;
+      border-radius: 99px;
+      margin-bottom: 6px;
+    }
+
+    /* Info Column */
+    .info-col {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .app-banner {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 18px 20px;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .app-banner-top {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .app-banner h2 {
+      font-size: 19px;
+      font-weight: 800;
+      color: var(--text-dark);
+    }
+
+    .ui-badge {
+      background: var(--blue-soft);
+      color: var(--blue-dark);
+      border: 1px solid var(--blue-border);
+      font-size: 11.5px;
+      font-weight: 800;
+      padding: 4px 10px;
+      border-radius: 99px;
+    }
+
+    .app-banner p {
+      color: var(--text-muted);
+      font-size: 13.8px;
+      margin-top: 8px;
+      line-height: 1.6;
+    }
+
+    .highlights-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 12px;
+    }
+
+    .highlight-chip {
+      background: var(--slate-soft);
+      color: #334155;
+      border: 1px solid var(--border);
+      font-size: 11.5px;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 99px;
+    }
+
+    .chapters {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .chapter {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 15px;
+      padding: 13px 16px;
+      cursor: pointer;
+      transition: all 0.18s ease;
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.025);
+    }
+
+    .chapter:hover {
+      border-color: var(--blue-border);
+      transform: translateX(3px);
+      background: #fafcff;
+    }
+
+    .chapter.active {
+      background: #eff6ff;
+      border-color: var(--blue);
+      box-shadow: 0 4px 14px rgba(37, 99, 235, 0.1);
+    }
+
+    .chapter-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .chapter-title {
+      font-size: 14.5px;
+      font-weight: 800;
+      color: var(--text-dark);
+    }
+
+    .chapter.active .chapter-title { color: var(--blue-dark); }
+
+    .chapter-time {
+      font-size: 11.5px;
+      font-weight: 800;
+      background: var(--slate-soft);
+      color: #475569;
+      padding: 3px 9px;
+      border-radius: 99px;
+      border: 1px solid var(--border);
+      white-space: nowrap;
+    }
+
+    .chapter.active .chapter-time {
+      background: var(--blue);
+      color: #fff;
+      border-color: var(--blue);
+    }
+
+    .chapter-desc {
+      margin-top: 6px;
+      font-size: 13.2px;
+      color: var(--text-muted);
+      line-height: 1.55;
+    }
+
+    .chapter.active .chapter-desc { color: #334155; }
+
+    /* Lightbox */
     .lightbox {
       display: none;
       position: fixed;
       inset: 0;
-      background: rgba(0,0,0,0.9);
+      background: rgba(15, 23, 42, 0.9);
       z-index: 9999;
       align-items: center;
       justify-content: center;
@@ -162,90 +703,60 @@
       cursor: zoom-out;
     }
     .lightbox.open { display: flex; }
-    .lightbox img { max-width: 96vw; max-height: 92vh; border-radius: 10px; border: 2px solid var(--gold); }
-    .live-caption .tag {
-      display: inline-block;
-      background: var(--gold);
-      color: #1f140d;
-      font-size: 11px;
-      font-weight: 800;
-      padding: 2px 8px;
-      border-radius: 6px;
-      margin-bottom: 6px;
-    }
-    .info-col {
-      display: flex;
-      flex-direction: column;
-      gap: 16px;
-    }
-    .app-banner {
-      background: var(--panel);
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 16px 20px;
-    }
-    .app-banner h2 { font-size: 20px; color: var(--gold); }
-    .app-banner p { color: var(--muted); font-size: 14px; margin-top: 6px; line-height: 1.55; }
-    .chapters {
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-    }
-    .chapter {
-      background: var(--panel);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 13px 16px;
-      cursor: pointer;
-      transition: all 0.2s;
-    }
-    .chapter:hover { border-color: var(--gold); transform: translateX(3px); }
-    .chapter.active {
-      background: #33241a;
-      border-color: var(--gold);
-      box-shadow: 0 0 0 1px var(--gold);
-    }
-    .chapter-head {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-    }
-    .chapter-title { font-size: 15px; font-weight: 700; color: var(--cream); }
-    .chapter.active .chapter-title { color: var(--gold); }
-    .chapter-time {
-      font-size: 12px;
-      font-weight: 700;
-      background: #1a120d;
-      color: var(--gold);
-      padding: 3px 8px;
-      border-radius: 6px;
-      border: 1px solid var(--border);
-      white-space: nowrap;
-    }
-    .chapter-desc {
-      margin-top: 6px;
-      font-size: 13.5px;
-      color: var(--muted);
-      line-height: 1.55;
-    }
-    .chapter.active .chapter-desc { color: var(--cream); }
+    .lightbox img { max-width: 96vw; max-height: 92vh; border-radius: 12px; border: 2px solid #fff; }
+
+    /* Workflow Footer Strip */
     .workflow-strip {
-      background: var(--panel);
+      background: var(--surface);
       border-top: 1px solid var(--border);
-      padding: 14px 24px;
-      text-align: center;
-      font-size: 13px;
-      color: var(--muted);
+      padding: 16px 24px;
+      font-size: 12.8px;
+      color: var(--text-muted);
+      line-height: 1.65;
     }
-    .workflow-strip strong { color: var(--gold); }
+
+    .workflow-inner {
+      max-width: 1460px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .workflow-title {
+      font-size: 13px;
+      font-weight: 800;
+      color: var(--text-dark);
+    }
+
+    .workflow-steps {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .wf-step {
+      background: var(--slate-soft);
+      border: 1px solid var(--border);
+      color: var(--text-dark);
+      padding: 5px 10px;
+      border-radius: 10px;
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    .wf-arrow { color: var(--blue); font-weight: 900; }
   </style>
 </head>
 <body>
   <header>
     <div class="brand">
-      <h1>WoodCraft / Suresh Timbers — Full App Walkthrough (தமிழ்)</h1>
-      <p>Admin Panel (Web) • Owner • Sales Team • Production Team • Customer — ஒவ்வொரு Screen-இன் நேரடி வீடியோ &amp; Step-by-Step Workflow விளக்கம்</p>
+      <div class="brand-badge">ST</div>
+      <div>
+        <h1>WoodCraft / Suresh Timbers — Full App UI &amp; Workflow (தமிழ்)</h1>
+        <p>புதிய Bright White UI Design • Admin Panel (Web) • Owner • Sales Team • Production Team • Customer — முழு App Flow விளக்கம்</p>
+      </div>
     </div>
     <div class="tabs">
       <button class="tab-btn" onclick="selectApp('admin')">🖥️ Admin Panel</button>
@@ -259,26 +770,38 @@
 
   <main id="mainGrid">
     <div class="phone-col">
+      <div class="view-mode-bar">
+        <button class="mode-pill active" id="modeUiBtn" onclick="setMediaMode('ui')">📱 புதிய UI Preview</button>
+        <button class="mode-pill" id="modeMediaBtn" onclick="setMediaMode('media')">🎬 Video / Screens</button>
+      </div>
+
       <div class="phone-frame" id="mediaFrame">
+        <div class="live-ui-screen" id="liveUiScreen"></div>
         <video id="videoPlayer" controls playsinline></video>
         <img id="screenImg" alt="Admin Panel Screen" onclick="openLightbox()" title="பெரிதாகப் பார்க்க கிளிக் செய்யவும்" />
       </div>
+
       <div class="slide-controls" id="slideControls">
         <button class="slide-btn" onclick="stepSlide(-1)">◀ முந்தைய Screen</button>
         <button class="slide-btn" id="autoSlideBtn" onclick="toggleAutoSlide()">▶ Auto-Play Screens</button>
         <button class="slide-btn" onclick="stepSlide(1)">அடுத்த Screen ▶</button>
         <button class="slide-btn" onclick="openLightbox()">🔍 Full Screen</button>
       </div>
+
       <div class="live-caption" id="liveCaption">
-        <span class="tag">இப்போது பார்க்கும் Screen</span>
-        <div id="captionText">வீடியோவை Play செய்யவும் அல்லது வலதுபுறம் உள்ள எந்த Screen-ஐயும் தொட்டுப் பார்க்கவும்.</div>
+        <span class="tag" id="captionTag">இப்போது பார்க்கும் Screen</span>
+        <div id="captionText">வலதுபுறம் உள்ள எந்த Screen-ஐயும் தொட்டு புதிய UI &amp; தமிழ் விளக்கத்தைப் பார்க்கலாம்.</div>
       </div>
     </div>
 
     <div class="info-col">
       <div class="app-banner">
-        <h2 id="appTitle"></h2>
+        <div class="app-banner-top">
+          <h2 id="appTitle"></h2>
+          <span class="ui-badge" id="appBadge"></span>
+        </div>
         <p id="appSummary"></p>
+        <div class="highlights-row" id="appHighlights"></div>
       </div>
       <div class="chapters" id="chapterList"></div>
     </div>
@@ -288,91 +811,624 @@
     <img id="lightboxImg" alt="Full Screen Preview" />
   </div>
 
-  <div class="workflow-strip">
-    <strong>முழு 5-Part Workflow வரிசை:</strong>
-    1. 🖥️ Admin Panel (Categories + Design Upload + Pricing CFT Settings + Staff Access) → 2. 💼 Sales App (Catalog &amp; AI Mix Order + 31 Process Dates) → 3. 🖥️ Admin Panel (CFT Price &amp; Estimate) → 4. 🔨 Production App (Door Specs Only + 31 Process Done + Photos + 9 PM Red Alert) → 5. 🏠 Customer App (Auto-OTP + Live Timeline &amp; Photos) → 6. 👑 Owner App &amp; 🖥️ Admin Panel (KPI, Reports &amp; CSV Export)
-  </div>
+  <footer class="workflow-strip">
+    <div class="workflow-inner">
+      <div class="workflow-title">முழு End-to-End 6-Step Workflow வரிசை (Current Production Flow):</div>
+      <div class="workflow-steps">
+        <span class="wf-step">1. 🖥️ Admin Panel (Branches + Master Settings + Categories + Catalog + CFT Pricing + Staff Access)</span>
+        <span class="wf-arrow">→</span>
+        <span class="wf-step">2. 💼 Sales App (Clean Catalog → Customize in AI Mix / AI OCR Job Sheet → Multi-Job Order &amp; PDF)</span>
+        <span class="wf-arrow">→</span>
+        <span class="wf-step">3. 🖥️ Admin Panel (31-Process Dates &amp; Scheduled Alerts + CFT Price &amp; Quotation)</span>
+        <span class="wf-arrow">→</span>
+        <span class="wf-step">4. 🔨 Production App (Door Specs Only + 31 Process Done + Photos + 9 PM Red Alert + Reports Excel)</span>
+        <span class="wf-arrow">→</span>
+        <span class="wf-step">5. 🏠 Customer App (Mobile Auto-OTP + Live 31-Process Timeline &amp; Workshop Photos)</span>
+        <span class="wf-arrow">→</span>
+        <span class="wf-step">6. 👑 Owner App &amp; 🖥️ Admin Panel (4-Col KPI Strip, Live Tracking, Analytics &amp; Excel/CSV Export)</span>
+      </div>
+    </div>
+  </footer>
 
   <script>
+    /* Live HTML/CSS previews matching the exact redesigned Bright Light UI */
+    function renderOwnerMockup(stepIdx) {
+      const bottomNav = (active) => `
+        <div class="m-bottom-nav">
+          ${[
+            ["⊞", "Dashboard"],
+            ["🧾", "Orders"],
+            ["◎", "Track"],
+            ["📊", "Reports"],
+            ["🛡", "Roles"]
+          ].map((it, i) => `
+            <div class="m-nav-item ${i === active ? "active" : ""}">
+              <span class="m-nav-pill">${it[0]}</span><span>${it[1]}</span>
+            </div>
+          `).join("")}
+        </div>`;
+
+      const topShell = (title, activeNav, innerHtml) => `
+        <div class="m-topbar">
+          <div class="m-logo">SURESH<br/>TIMBERS</div>
+          <div class="m-title-wrap">
+            <div class="m-title">${title}</div>
+            <div class="m-sub">WoodCraft • Owner</div>
+          </div>
+          <div class="m-icons">
+            <span class="m-bell">🔔<span class="m-bell-dot">2</span></span>
+            <span>↪</span>
+          </div>
+        </div>
+        <div class="m-red-banner"><span>🚨 RED ALERT: 1 process missed 9:00 PM deadline!</span><span>View →</span></div>
+        <div class="m-amber-banner"><span>🔔 2 new delivery alert(s) • Due within 2 days</span><span>View →</span></div>
+        <div class="m-body">${innerHtml}</div>
+        ${bottomNav(activeNav)}`;
+
+      if (stepIdx <= 1) {
+        return topShell("Welcome, Owner", 0, `
+          <div class="m-kpi-row">
+            <div class="m-kpi amber"><div class="m-kpi-ic">⏳</div><div class="m-kpi-lbl">Pending<br/>Orders</div><div class="m-kpi-val">1</div></div>
+            <div class="m-kpi rose"><div class="m-kpi-ic">⚠</div><div class="m-kpi-lbl">Delivery<br/>Reached</div><div class="m-kpi-val">0</div></div>
+            <div class="m-kpi green"><div class="m-kpi-ic">✓</div><div class="m-kpi-lbl">Completed</div><div class="m-kpi-val">0</div></div>
+            <div class="m-kpi blue"><div class="m-kpi-ic">📦</div><div class="m-kpi-lbl">Total<br/>Orders</div><div class="m-kpi-val">1</div></div>
+          </div>
+          <div class="m-sec-head">
+            <span class="m-sec-left"><span class="m-sec-ic" style="background:#92400e;color:#fff;">⚠</span>Delivery Date Reached (0)</span>
+            <span style="color:#475569;font-size:10px;">All →</span>
+          </div>
+          <div class="m-card" style="padding:8px 10px;display:flex;align-items:center;gap:8px;font-size:10.5px;">
+            <span style="color:#16a34a;font-size:14px;">✔</span>
+            <span>No overdue or due-today incomplete orders right now.</span>
+          </div>
+          <div class="m-sec-head">
+            <span class="m-sec-left"><span class="m-sec-ic" style="background:#ffedd5;color:#d97706;">⏳</span>Pending Orders (1)</span>
+            <span style="color:#475569;font-size:10px;">View All →</span>
+          </div>
+          <div class="m-card">
+            <div style="display:flex;gap:10px;align-items:center;">
+              <div class="m-door-thumb">🚪</div>
+              <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:4px;">
+                <div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap;">
+                  <strong style="font-size:11.5px;">#SUW-2026-0001</strong>
+                  <span class="m-pill crimson">🚨 RED ALERT (1)</span>
+                </div>
+                <div style="font-size:10.5px;font-weight:600;">vanitha • Door (Burma Teak)</div>
+                <div><span class="m-pill blue-solid">🪚 Steps 5/31 • Seasoning 2nd Stage</span></div>
+              </div>
+            </div>
+            <div class="m-grid2">
+              <div><div class="m-meta-lbl">📅 Order Date:</div><div class="m-meta-val">2026-12-01</div></div>
+              <div><div class="m-meta-lbl">📆 Delivery:</div><div class="m-meta-val">2026-12-15</div></div>
+              <div><div class="m-meta-lbl">📞 Phone:</div><div class="m-meta-val">8524842594</div></div>
+              <div><div class="m-meta-lbl">🕒 Last Progress:</div><div class="m-meta-val">2026-12-01 04:12 PM</div></div>
+            </div>
+            <div style="text-align:right;margin-top:6px;"><span class="m-pill slate">Production Team</span></div>
+          </div>`);
+      }
+
+      if (stepIdx === 2) {
+        return topShell("Order Detail & PDF", 0, `
+          <div class="m-card">
+            <div style="display:flex;gap:10px;">
+              <div class="m-door-thumb" style="width:52px;height:72px;">🚪</div>
+              <div style="flex:1;display:flex;flex-direction:column;gap:4px;">
+                <span class="m-pill dark" style="align-self:flex-start;">SUW-2026-0001</span>
+                <strong style="font-size:12px;">vanitha</strong>
+                <div style="font-size:10px;color:#64748b;">📞 8524842594 • Madurai</div>
+                <div style="display:flex;gap:4px;flex-wrap:wrap;">
+                  <span class="m-pill warm">Burma Teak</span>
+                  <span class="m-pill blue-soft">42"×84"</span>
+                </div>
+              </div>
+            </div>
+            <div style="margin-top:8px;padding:8px;border-radius:10px;background:#fef2f2;border:1px solid #dc2626;font-size:9.8px;color:#991b1b;font-weight:700;">
+              🚨 RED ALERT: 1 Process Not Done Before 9:00 PM<br/>• #20 Carpenter Process 2nd Stage
+            </div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px;">
+              <div style="background:#2563eb;color:#fff;padding:7px;border-radius:9px;text-align:center;font-size:10px;font-weight:800;">📄 Customer Copy PDF</div>
+              <div style="border:1px solid #cbd5e1;padding:7px;border-radius:9px;text-align:center;font-size:10px;font-weight:700;">🖨 Workshop Sheet</div>
+            </div>
+            <div style="margin-top:6px;border:1px solid #cbd5e1;padding:7px;border-radius:9px;text-align:center;font-size:10px;font-weight:700;color:#334155;">
+              📅 View Full Process Dates &amp; Alerts (31/31)
+            </div>
+          </div>`);
+      }
+
+      if (stepIdx === 3) {
+        return topShell("Orders", 1, `
+          <div style="display:flex;gap:6px;">
+            <div style="flex:1;background:#fff;border:1px solid #e2e8f0;border-radius:11px;padding:8px 10px;font-size:10.5px;color:#94a3b8;">🔍 Search Job ID, customer, mobile...</div>
+            <div style="width:36px;background:#dbeafe;color:#2563eb;border-radius:11px;display:flex;align-items:center;justify-content:center;font-size:14px;">🔍</div>
+          </div>
+          <div style="display:flex;gap:5px;overflow:hidden;">
+            <span class="m-pill blue-soft">All Orders (1)</span>
+            <span class="m-pill slate" style="background:#fff;border:1px solid #e2e8f0;">Red Alert (1)</span>
+            <span class="m-pill slate" style="background:#fff;border:1px solid #e2e8f0;">Pending (0)</span>
+          </div>
+          <div class="m-card">
+            <div style="background:var(--crimson);color:#fff;padding:6px 8px;border-radius:8px;font-size:9.5px;font-weight:700;margin-bottom:8px;">
+              🚨 RED ALERT (1) • #20 Carpenter Process 2nd Stage not done by 9 PM
+            </div>
+            <div style="display:flex;gap:10px;">
+              <div class="m-door-thumb">🚪</div>
+              <div style="flex:1;display:flex;flex-direction:column;gap:4px;">
+                <div style="display:flex;justify-content:space-between;align-items:center;">
+                  <span class="m-pill dark">#SUW-2026-0001</span>
+                  <span style="font-size:13px;">📄</span>
+                </div>
+                <strong style="font-size:12px;">vanitha</strong>
+                <div style="display:flex;gap:4px;flex-wrap:wrap;">
+                  <span class="m-pill blue-soft">📞 8524842594</span>
+                  <span class="m-pill warm">🌲 Burma Teak</span>
+                  <span class="m-pill warm">Seasoning 2nd Stage</span>
+                </div>
+              </div>
+            </div>
+            <div class="m-grid2">
+              <div><span class="m-pill slate">👷 Prod: Production Team</span></div>
+              <div><div class="m-meta-lbl">📅 Order Date:</div><div class="m-meta-val">2026-12-01</div></div>
+              <div><div class="m-meta-lbl">📆 Delivery:</div><div class="m-meta-val">2026-12-15</div></div>
+              <div><div class="m-meta-lbl">🕒 Last Progress:</div><div class="m-meta-val">2026-12-01 04:12 PM</div></div>
+            </div>
+            <div style="margin-top:6px;"><span class="m-pill slate">📅 Dates Set: 31/31</span></div>
+          </div>`);
+      }
+
+      if (stepIdx === 4 || stepIdx === 5) {
+        return topShell("Production Tracking", 2, `
+          <div style="display:flex;gap:5px;align-items:center;">
+            <span class="m-pill rose-soft">🚨 Red Alert (1)</span>
+            <span class="m-pill amber-soft">⏳ Pending (1)</span>
+            <span class="m-pill slate" style="background:#fff;border:1px solid #e2e8f0;">⚠ Reached (0)</span>
+            <span style="margin-left:auto;width:26px;height:26px;border-radius:50%;background:#fff;border:1px solid #e2e8f0;display:flex;align-items:center;justify-content:center;font-size:12px;">↻</span>
+          </div>
+          <div class="m-card">
+            <div style="background:var(--crimson);color:#fff;padding:6px 8px;border-radius:8px;font-size:9.5px;font-weight:700;margin-bottom:8px;">
+              🚨 RED ALERT (1) • #20 Carpenter Process 2nd Stage not done by 9 PM
+            </div>
+            <div style="display:flex;gap:10px;align-items:flex-start;">
+              <div style="flex:1;display:flex;flex-direction:column;gap:5px;">
+                <div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center;">
+                  <span class="m-pill dark">SUW-2026-0001</span>
+                  <span class="m-pill slate">Delivery: 2026-12-15</span>
+                </div>
+                <strong style="font-size:12.5px;">vanitha</strong>
+                <div style="display:flex;gap:4px;flex-wrap:wrap;">
+                  <span class="m-pill warm">🚪 Door</span>
+                  <span class="m-pill warm">🌲 Burma Teak</span>
+                </div>
+                <div style="display:flex;gap:4px;flex-wrap:wrap;">
+                  <span class="m-pill slate">📅 2026-12-01</span>
+                  <span class="m-pill slate">👷 Production Team</span>
+                </div>
+              </div>
+              <div class="m-door-thumb">🚪</div>
+            </div>
+            <div style="margin-top:9px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:8px;">
+              <div style="display:flex;justify-content:space-between;font-size:10px;font-weight:700;">
+                <span>🪚 Process 5/31 • Seasoning 2nd Stage</span>
+                <span style="color:var(--blue);">16%</span>
+              </div>
+              <div class="m-prog-track"><div class="m-prog-fill" style="width:16%;"></div></div>
+            </div>
+            <div style="text-align:right;margin-top:6px;font-size:10.5px;font-weight:700;color:#334155;">🔗 Notify Customer</div>
+          </div>`);
+      }
+
+      if (stepIdx === 6) {
+        return topShell("Reports & History", 3, `
+          <div style="display:flex;gap:6px;">
+            <span class="m-pill blue-soft">📊 Analytics Summary</span>
+            <span class="m-pill slate" style="background:#fff;border:1px solid #e2e8f0;">📑 Order Table &amp; Excel</span>
+          </div>
+          <div class="m-kpi-row">
+            <div class="m-kpi blue"><div class="m-kpi-ic">📦</div><div class="m-kpi-lbl">Total<br/>Orders</div><div class="m-kpi-val">1</div></div>
+            <div class="m-kpi amber"><div class="m-kpi-ic">⏳</div><div class="m-kpi-lbl">Pending<br/>Orders</div><div class="m-kpi-val">1</div></div>
+            <div class="m-kpi rose"><div class="m-kpi-ic">⚠</div><div class="m-kpi-lbl">Delivery<br/>Reached</div><div class="m-kpi-val">0</div></div>
+            <div class="m-kpi green"><div class="m-kpi-ic">✓</div><div class="m-kpi-lbl">Completed</div><div class="m-kpi-val">0</div></div>
+          </div>
+          <div class="m-card">
+            <div class="m-sec-head"><span class="m-sec-left">📈 Orders by Production Stage</span></div>
+            <div style="margin-top:8px;">
+              <div style="display:flex;justify-content:space-between;font-size:10.5px;font-weight:700;">
+                <span>2. Seasoning 2nd Stage</span>
+                <span class="m-pill slate">1 job ›</span>
+              </div>
+              <div class="m-prog-track"><div class="m-prog-fill" style="width:100%;"></div></div>
+            </div>
+          </div>
+          <div class="m-card">
+            <div class="m-sec-head"><span class="m-sec-left">🌲 Orders by Wood Species</span></div>
+            <div style="margin-top:8px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:8px;display:flex;align-items:center;gap:8px;">
+              <span style="padding:6px;border-radius:8px;background:#eaf0f6;">🌲</span>
+              <div style="flex:1;">
+                <div style="font-size:11px;font-weight:800;">Burma Teak</div>
+                <div style="font-size:9.5px;color:#64748b;">1 pending • 0 completed</div>
+              </div>
+              <span class="m-pill slate">1 order ›</span>
+            </div>
+          </div>`);
+      }
+
+      if (stepIdx === 7) {
+        return topShell("Role Management", 4, `
+          <div class="m-role-row">
+            <div class="m-avatar" style="background:#6b86d6;">A</div>
+            <div><div style="font-size:11.5px;font-weight:800;">Admin</div><div style="font-size:9.5px;color:#64748b;">admin@wooden.com • ADMIN</div></div>
+            <div class="m-switch"></div>
+          </div>
+          <div class="m-role-row">
+            <div class="m-avatar" style="background:#ecb553;">S</div>
+            <div><div style="font-size:11.5px;font-weight:800;">Sales Team</div><div style="font-size:9.5px;color:#64748b;">sales@wooden.com • SALES</div></div>
+            <div class="m-switch"></div>
+          </div>
+          <div class="m-role-row">
+            <div class="m-avatar" style="background:#4bb677;">P</div>
+            <div><div style="font-size:11.5px;font-weight:800;">Production Team</div><div style="font-size:9.5px;color:#64748b;">production@wooden.com • PRODUCTION</div></div>
+            <div class="m-switch"></div>
+          </div>
+          <div class="m-fab">+ Add Staff</div>`);
+      }
+
+      return topShell("Alerts & Notifications", 0, `
+        <div class="m-card" style="background:#fef2f2;border-color:#dc2626;">
+          <div style="font-size:11px;font-weight:800;color:#b91c1c;">🚨 Active 9 PM RED ALERTS (1)</div>
+          <div style="font-size:10px;color:#7f1d1d;margin-top:4px;">SUW-2026-0001 • #20 Carpenter Process 2nd Stage missed 9:00 PM deadline.</div>
+        </div>
+        <div class="m-card">
+          <div style="font-size:11px;font-weight:800;">📅 Delivery Watch (2 Days / Reached)</div>
+          <div style="font-size:10px;color:#64748b;margin-top:4px;">Every 30 seconds auto-refresh • Tap any alert to jump straight to the order.</div>
+        </div>`);
+    }
+
+    function renderSalesMockup(stepIdx) {
+      const bottomNav = (active) => `
+        <div class="m-bottom-nav">
+          ${[["⊞", "Catalog"], ["✨", "AI Mix"], ["📄", "Orders"], ["◎", "Track"]].map((it, i) => `
+            <div class="m-nav-item ${i === active ? "active" : ""}">
+              <span class="m-nav-pill">${it[0]}</span><span>${it[1]}</span>
+            </div>`).join("")}
+        </div>`;
+
+      const topBar = (title, showAlert, activeNav, bodyHtml) => `
+        <div class="m-topbar">
+          <div class="m-logo">SURESH<br/>TIMBERS</div>
+          <div class="m-title-wrap">
+            <div class="m-title">${title}</div>
+            <div class="m-sub">Arun • Sales Team</div>
+          </div>
+          <div class="m-icons">
+            <span class="m-bell">🔔<span class="m-bell-dot">1</span></span>
+            <span>↪</span>
+          </div>
+        </div>
+        ${showAlert ? `<div class="m-red-banner"><span>🚨 RED ALERT: 1 process missed 9:00 PM!</span><span>View →</span></div>` : ""}
+        <div class="m-body">${bodyHtml}</div>
+        ${bottomNav(activeNav)}`;
+
+      if (stepIdx === 0) {
+        return topBar("Catalog", false, 0, `
+          <div style="display:flex;gap:6px;">
+            <div style="flex:1;background:#fff;border:1px solid #e2e8f0;border-radius:11px;padding:7px 10px;font-size:10px;color:#94a3b8;">🔍 Search style, wood, tags...</div>
+            <div style="width:34px;background:#fff;border:1px solid #e2e8f0;border-radius:11px;display:flex;align-items:center;justify-content:center;">↻</div>
+          </div>
+          <div style="display:flex;gap:5px;overflow:hidden;">
+            <span class="m-pill" style="background:#1e293b;color:#fff;">All</span>
+            <span class="m-pill" style="background:#fff;border:1px solid #e2e8f0;color:#475569;">Door</span>
+            <span class="m-pill" style="background:#fff;border:1px solid #e2e8f0;color:#475569;">Wood Frames</span>
+            <span class="m-pill" style="background:#fff;border:1px solid #e2e8f0;color:#475569;">Hard Wood</span>
+          </div>
+          <div class="m-cat-grid">
+            ${[
+              ["Pooja Door", "Burma Teak • Door"],
+              ["Main Door", "Burma Teak • Door"],
+              ["Teak Arch Door", "Nilambur Teak • Door"],
+              ["Bedroom Door", "Ghana Teak • Door"]
+            ].map((item) => `
+              <div class="m-cat-card">
+                <div class="m-cat-img"><div class="m-door-thumb" style="width:46px;height:66px;">🚪</div></div>
+                <div><span class="m-pill yellow">TRENDING</span></div>
+                <div style="font-size:11px;font-weight:800;color:#1e293b;">${item[0]}</div>
+                <div style="font-size:9px;color:#64748b;">${item[1]}</div>
+                <div class="m-cat-btn">Customize in AI Mix</div>
+              </div>`).join("")}
+          </div>`);
+      }
+
+      if (stepIdx >= 1 && stepIdx <= 5) {
+        return topBar("AI Design Combiner", true, 1, `
+          <div class="m-card" style="background:#eff6ff;border-color:#bfdbfe;">
+            <div style="font-size:10.5px;font-weight:800;color:#1d4ed8;">📷 AI Job Sheet OCR Upload + Multi-Job Builder</div>
+            <div style="font-size:9.5px;color:#475569;margin-top:3px;">Catalog-இல் 'Customize in AI Mix' தொட்ட design auto-select ஆகும். 1–5 designs mix + பல Job-கள் (+ Add Job) ஒரே Order-இல்!</div>
+          </div>
+          <div class="m-card">
+            <div style="font-size:10.5px;font-weight:800;margin-bottom:6px;">Selected Designs (2/5) &amp; Style Source Guide</div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;">
+              <span class="m-pill blue-soft">Door 1 → Frame Style</span>
+              <span class="m-pill amber-soft">Door 2 → Center Carving</span>
+            </div>
+            <div style="display:flex;gap:10px;align-items:center;">
+              <div class="m-door-thumb" style="width:62px;height:86px;font-size:22px;">🚪</div>
+              <div style="flex:1;font-size:10px;line-height:1.5;">
+                <strong>Unified HD Output Ready</strong><br/>
+                Branch: Main Branch (SUW)<br/>
+                Size: 42" × 84" • Burma Teak<br/>
+                Customer: Ramesh (Auto-OTP)
+              </div>
+            </div>
+            <div style="margin-top:8px;background:var(--blue);color:#fff;text-align:center;padding:8px;border-radius:10px;font-size:10.5px;font-weight:800;">
+              ✨ Generate &amp; Submit Multi-Job Order
+            </div>
+          </div>`);
+      }
+
+      if (stepIdx === 6 || stepIdx === 7) {
+        return topBar("Orders & PDF Print", true, 2, `
+          <div style="display:flex;gap:5px;">
+            <span class="m-pill blue-soft">All Orders (2)</span>
+            <span class="m-pill slate" style="background:#fff;border:1px solid #e2e8f0;">Red Alert (1)</span>
+            <span class="m-pill slate" style="background:#fff;border:1px solid #e2e8f0;">Pending (2)</span>
+          </div>
+          <div class="m-card">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <span class="m-pill dark">#SUW-2026-0001</span>
+              <span class="m-pill blue-soft">2 Jobs</span>
+            </div>
+            <div style="font-size:12px;font-weight:800;margin-top:5px;">Ramesh • Madurai</div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px;">
+              <div style="background:#2563eb;color:#fff;padding:7px;border-radius:9px;text-align:center;font-size:9.8px;font-weight:800;">📄 Customer Copy PDF</div>
+              <div style="border:1px solid #cbd5e1;padding:7px;border-radius:9px;text-align:center;font-size:9.8px;font-weight:700;">🖨 Workshop (A4/A5/80mm)</div>
+            </div>
+          </div>`);
+      }
+
+      return topBar("Live Production Track", true, 3, `
+        <div class="m-card">
+          <div style="display:flex;gap:10px;">
+            <div style="flex:1;">
+              <span class="m-pill dark">SUW-2026-0001</span>
+              <div style="font-size:12px;font-weight:800;margin-top:4px;">Ramesh</div>
+              <div style="font-size:10px;color:#64748b;">Door • Burma Teak • Bay 1</div>
+            </div>
+            <div class="m-door-thumb">🚪</div>
+          </div>
+          <div style="margin-top:8px;background:#f8fafc;border-radius:10px;padding:8px;border:1px solid #e2e8f0;">
+            <div style="display:flex;justify-content:space-between;font-size:10px;font-weight:700;">
+              <span>Process 5/31 • Seasoning 2nd Stage</span><span style="color:var(--blue);">16%</span>
+            </div>
+            <div class="m-prog-track"><div class="m-prog-fill" style="width:16%;"></div></div>
+          </div>
+          <div style="text-align:right;margin-top:6px;font-size:10.5px;font-weight:700;color:#16a34a;">💬 Notify Customer (WhatsApp)</div>
+        </div>`);
+    }
+
+    function renderProductionMockup(stepIdx) {
+      const tabActive = stepIdx === 0 ? 0 : (stepIdx === 1 ? 1 : (stepIdx === 6 ? 4 : 1));
+      const tabs = ["New", "In Progress", "Red Alert (1)", "Completed", "Reports"];
+      return `
+        <div class="m-topbar">
+          <div class="m-logo">SURESH<br/>TIMBERS</div>
+          <div class="m-title-wrap">
+            <div class="m-title">Workshop Job Queue</div>
+            <div class="m-sub">Production Team • Door Specs Only</div>
+          </div>
+          <div class="m-icons"><span>🔔</span><span>🔍</span><span>↪</span></div>
+        </div>
+        <div style="background:#fff;border-bottom:1px solid #e2e8f0;display:flex;gap:6px;padding:6px 10px;overflow:hidden;">
+          ${tabs.map((t, i) => `
+            <span style="font-size:9.5px;font-weight:800;padding:4px 7px;border-bottom:2px solid ${i === tabActive ? "var(--blue)" : "transparent"};color:${i === tabActive ? "var(--blue)" : "#64748b"};white-space:nowrap;">${t}</span>
+          `).join("")}
+        </div>
+        <div class="m-red-banner"><span>🚨 RED ALERT: 1 process missed 9:00 PM! Mark Done to clear.</span><span>Open →</span></div>
+        <div class="m-body">
+          ${stepIdx === 6 ? `
+            <div class="m-card">
+              <div style="font-size:11.5px;font-weight:800;">📊 Workshop Order Table &amp; Excel Export</div>
+              <div style="font-size:10px;color:#64748b;margin-top:4px;">Date range filter (Order Date / Delivery Date), Status filter, Customer info hidden (Door Specs Only), direct <strong>.xlsx</strong> download!</div>
+              <div style="margin-top:8px;background:#16a34a;color:#fff;padding:7px;border-radius:9px;text-align:center;font-size:10px;font-weight:800;">⬇ Export Excel Report (.xlsx)</div>
+            </div>
+          ` : `
+            <div class="m-card">
+              <div style="display:flex;gap:10px;">
+                <div class="m-door-thumb">🚪</div>
+                <div style="flex:1;display:flex;flex-direction:column;gap:4px;">
+                  <div style="display:flex;gap:5px;align-items:center;">
+                    <span class="m-pill dark">SUW-2026-0001</span>
+                    <span class="m-pill amber-soft">High</span>
+                  </div>
+                  <strong style="font-size:11.5px;">Door • 42" × 84" • Qty 1</strong>
+                  <div style="display:flex;gap:4px;flex-wrap:wrap;">
+                    <span class="m-pill warm">Burma Teak</span>
+                    <span class="m-pill blue-soft">Steps 5/31</span>
+                    <span class="m-pill slate">Customer: Protected 🔒</span>
+                  </div>
+                </div>
+              </div>
+              <div style="margin-top:8px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:8px;font-size:9.8px;">
+                <strong>31-Process Checklist &amp; Job-Wise Table</strong><br/>
+                ✅ Mark Done → Auto Stage 2→8 • 📷 Upload Progress Photos • ⚠ Flag Issue
+              </div>
+            </div>
+          `}
+        </div>`;
+    }
+
+    function renderCustomerMockup(stepIdx) {
+      return `
+        <div class="m-topbar dark-customer">
+          <div class="m-logo">SURESH<br/>TIMBERS</div>
+          <div class="m-title-wrap">
+            <div class="m-title">Suresh Timbers</div>
+            <div class="m-sub">Customer Live Order Tracking</div>
+          </div>
+          <div class="m-icons" style="color:#fff;"><span>↻</span><span>↪</span></div>
+        </div>
+        <div class="m-body" style="background:#f7f4ef;">
+          <div class="m-card" style="background:linear-gradient(135deg,#2d180a,#6b3e1d);color:#fff;border:none;">
+            <div style="font-size:10px;color:#fde68a;font-weight:700;">MOBILE AUTO-OTP VERIFIED ✔</div>
+            <div style="font-size:13px;font-weight:800;margin-top:2px;">Welcome, Vanitha</div>
+            <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:8px;text-align:center;">
+              <div style="background:rgba(255,255,255,0.12);padding:6px;border-radius:9px;"><div style="font-size:13px;font-weight:900;">1</div><div style="font-size:9px;">All Orders</div></div>
+              <div style="background:rgba(255,255,255,0.12);padding:6px;border-radius:9px;"><div style="font-size:13px;font-weight:900;">1</div><div style="font-size:9px;">In Craft</div></div>
+              <div style="background:rgba(255,255,255,0.12);padding:6px;border-radius:9px;"><div style="font-size:13px;font-weight:900;">0</div><div style="font-size:9px;">Ready</div></div>
+            </div>
+          </div>
+          <div class="m-card">
+            <div style="display:flex;gap:10px;align-items:center;">
+              <div class="m-door-thumb">🚪</div>
+              <div style="flex:1;">
+                <span class="m-pill dark">SUW-2026-0001</span>
+                <div style="font-size:11.5px;font-weight:800;margin-top:4px;">Burma Teak Door • 42" × 84"</div>
+                <div style="font-size:9.8px;color:#64748b;">5/31 Processes Done • 16%</div>
+                <div class="m-prog-track"><div class="m-prog-fill" style="width:16%;background:#6b3e1d;"></div></div>
+              </div>
+            </div>
+            <div style="margin-top:8px;font-size:9.8px;color:#475569;line-height:1.5;">
+              ${stepIdx >= 4
+                ? "🏆 ISO 9001 • FSC • PEFC Certified • 25-Year Written Warranty & Royal Door Showcase"
+                : "📅 Live 31-Process Timeline (Planned / Actual / Updated Dates) + 📷 Workshop Progress Photos"}
+            </div>
+          </div>
+        </div>`;
+    }
+
+    function renderAdminMockup(stepIdx) {
+      const navItems = [
+        "📊 Dashboard & Reports",
+        "🪵 Wooden Categories",
+        "🖼️ Design Catalog",
+        "👥 Customers",
+        "🚪 Orders & Tracking",
+        "💰 Order Pricing (CFT)",
+        "⚙️ Pricing Settings",
+        "🏢 Branch Master",
+        "🛠️ Master Settings",
+        "🔔 Alerts & Staff"
+      ];
+      return `
+        <div class="m-admin-shell">
+          <div class="m-admin-side">
+            <div style="font-size:12px;font-weight:900;color:#fff;padding:4px 8px 8px;border-bottom:1px solid rgba(255,255,255,0.12);margin-bottom:4px;">
+              WoodCraft Admin
+            </div>
+            ${navItems.map((n, i) => `<div class="m-admin-nav ${i === stepIdx ? "active" : ""}">${n}</div>`).join("")}
+          </div>
+          <div class="m-admin-main">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <strong style="font-size:13px;color:#1e293b;">${navItems[stepIdx] || navItems[0]}</strong>
+              <span class="m-pill blue-soft">Web Admin Portal</span>
+            </div>
+            <div class="m-kpi-row">
+              <div class="m-kpi blue"><div class="m-kpi-lbl">Customers</div><div class="m-kpi-val">24</div></div>
+              <div class="m-kpi amber"><div class="m-kpi-lbl">Pending</div><div class="m-kpi-val">6</div></div>
+              <div class="m-kpi rose"><div class="m-kpi-lbl">Red Alert</div><div class="m-kpi-val">1</div></div>
+              <div class="m-kpi green"><div class="m-kpi-lbl">Completed</div><div class="m-kpi-val">18</div></div>
+            </div>
+            <div class="m-card" style="font-size:11px;line-height:1.6;color:#334155;">
+              ${stepIdx === 4
+                ? "<strong>Admin 31-Process Dates &amp; Notifications:</strong> Admin மட்டுமே ஒவ்வொரு Order-இன் 31 Process Target தேதிகளையும் Scheduled Alerts-ஐயும் set/edit செய்யலாம். Sales &amp; Owner பார்க்கலாம்; Production 'Done' செய்தால் Stage auto-update ஆகும்."
+                : stepIdx === 7
+                ? "<strong>🏢 Branch Master (NEW):</strong> பல கிளைகள் (Main Branch, Madurai, Chennai...), Branch Code, தனி Order Prefix (SUW, MDU...), Manager &amp; Phone manage செய்யலாம்."
+                : stepIdx === 8
+                ? "<strong>🛠️ Master Settings (NEW):</strong> Dynamic Order Form Fields (Label, Required, Active, Custom Fields), Select Masters (Frame, Wood, Polish, Places), Gemini AI OCR API Key &amp; Price Unlock Code அனைத்தும் ஒரே இடத்தில்!"
+                : "<strong>Full Web Control Center:</strong> Categories, Design Catalog Upload, CFT Pricing Calculator (Burma vs Nilambur Teak, GST 18%), CSV/Excel Export, 45s Auto-Refresh Red Alerts &amp; Role Access Management."}
+            </div>
+          </div>
+        </div>`;
+    }
+
     const APPS = {
       admin: {
-        title: "🖥️ Admin Panel (Web Portal) — Setup, Design Upload, Pricing & CSV Reports",
-        summary: "Admin / Owner login (admin@wooden.com அல்லது owner@wooden.com) செய்து முழு அமைப்பையும் கட்டுப்படுத்தும் Web Portal. Categories, Design Catalog Upload, Wood CFT Pricing Settings, Order Price & Quotation Calculator, Staff Access & CSV Export அனைத்தும் இங்கேதான் செய்யப்படும்.",
+        title: "🖥️ Admin Panel (Web Portal) — 10-Module Full Control Center",
+        badge: "Web Portal • 10 Modules",
+        summary: "Admin / Owner login (admin@wooden.com அல்லது owner@wooden.com) செய்து முழு அமைப்பையும் கட்டுப்படுத்தும் Web Portal. Categories, Design Upload, Branch Master, Dynamic Master Settings (AI OCR & Custom Fields), 31-Process Scheduling, Wood CFT Pricing Calculator, Notifications & Staff Access அனைத்தும் இங்கேதான் செய்யப்படும்.",
+        highlights: ["🏢 Branch Master & Order Prefix", "🛠️ Dynamic Form Fields & AI OCR", "📅 Admin 31-Process Scheduling", "💰 CFT + GST 18% Calculator", "📊 CSV & Excel Reports"],
         video: "",
+        renderMockup: renderAdminMockup,
         chapters: [
-          { t: 0, img: "recordings/admin_screens/01_dashboard.png", title: "1. 📊 Dashboard & Reports + CSV Export", desc: "Total Customers, Pending Orders, Delivery Reached, Completed KPI-கள்; Stage & Wood Species drill-down bar chart-கள்; Sales Team Activity; 'Export CSV Report' (woodcraft-orders-report.csv)." },
-          { t: 0, img: "recordings/admin_screens/02_categories.png", title: "2. 🪵 Wooden Categories", desc: "Door, Wood Frames, Hard Wood போன்ற category-களை Create / Edit / Reorder / Active-Inactive / Delete செய்யலாம். இவை Sales App-இல் தானாகத் தோன்றும்." },
-          { t: 0, img: "recordings/admin_screens/03_catalog.png", title: "3. 🖼️ Design Catalog (Reference Upload)", desc: "புதிய கதவு / frame படங்களை Title, Category, Wood Species, Carving Style, Tags & Trending badge உடன் Upload செய்யலாம். இவை Sales App Catalog & AI Mix-இல் பயன்படும்." },
-          { t: 0, img: "recordings/admin_screens/04_customers.png", title: "4. 👥 Customers Directory", desc: "அனைத்து Customer-களின் பட்டியல் (Mobile OTP Login badge, Address, Order Count). '+ Add Customer' மூலம் நேரடியாகச் சேர்த்தால் Customer App OTP login உடனே செயல்படும்." },
-          { t: 0, img: "recordings/admin_screens/05_orders.png", title: "5. 🚪 Orders & Tracking List", desc: "அனைத்து Order-களையும் Stage (1–8), Status (All / Pending / Delivery Reached), Search மூலம் பார்க்கலாம். எந்த Order-ஐயும் திறந்து Price Calculation & Assignment செய்யலாம்." },
-          { t: 0, img: "recordings/admin_screens/06_order_pricing.png", title: "6. 💰 Order Price & Quotation Calculator (CFT)", desc: "Order-இன் அளவுகளை auto-load செய்து Regular & பலகை (Plank) CFT, GST 18%, Burma Teak vs நிலம்பூர் தேக்கு ஒப்பீடு, Labour/Carving/Polish கட்டணங்கள், Final Price & Balance உடனே கணக்கிடும்!" },
+          { t: 0, img: "recordings/admin_screens/01_dashboard.png", title: "1. 📊 Dashboard & Reports + CSV / Excel Export", desc: "Total Customers, Pending Orders, Delivery Reached, Completed KPI-கள்; Stage & Wood Species drill-down chart-கள்; Sales Team Activity; 'Export CSV / Excel Report' மூலம் முழு Order report எடுக்கலாம்." },
+          { t: 0, img: "recordings/admin_screens/02_categories.png", title: "2. 🪵 Wooden Categories", desc: "Door, Window, Wood Frames, Hard Wood போன்ற category-களை Create / Edit / Reorder / Active-Inactive / Delete செய்யலாம். இவை Sales App Catalog & AI Mix-இல் தானாகத் தோன்றும்." },
+          { t: 0, img: "recordings/admin_screens/03_catalog.png", title: "3. 🖼️ Design Catalog (Reference Upload)", desc: "புதிய கதவு / frame / window படங்களை Title, Category, Wood Species, Carving Style, Tags & Trending badge உடன் Upload செய்யலாம். இவை Sales App Catalog & AI Mix-இல் உடனே பயன்படும்." },
+          { t: 0, img: "recordings/admin_screens/04_customers.png", title: "4. 👥 Customers Directory", desc: "அனைத்து Customer-களின் பட்டியல் (Mobile OTP Login badge, Address, Order Count). '+ Add Customer' மூலம் நேரடியாகச் சேர்த்தால் Customer App Auto-OTP login உடனே செயல்படும்." },
+          { t: 0, img: "recordings/admin_screens/05_orders.png", title: "5. 🚪 Orders, Multi-Job Tracking & 31-Process Scheduling", desc: "அனைத்து Order-களையும் Branch, Stage (1–8), Status & Search மூலம் பார்க்கலாம். Admin மட்டுமே ஒவ்வொரு Order-க்கும் 31-Process Target தேதிகளையும் Scheduled Notification Alerts-ஐயும் set/edit செய்யலாம்; Multi-Job status & Uploaded Job Sheet-ஐயும் பார்க்கலாம்." },
+          { t: 0, img: "recordings/admin_screens/06_order_pricing.png", title: "6. 💰 Order Price & Quotation Calculator (CFT + Unlock Code)", desc: "Order அளவுகளை auto-load செய்து Regular & பலகை (Plank) CFT, GST 18%, Burma Teak vs நிலம்பூர் தேக்கு ஒப்பீடு, Labour/Carving/Polish கட்டணங்கள், Final Price & Balance உடனே கணக்கிடும். Price Unlock Code பாதுகாப்பு உள்ளது." },
           { t: 0, img: "recordings/admin_screens/07_pricing_settings.png", title: "7. ⚙️ Pricing Settings (Wood CFT & Charges)", desc: "4 tab-கள்: Wood Rates (Regular / Plank Std / Heavy / Jumbo CFT விலை), Charge Presets (Carving, Polish, Pillars, Labour), Cutlist Templates, மற்றும் Quotation Terms." },
-          { t: 0, img: "recordings/admin_screens/08_notifications.png", title: "8. 🔔 Notifications (Red Alerts & Delivery)", desc: "Active Process Red Alerts (>9 PM), Unread, Delivery Reached & 2-Day Pre-Delivery alerts. Sidebar badge 45 வினாடிக்கு ஒருமுறை auto-refresh ஆகும்." },
-          { t: 0, img: "recordings/admin_screens/09_users.png", title: "9. 🔐 Staff & Role Access Management", desc: "Admin, Owner, Sales Team, Production Team login-களை '+ Create Staff Access', Edit, Password Reset, Active/Inactive toggle மற்றும் Delete செய்யலாம்." }
+          { t: 0, img: "recordings/admin_screens/07_pricing_settings.png", title: "8. 🏢 Branch Master (Multi-Branch & Order Prefix)", desc: "புதிய feature: பல Showroom/Branch-களை உருவாக்கி ஒவ்வொரு கிளைக்கும் தனி Branch Code மற்றும் Order ID Prefix (எ.கா. SUW-2026-0001) அமைக்கலாம். Sales Order Form-இல் Branch தேர்வு தானாக இணைக்கப்படும்." },
+          { t: 0, img: "recordings/admin_screens/07_pricing_settings.png", title: "9. 🛠️ Master Settings (Dynamic Fields, Select Masters & AI OCR)", desc: "புதிய feature: Sales Order Form-இன் field label, required/optional, custom fields, dropdown master options (Frame, Thickness, Wood, Polish, Production Place), Gemini AI OCR API Key & Price Unlock Code அனைத்தையும் admin நேரடியாக configure செய்யலாம்." },
+          { t: 0, img: "recordings/admin_screens/09_users.png", title: "10. 🔔 Notifications & 🔐 Staff Role Access", desc: "Active 9 PM Red Alerts, Delivery Reached & 2-Day Pre-Delivery alerts (45 வினாடி auto-refresh) + Admin, Owner, Sales Team, Production Team login உருவாக்கம், Password Reset & Active/Inactive கட்டுப்பாடு." }
         ]
       },
       owner: {
-        title: "👑 Owner App — முழு வணிகக் கண்காணிப்பு & Staff மேலாண்மை",
-        summary: "Owner login (owner@wooden.com) செய்ததும் Dashboard, Orders, Live Production Track, Reports, Role Management ஆகிய 5 tab-களும் கிடைக்கும். எல்லா Order நிலைமை, 9 PM RED ALERT, PDF Print, மற்றும் Staff access-ஐ இங்கிருந்து கட்டுப்படுத்தலாம்.",
+        title: "👑 Owner App — புதிய Bright White UI & முழு வணிகக் கண்காணிப்பு",
+        badge: "New Bright White UI • 5 Tabs",
+        summary: "Owner login (owner@wooden.com) செய்ததும் Bright White Header & Pill-Docked Bottom Navigation உடன் Dashboard, Orders, Track, Reports, Roles ஆகிய 5 tab-களும் கிடைக்கும். Compact 4-Column KPI Strip, Live Filter Counts, Door Thumbnail Preview, Excel Export & Soft-Color Role Management அனைத்தும் ஒரே App-இல்.",
+        highlights: ["✨ Bright White Header & Pill Bottom Nav", "📊 Single-Row 4-Col Soft-Tinted KPI Strip", "🔢 Live Filter Counts & 2×2 Metadata Grid", "📑 Order Table & .xlsx Excel Export", "🎨 Soft Role Avatars & Royal-Blue + Add Staff"],
         video: "recordings/01_owner_app_walkthrough.mp4",
+        renderMockup: renderOwnerMockup,
         chapters: [
-          { t: 0, title: "1. Owner Dashboard & KPIs", desc: "Pending Orders, Delivery Reached, Completed, Total Orders ஆகிய 4 KPI-களும், மேலே 9 PM RED ALERT & 2-Day Delivery Alert banner-களும் உடனுக்குடன் தெரியும்." },
-          { t: 14.6, title: "2. Order Detail, Red Alert & PDF Print", desc: "Order card (#SUW-2026-0001) தொட்டதும் AI Door படம், Customer விவரம், 9 PM தவறிய RED ALERT பட்டியல், Production Member assignment, Customer Copy & Workshop Sheet PDF print எடுக்கலாம்." },
-          { t: 26.6, title: "3. Orders Tab & Filters", desc: "Job ID, Customer பெயர், Mobile வைத்து Search செய்யலாம். All / Red Alert / Pending / Delivery Reached / Completed என filter செய்து பார்க்கலாம்." },
-          { t: 34.2, title: "4. Live Production Tracking", desc: "தயாரிப்பில் உள்ள ஒவ்வொரு Order-இன் 31-process முன்னேற்றம் (%) தெரியும். 'Notify Customer' அழுத்தி WhatsApp-இல் நேரடி update அனுப்பலாம்." },
-          { t: 39.3, title: "5. Live Production Status Sheet", desc: "Job-ஐத் தொட்டதும் Timestamped stage வரலாறு, Workshop Blocker எச்சரிக்கை மற்றும் Production team upload செய்த Progress Photos தெரியும்." },
-          { t: 46.4, title: "6. Reports & Analytics", desc: "Production Stage வாரியாக & மரம் (Wood Species — Burma Teak போன்றவை) வாரியாக Order எண்ணிக்கையும் நிலைமையும் பார்க்கலாம்." },
-          { t: 55.6, title: "7. Role Management (Staff Access)", desc: "Sales & Production Staff-களை Active / Inactive ஆக்கலாம்; 'Add Staff' மூலம் புதிய staff login உருவாக்கலாம்." },
-          { t: 62.7, title: "8. Alerts & Notifications", desc: "அனைத்து Order-களின் Active RED ALERT-கள், Scheduled Process reminders மற்றும் Delivery alerts அனைத்தும் App-க்குள் (30 வினாடி auto-refresh) ஒரே இடத்தில் வரும்." }
+          { t: 0, title: "1. Owner Dashboard — 4-Col Soft-Tinted KPI Strip (Single Row)", desc: "பழைய Dark Brown header நீக்கப்பட்டு Bright White header + மேலே 9 PM RED ALERT & 2-Day Delivery banner-கள்; 2×2 grid-க்குப் பதிலாக ஒரே வரிசையில் 4 soft-tinted KPI card-கள் (Pending Orders, Delivery Reached, Completed, Total Orders) உள்ளதால் scroll இல்லாமலேயே முழு Pending Order Card மேலேயே தெரியும்." },
+          { t: 6.5, title: "2. Pending Order Card — Door Thumbnail, Blue Pill & 2×2 Grid", desc: "Order card-இல் கதவு thumbnail படம் header பக்கத்திலேயே நேர்த்தியாக அமைந்துள்ளது; solid crimson RED ALERT badge, high-contrast royal-blue 'Steps x/31 • Stage' pill, மற்றும் கீழே சுத்தமான 2×2 grid (Order Date, Delivery, Phone, Last Progress) + Production Team pill தெரியும்." },
+          { t: 14.6, title: "3. Order Detail, Red Alert, Process Dates & PDF Print", desc: "Order card தொட்டதும் Zoomable HD AI Door படம், Customer விவரம், 9 PM தவறிய RED ALERT பட்டியல், Workshop Blocker எச்சரிக்கை, Production Assignment & Place, Customer Copy & Workshop Sheet PDF print மற்றும் Read-Only 'View Full Process Dates & Alerts' பார்க்கலாம்." },
+          { t: 26.6, title: "4. Orders & Search — Live Filter Counts & 2×2 Card Grid", desc: "Bright white search bar + soft-blue search button; Filter pill-களில் Live Count தெரியும் — All Orders (n), Red Alert (n), Pending (n), Delivery Reached (n), Completed (n). Card-இல் RED ALERT banner, #JobID, top-right PDF icon, soft-blue phone chip, 2×2 bottom metadata grid & 'Dates Set: x/31' pill உள்ளது." },
+          { t: 34.2, title: "5. Live Production Tracking — Counts, Door Preview & Blue Bar", desc: "Color-coded status filter pill-களில் Live Count (Red Alert, Pending, Delivery Reached, Blockers) + clean white refresh button. Pure white card-இன் வலதுபுறம் Door Thumbnail preview, high-contrast blue progress bar (Process x/31 • %), Job-Wise Status Table மற்றும் 'Notify Customer' WhatsApp button உள்ளது." },
+          { t: 39.3, title: "6. Live Production Status & Workshop Photos Sheet", desc: "Tracking card-ஐத் தொட்டதும் Latest Production Status, Timestamped stage வரலாறு, Workshop Blocker எச்சரிக்கை மற்றும் Production team upload செய்த Progress Photos தெரியும்." },
+          { t: 46.4, title: "7. Reports & History — 4-Metric Strip + Order Table Excel Export", desc: "'Analytics Summary' & 'Order Table & Excel' ஆகிய 2 sub-view-கள்! Analytics-இல் single-row 4-metric strip & crisp blue progress bar-களுடன் Stage / Wood Species drill-down; Order Table-இல் date/status filter செய்து நேரடியாக .xlsx Excel file download செய்யலாம்." },
+          { t: 55.6, title: "8. Role Management — Soft Color Badges & Royal-Blue + Add Staff", desc: "கருப்பு வட்டங்களுக்குப் பதிலாக Soft Indigo (A - Admin), Warm Amber (S - Sales), Emerald Green (P - Production) avatar badge-கள், பச்சை Active/Inactive switch-கள் மற்றும் high-contrast royal-blue '+ Add Staff' button." },
+          { t: 62.7, title: "9. Alerts & Notifications (30s Auto-Refresh)", desc: "Bright white header, 'Mark All' read, Active 9 PM RED ALERT-கள், Due Today (<9 PM) steps, Delivery Reached & 2-Day Watch alerts அனைத்தும் 30 வினாடிக்கு ஒருமுறை auto-refresh ஆகும்." }
         ]
       },
       sales: {
-        title: "💼 Sales Team App — Design Catalog, AI Combiner & Order Creation",
-        summary: "Sales login (sales@wooden.com) செய்ததும் Catalog, AI Mix, Orders, Track ஆகிய 4 tab-கள் கிடைக்கும். ஒவ்வொரு Sales member-க்கும் தாங்கள் create செய்த Order-கள் மற்றும் அந்த Order-களுக்கான In-App Notifications / RED ALERT-கள் மட்டுமே தெரியும்.",
+        title: "💼 Sales Team App — Clean Catalog, AI Mix, OCR Job Sheet & Multi-Job Orders",
+        badge: "New Clean Catalog UI • 4 Tabs",
+        summary: "Sales login (sales@wooden.com) செய்ததும் Bright White Header ('<Name> • Sales Team') & Pill-Docked Bottom Navigation உடன் Catalog, AI Mix, Orders, Track ஆகிய 4 tab-கள் கிடைக்கும். சுத்தமான Catalog grid, 'Customize in AI Mix' நேரடி button, Gemini AI Job Sheet OCR scan, Multi-Job Order Builder மற்றும் PDF Print (A4 / A5 / 80mm).",
+        highlights: ["✨ TRENDING Badge Moved Below Image", "🏷️ Clean Titles (No Repeated Prefix)", "⚡ 'Customize in AI Mix' Button on Cards", "📷 AI Job Sheet OCR Auto-Fill", "📦 Multi-Job Orders + Branch Prefix"],
         video: "recordings/02_sales_app_walkthrough.mp4",
+        renderMockup: renderSalesMockup,
         chapters: [
-          { t: 0, title: "1. Design Catalog", desc: "Door, Wood Frames, Hard Wood categories-இல் உள்ள Trending design-களை Search & Filter செய்து Customer-க்குக் காட்டலாம்." },
-          { t: 8.7, title: "2. AI Design Combiner — 2 Doors தேர்வு", desc: "1 முதல் 5 catalog design-களை தேர்வு செய்யலாம். இங்கே 2 கதவுகளைத் தேர்வு செய்கிறோம்." },
-          { t: 14.4, title: "3. 2 Doors Selected (Frame + Carving)", desc: "Door 1 → 1. Frame Style (நீலம்), Door 2 → 2. Center Carving (ஆரஞ்சு) எனப் பகுதி வாரியாக இணைக்கப்பட்டது." },
-          { t: 21.3, title: "4. Woodwork Specs & Generate Button", desc: "Width, Height, Frame Section, Door Thickness, Burma Teak, Polish Shade உள்ளிட்டு 'Generate Unified Door Design' அழுத்துகிறோம்." },
-          { t: 43.0, title: "5. AI Final Combined Output (HD)", desc: "2 கதவுகளும் (Temple Arch Frame + Twin Elephant Carving) இணைந்து சுத்தமான இறுதி HD கதவு வடிவமைப்பு உருவாகிவிட்டது!" },
-          { t: 47.8, title: "6. Section Details — Style Source Guide", desc: "எந்தப் பகுதி எந்த catalog design-இலிருந்து எடுக்கப்பட்டது என்பதை நிறக் குறியீட்டுடன் காட்டும் வழிகாட்டி." },
-          { t: 55.6, title: "7. Customer & Production Form Filling", desc: "Customer Name (Ramesh), 10-இலக்க Mobile (Customer App OTP-க்கு), Delivery Address (Madurai), Production Member & Place (Bay1) நேரடியாக நிரப்புதல்." },
-          { t: 75.8, title: "8. Form Filled — Ready to Submit", desc: "அனைத்து விவரங்களும், Delivery Date & Priority உடன் 'Submit Order' செய்து Production-க்கு அனுப்பத் தயார்!" },
-          { t: 83.8, title: "9. My Orders Detail — Process Dates & PDF", desc: "Login செய்த Sales member create செய்த Order-கள் மட்டுமே Orders tab-இல் தெரியும். Set Process Dates, Create Alert, Customer Copy & Workshop Sheet எடுக்கலாம்." },
-          { t: 97.2, title: "10. Customer Copy PDF Preview", desc: "Customer பெயர், Mobile, Address, Finalized Door படம் & முழு Woodwork Specifications அடங்கிய Customer Copy PDF — Print / Share செய்யலாம்." },
-          { t: 116.5, title: "11. Workshop Sheet (Production Copy) PDF", desc: "Job ID, Technical Measurements Only (Customer விவரம் மறைக்கப்படும்), 2 Reference Door Photos & Page 2 Style Source Guide!" },
-          { t: 127.7, title: "12. 31-Process Dates & Notifications", desc: "31 Process-களுக்கும் Target தேதி, Notify ON (Assigned Production Team & Owner App) & Note செட் செய்யலாம். Planning தேதி செட் செய்தாலும் Production முதல் process Done செய்யும் வரை Order 'New' queue-லேயே இருக்கும்." },
-          { t: 136.5, title: "13. Live Production Track & WhatsApp", desc: "தாங்கள் create செய்த Order-களின் தயாரிப்பு முன்னேற்றம் & Alerts-ஐ மட்டும் பார்த்து 'Notify Customer' மூலம் WhatsApp update அனுப்பலாம்." }
+          { t: 0, title: "1. Clean Catalog Grid & 'Customize in AI Mix' Shortcut", desc: "Catalog-இல் pinned red alert banner நீக்கப்பட்டு '<Name> • Sales Team' header வைக்கப்பட்டுள்ளது. கதவு படத்தின் மேல் overlap ஆகாமல் TRENDING badge படத்திற்குக் கீழே நகர்த்தப்பட்டுள்ளது; 'Suresh Timbers' repeated prefix நீக்கப்பட்டு 'Pooja Door', 'Main Door' எனத் தெளிவாகத் தெரியும். ஒவ்வொரு card-இலும் உள்ள 'Customize in AI Mix' அழுத்தினால் அந்த design auto-select ஆகி நேராக AI Mix திறக்கும்!" },
+          { t: 8.7, title: "2. AI Design Combiner — 1 முதல் 5 Doors Multi-Mix", desc: "Catalog-இலிருந்து auto-selected அல்லது 1 முதல் 5 design-களை தேர்வு செய்து Frame Style, Center Carving, Top Arch, Side Pillar, Panel Style எனப் பகுதி வாரியாக இணைக்கலாம்." },
+          { t: 14.4, title: "3. AI Job Sheet Scan (OCR) & Multi-Job Order Builder", desc: "புதிய feature: கையால் எழுதிய அல்லது பிரிண்ட் செய்த Job Sheet படம்/PDF upload செய்தால் Gemini AI OCR அளவுகள் & customer details-ஐ auto-fill செய்யும். '+ Add Another Job' மூலம் ஒரே Order-இல் பல கதவு/ஜன்னல் job-களைச் சேர்க்கலாம்." },
+          { t: 21.3, title: "4. Dynamic Woodwork Specs & Generate HD Output", desc: "Admin Master Settings-இல் அமைத்த Dynamic Fields & Select Masters (Width, Height, Frame, Thickness, Wood Species, Polish, Custom Fields) நிரப்பி 'Generate Unified Door Design' அழுத்தினால் சுத்தமான இறுதி HD கதவு வடிவமைப்பு உருவாகும்." },
+          { t: 47.8, title: "5. Style Source Pictorial Guide & Zoom Preview", desc: "எந்தப் பகுதி எந்த catalog design-இலிருந்து எடுக்கப்பட்டது என்பதை நிறக் குறியீட்டுடன் காட்டும் Pictorial Guide மற்றும் HD Zoom popup." },
+          { t: 55.6, title: "6. New/Existing Customer, Branch Prefix & Submit Order", desc: "Existing Customer search/select அல்லது புதிய Customer (Name, 10-இலக்க Mobile for Auto-OTP, Address), Branch selection (Order Prefix), Production Team Member & Place, Delivery Date & Priority நிரப்பி 'Submit Order' செய்து Production-க்கு dispatch செய்யலாம்." },
+          { t: 83.8, title: "7. My Orders — Live Filter Counts & 2×2 Card Layout", desc: "Login செய்த Sales member create செய்த Order-கள் மட்டும் Live Count filter pill-களுடன் (All, Red Alert, Pending, Delivery Reached, Completed), 2×2 metadata grid & Multi-Job Breakdown உடன் தெரியும். (31-Process Dates & Scheduled Alerts-ஐ Admin நிர்வகிப்பார்.)" },
+          { t: 97.2, title: "8. Customer Copy & Workshop Sheet PDF (A4 / A5 / 80mm)", desc: "Customer Copy PDF (Customer விவரம் + HD Door + Multi-Job Specs) மற்றும் Workshop Sheet PDF (Customer விவரம் மறைக்கப்பட்டு Technical Specs + Reference Photos + Pictorial Guide — A4, A5, 80mm Receipt format-களில் Print / Share)." },
+          { t: 136.5, title: "9. Live Production Track & WhatsApp Customer Notify", desc: "Live count filter pills, right-side Door Thumbnail, high-contrast blue progress bar (Process x/31 • %), Job-Wise Status Table மற்றும் 'Notify Customer' மூலம் நேரடி WhatsApp update அனுப்பலாம்." }
         ]
       },
       production: {
-        title: "🔨 Production Team App — Workshop Job Queue (Door Specs Only)",
-        summary: "Production login (production@wooden.com) செய்ததும் தங்களுக்கு assign ஆன Job-கள் மட்டுமே New, In Progress, Red Alert, Completed ஆகிய 4 queue-களில் தெரியும். Workshop privacy-க்காக Customer பெயர், Mobile, விலை அனைத்தும் மறைக்கப்பட்டு Door Specs மட்டுமே தெரியும்.",
+        title: "🔨 Production Team App — Workshop Job Queue (Door Specs Only + Reports)",
+        badge: "Bright White Header • 5 Tabs",
+        summary: "Production login (production@wooden.com) செய்ததும் Bright White Header & 5-Tab Bar (New, In Progress, Red Alert, Completed, Reports) கிடைக்கும். Workshop privacy-க்காக Customer பெயர், Mobile & விலை அனைத்தும் மறைக்கப்பட்டு Door Specs, Multi-Job 31-Process Checklist, Progress Photos மற்றும் Workshop Excel Reports மட்டுமே தெரியும்.",
+        highlights: ["🔒 Door Specs Only (Customer Protected)", "📋 5 Tabs incl. Workshop Reports Excel", "🚨 9 PM Red Alert Auto-Clear on Done", "🧩 Multi-Job & Job-Wise Status Table", "📷 Live Progress Photos Sync"],
         video: "recordings/03_production_app_walkthrough.mp4",
+        renderMockup: renderProductionMockup,
         chapters: [
-          { t: 0, title: "1. Workshop Job Queue (New)", desc: "தங்களுக்குப் புதிதாக assign ஆன job-கள் அனைத்தும் முதலில் New-இல் வரும் (Sales planning dates set செய்திருந்தாலும் முதல் process Done ஆகும் வரை New-லேயே இருக்கும்). மேலே 9 PM RED ALERT & Unread banner-கள் தெரியும்." },
-          { t: 9.8, title: "2. In Progress Jobs", desc: "முதல் process Done செய்தவுடன் job தானாக In Progress-க்கு மாறும். Delivery தேதி & Steps x/31 நிலை இங்கே தெரியும்." },
-          { t: 17.1, title: "3. Job Detail & Red Alert", desc: "9 PM-க்குள் முடியாத process-கள் RED ALERT-ஆகத் தெரியும். 'Done' அழுத்தியவுடன் Owner & அந்த Order-இன் Sales app-களிலும் alert நீங்கும். பிரச்சனை வந்தால் 'Flag Issue' மூலம் Owner-க்குத் தெரிவிக்கலாம்." },
-          { t: 22.0, title: "4. 31-Process Checklist Table", desc: "Customer Name 'Protected' எனப் பாதுகாக்கப்படும். ஒவ்வொரு process-க்கும் Set Date & Done அழுத்தினால் Order Stage தானாக 2 → 7 → 8 (Completed) என முன்னேறும்." },
-          { t: 28.6, title: "5. AI Door Design & Technical Specs", desc: "Final AI Door படம் (zoom செய்யலாம்), Dimensions, Frame Section, Thickness, Wood Species, Polish Shade & Hardware விவரங்கள்." },
-          { t: 35.1, title: "6. Workshop Progress Photos", desc: "Camera / Gallery மூலம் தயாரிப்புப் படங்களை upload செய்தால் Owner, Sales மற்றும் Customer மூவருக்கும் உடனுக்குடன் தெரியும்." },
-          { t: 41.3, title: "7. Red Alert & Completed Queues", desc: "தங்களுக்கு assign ஆன தாமதமான job-களைத் தனியாகப் பார்க்கலாம்; வரி 36 (Delivery Date in Showroom) Done ஆனதும் Completed queue-க்கு மாறும்." },
-          { t: 47.5, title: "8. Search Job by ID", desc: "மேலே உள்ள Search icon அழுத்தி SUW-2026-0001 என Job ID உள்ளிட்டு 'Open Job' அழுத்தினால் தங்களுக்கு assign ஆன அந்த job நேரடியாகத் திறக்கும்." },
-          { t: 54.7, title: "9. Production Alerts & Notifications", desc: "தங்களுக்கு assign ஆன job-களுக்கான Assigned Job, Scheduled Process, 9 PM RED ALERT & Delivery Reminder-கள் மட்டும் App-க்குள் (30 வினாடி auto-refresh) வரும்." }
+          { t: 0, title: "1. Workshop Job Queue (New — Bright White Header)", desc: "புதிதாக assign ஆன job-கள் அனைத்தும் முதலில் New queue-இல் வரும் (Admin planning dates set செய்திருந்தாலும் முதல் process Done ஆகும் வரை New-லேயே இருக்கும்). மேலே 9 PM RED ALERT & Delivery Watch banner-கள் தெரியும்." },
+          { t: 9.8, title: "2. In Progress Jobs & Job-Wise Status Table", desc: "முதல் process Done செய்தவுடன் job தானாக In Progress-க்கு மாறும். Multi-Job order-களில் ஒவ்வொரு job-இன் Pending/Done நிலை Job-Wise Status Table-இல் உடனே தெரியும்." },
+          { t: 17.1, title: "3. Job Detail, 9 PM Red Alert & Flag Issue Blocker", desc: "9 PM-க்குள் முடியாத process-கள் RED ALERT-ஆகத் தெரியும். 'Done' அழுத்தியவுடன் Owner, Admin & Sales app-களிலும் alert தானாக நீங்கும். Workshop பிரச்சனை வந்தால் 'Flag Issue' மூலம் Owner-க்கு உடனே தெரிவிக்கலாம்." },
+          { t: 22.0, title: "4. 31-Process Checklist Table (Stage 1 → 8 Auto-Progress)", desc: "Customer Name 'Protected' எனப் பாதுகாக்கப்படும். ஒவ்வொரு process-க்கும் Set Date & Done அழுத்தினால் Order Stage தானாக 2 → 7 → 8 (Completed) என முன்னேறும்." },
+          { t: 28.6, title: "5. Zoomable AI Door Design, Pictorial Guide & Technical Reprint", desc: "Final AI Door படம் (HD Zoom), Pictorial Style Source Guide, Dimensions, Frame Section, Thickness, Wood Species, Polish, Hardware விவரங்கள் மற்றும் Technical Job Sheet reprint (A4 / A5 / 80mm)." },
+          { t: 35.1, title: "6. Workshop Progress Photos Upload", desc: "Camera / Gallery மூலம் தயாரிப்புப் படங்களை upload செய்தால் Owner, Sales மற்றும் Customer App மூவருக்கும் உடனுக்குடன் live-ஆகத் தெரியும்." },
+          { t: 41.3, title: "7. Production Reports Tab — Door Specs Table & Excel (.xlsx)", desc: "புதிய 5-வது Tab: Date range (Order Date / Delivery Date), Status filter & Search மூலம் workshop job table பார்த்து நேரடியாக .xlsx Excel Report export செய்யலாம் (Customer விவரம் மறைக்கப்படும்)." },
+          { t: 47.5, title: "8. Search Job by ID & Production Notifications", desc: "மேலே உள்ள Search icon மூலம் Job ID (எ.கா. SUW-2026-0001) நேரடியாகத் திறக்கலாம்; Notification bell-இல் Assigned Jobs, Scheduled Process, 9 PM Red Alerts & Delivery reminders 30 வினாடி auto-refresh ஆகும்." }
         ]
       },
       customer: {
         title: "🏠 Customer App ('Suresh Timbers') — Mobile Auto-OTP & Live Tracking",
-        summary: "Sales team Order போடும்போது பதிவு செய்த Mobile number-ஐ வைத்து Customer Auto-OTP மூலம் login செய்வார். தமது கதவின் AI design, 31-process live timeline, specs, workshop photos & warranty விவரங்களை நேரடியாகப் பார்க்கலாம்.",
+        badge: "Customer Mobile App",
+        summary: "Sales team Order போடும்போது (அல்லது Admin Customers-இல்) பதிவு செய்த 10-இலக்க Mobile number-ஐ வைத்து Customer Auto-OTP மூலம் login செய்வார். தமது கதவின் Finalized AI Design, 31-Process Live Timeline, Specifications, Workshop Progress Photos & 25-Year Warranty விவரங்களை நேரடியாகப் பார்க்கலாம்.",
+        highlights: ["📱 Mobile Auto-OTP Login", "🚪 Finalized AI Door HD Preview", "📅 31-Process Live Timeline", "📷 Real Workshop Progress Photos", "🏆 ISO / FSC / 25-Year Warranty"],
         video: "recordings/04_customer_app_walkthrough.mp4",
+        renderMockup: renderCustomerMockup,
         chapters: [
-          { t: 0, title: "1. Customer Dashboard & Live Order", desc: "Mobile Auto-OTP login ஆனதும் Welcome, Orders / In Craft / Ready filter card-கள் மற்றும் Live Order Tracking card (SUW-2026-0001 • 5/31 • 16%) தெரியும்." },
-          { t: 11.1, title: "2. Order Tracking — Finalized Door & Progress", desc: "Order-ஐத் தொட்டதும் Finalized AI Door படமும் Latest Process Status (5/31 Processes Done • 16%) முன்னேற்றமும் தெரியும்." },
-          { t: 15.9, title: "3. Live Process Timeline", desc: "ஒவ்வொரு process-க்கும் Planned தேதி, Actual முடிந்த தேதி & Updated தேதி வெளிப்படையாகத் தெரியும்." },
-          { t: 20.3, title: "4. Door & Woodwork Specifications", desc: "Category, Dimensions (42\"×84\"), Burma Teak, Polish Shade, Frame Section, Thickness, Leaf Type & Hardware விவரங்கள்." },
-          { t: 24.5, title: "5. Workshop Progress Photos", desc: "Workshop-இல் Production team upload செய்யும் உண்மையான தயாரிப்புப் படங்களை Customer நேரடியாகப் பார்க்கலாம்." },
-          { t: 31.2, title: "6. Signature Royal Creations & Certifications", desc: "Suresh Timbers-இன் Royal Door Showcase, ISO 9001, FSC, PEFC & 25-Year Written Warranty விவரங்கள்." }
+          { t: 0, title: "1. Mobile Auto-OTP & Customer Dashboard", desc: "Mobile Auto-OTP login ஆனதும் Welcome banner, All Orders / In Craft / Ready filter summary card-கள் மற்றும் Live Order Tracking card (Job ID, Steps x/31, %) உடனே தெரியும்." },
+          { t: 11.1, title: "2. Order Tracking — Finalized Door & Live Progress", desc: "Order-ஐத் தொட்டதும் Finalized AI Door படமும் Latest Process Status (எ.கா. 5/31 Processes Done • 16%) முன்னேற்றமும் தெளிவாகத் தெரியும்." },
+          { t: 15.9, title: "3. 31-Process Live Timeline (Planned / Actual / Updated)", desc: "ஒவ்வொரு process-க்கும் Planned தேதி, Actual முடிந்த தேதி & Updated தேதி வெளிப்படையாகத் தெரியும்." },
+          { t: 20.3, title: "4. Door & Woodwork Specifications", desc: "Category, Dimensions (42\"×84\"), Burma Teak, Polish Shade, Frame Section, Thickness, Leaf Type & Hardware விவரங்கள் அனைத்தும் ஒரே இடத்தில்." },
+          { t: 24.5, title: "5. Workshop Progress Photos", desc: "Workshop-இல் Production team upload செய்யும் உண்மையான தயாரிப்புப் படங்களை Customer நேரடியாகப் பார்த்து நம்பிக்கையுடன் கண்காணிக்கலாம்." },
+          { t: 31.2, title: "6. Signature Royal Creations & Certifications", desc: "Suresh Timbers-இன் Royal Door Showcase, ISO 9001, FSC, PEFC சான்றிதழ்கள் & 25-Year Written Warranty விவரங்கள்." }
         ]
       }
     };
@@ -380,15 +1436,19 @@
     const TAB_ORDER = ["admin", "owner", "sales", "production", "customer"];
     const VIDEO_ORDER = ["owner", "sales", "production", "customer"];
     let currentKey = "owner";
-    let currentSlideIdx = 0;
+    let currentStepIdx = 0;
+    let mediaMode = "ui"; // "ui" | "media"
     let slideTimer = null;
     let playAll = false;
+
+    const liveUiScreen = document.getElementById("liveUiScreen");
     const video = document.getElementById("videoPlayer");
     const screenImg = document.getElementById("screenImg");
     const mediaFrame = document.getElementById("mediaFrame");
     const mainGrid = document.getElementById("mainGrid");
     const slideControls = document.getElementById("slideControls");
     const captionText = document.getElementById("captionText");
+    const captionTag = document.getElementById("captionTag");
 
     function fmtTime(sec) {
       const m = Math.floor(sec / 60);
@@ -402,21 +1462,76 @@
       if (btn) { btn.textContent = "▶ Auto-Play Screens"; btn.classList.remove("active"); }
     }
 
-    function showSlide(idx) {
-      const chs = APPS[currentKey].chapters;
-      currentSlideIdx = (idx + chs.length) % chs.length;
-      const ch = chs[currentSlideIdx];
-      document.querySelectorAll(".chapter").forEach((el, i) => el.classList.toggle("active", i === currentSlideIdx));
+    function setMediaMode(mode, autoPlayVideo = false) {
+      mediaMode = mode;
+      document.getElementById("modeUiBtn").classList.toggle("active", mode === "ui");
+      document.getElementById("modeMediaBtn").classList.toggle("active", mode === "media");
+      syncMediaDisplay(autoPlayVideo);
+    }
+
+    function syncMediaDisplay(autoPlayVideo = false) {
+      const app = APPS[currentKey];
+      const ch = app.chapters[currentStepIdx] || app.chapters[0];
+      const isDesktop = !app.video;
+      mainGrid.classList.toggle("desktop-mode", isDesktop);
+      mediaFrame.classList.toggle("desktop-frame", isDesktop);
+
+      if (mediaMode === "ui") {
+        stopAutoSlide();
+        video.pause();
+        video.style.display = "none";
+        screenImg.style.display = "none";
+        slideControls.style.display = "none";
+        liveUiScreen.style.display = "flex";
+        liveUiScreen.innerHTML = app.renderMockup(currentStepIdx);
+        captionTag.textContent = "புதிய UI Live Preview";
+      } else {
+        liveUiScreen.style.display = "none";
+        if (app.video) {
+          slideControls.style.display = "none";
+          screenImg.style.display = "none";
+          video.style.display = "block";
+          if (!video.src || !video.src.endsWith(app.video)) {
+            video.src = app.video;
+            video.load();
+          }
+          captionTag.textContent = "Walkthrough Video";
+          if (autoPlayVideo) {
+            video.currentTime = ch.t || 0;
+            video.play().catch(() => {});
+          }
+        } else {
+          video.pause();
+          video.style.display = "none";
+          slideControls.style.display = "flex";
+          if (ch.img) {
+            screenImg.src = ch.img;
+            screenImg.style.display = "block";
+          }
+          captionTag.textContent = `Admin Screen ${currentStepIdx + 1}/${app.chapters.length}`;
+        }
+      }
       captionText.textContent = ch.title + " — " + ch.desc;
-      if (ch.img) {
+    }
+
+    function highlightStep(idx) {
+      const chs = APPS[currentKey].chapters;
+      currentStepIdx = (idx + chs.length) % chs.length;
+      document.querySelectorAll(".chapter").forEach((el, i) => {
+        el.classList.toggle("active", i === currentStepIdx);
+      });
+      const ch = chs[currentStepIdx];
+      captionText.textContent = ch.title + " — " + ch.desc;
+      if (mediaMode === "ui") {
+        liveUiScreen.innerHTML = APPS[currentKey].renderMockup(currentStepIdx);
+      } else if (!APPS[currentKey].video && ch.img) {
         screenImg.src = ch.img;
         screenImg.style.display = "block";
+        captionTag.textContent = `Admin Screen ${currentStepIdx + 1}/${chs.length}`;
       }
     }
 
-    function stepSlide(delta) {
-      showSlide(currentSlideIdx + delta);
-    }
+    function stepSlide(delta) { highlightStep(currentStepIdx + delta); }
 
     function toggleAutoSlide() {
       const btn = document.getElementById("autoSlideBtn");
@@ -434,25 +1549,24 @@
       document.getElementById("lightboxImg").src = screenImg.src;
       document.getElementById("lightbox").classList.add("open");
     }
-    function closeLightbox() {
-      document.getElementById("lightbox").classList.remove("open");
-    }
+    function closeLightbox() { document.getElementById("lightbox").classList.remove("open"); }
 
     function selectApp(key, autoPlay = false) {
       stopAutoSlide();
       currentKey = key;
-      currentSlideIdx = 0;
+      currentStepIdx = 0;
       const app = APPS[key];
-      const isDesktop = !app.video;
-      mainGrid.classList.toggle("desktop-mode", isDesktop);
-      mediaFrame.classList.toggle("desktop-frame", isDesktop);
-      slideControls.style.display = isDesktop ? "flex" : "none";
 
       document.querySelectorAll(".tab-btn").forEach((b, idx) => {
         b.classList.toggle("active", TAB_ORDER[idx] === key);
       });
+
       document.getElementById("appTitle").textContent = app.title;
+      document.getElementById("appBadge").textContent = app.badge;
       document.getElementById("appSummary").textContent = app.summary;
+
+      const hl = document.getElementById("appHighlights");
+      hl.innerHTML = app.highlights.map((h) => `<span class="highlight-chip">${h}</span>`).join("");
 
       const list = document.getElementById("chapterList");
       list.innerHTML = "";
@@ -463,50 +1577,54 @@
         div.innerHTML = `
           <div class="chapter-head">
             <div class="chapter-title">${ch.title}</div>
-            <div class="chapter-time">${app.video ? fmtTime(ch.t) : "Screen " + (i + 1) + "/9"}</div>
+            <div class="chapter-time">${app.video ? fmtTime(ch.t) : "Step " + (i + 1) + "/" + app.chapters.length}</div>
           </div>
           <div class="chapter-desc">${ch.desc}</div>
         `;
         div.onclick = () => {
-          if (app.video) {
+          highlightStep(i);
+          if (mediaMode === "media" && app.video) {
             video.currentTime = ch.t;
-            video.play();
-          } else {
-            showSlide(i);
+            video.play().catch(() => {});
           }
         };
         list.appendChild(div);
       });
 
-      captionText.textContent = app.chapters[0].title + " — " + app.chapters[0].desc;
+      if (autoPlay && app.video) {
+        mediaMode = "media";
+        document.getElementById("modeUiBtn").classList.remove("active");
+        document.getElementById("modeMediaBtn").classList.add("active");
+      }
+
       if (app.video) {
-        screenImg.style.display = "none";
-        video.style.display = "block";
         video.src = app.video;
         video.load();
-        if (autoPlay) video.play().catch(() => {});
       } else {
         video.pause();
         video.removeAttribute("src");
         video.load();
-        video.style.display = "none";
-        showSlide(0);
       }
+
+      syncMediaDisplay(autoPlay);
     }
 
     video.addEventListener("timeupdate", () => {
-      if (!APPS[currentKey].video) return;
+      if (mediaMode !== "media" || !APPS[currentKey].video) return;
       const chs = APPS[currentKey].chapters;
       const cur = video.currentTime;
       let activeIdx = 0;
       for (let i = 0; i < chs.length; i++) {
         if (cur >= chs[i].t - 0.3) activeIdx = i;
       }
-      chs.forEach((_, i) => {
-        const el = document.getElementById("ch-" + i);
-        if (el) el.classList.toggle("active", i === activeIdx);
-      });
-      captionText.textContent = chs[activeIdx].title + " — " + chs[activeIdx].desc;
+      if (activeIdx !== currentStepIdx) {
+        currentStepIdx = activeIdx;
+        chs.forEach((_, i) => {
+          const el = document.getElementById("ch-" + i);
+          if (el) el.classList.toggle("active", i === activeIdx);
+        });
+        captionText.textContent = chs[activeIdx].title + " — " + chs[activeIdx].desc;
+      }
     });
 
     video.addEventListener("ended", () => {
@@ -516,13 +1634,17 @@
         selectApp(VIDEO_ORDER[nextIdx], true);
       } else {
         playAll = false;
-        document.getElementById("playAllBtn").textContent = "▶ Play All 4 Videos";
+        const btn = document.getElementById("playAllBtn");
+        btn.textContent = "▶ Play All 4 Videos";
+        btn.classList.remove("playing");
       }
     });
 
     function togglePlayAll() {
       playAll = !playAll;
-      document.getElementById("playAllBtn").textContent = playAll ? "⏹ Stop Play All" : "▶ Play All 4 Videos";
+      const btn = document.getElementById("playAllBtn");
+      btn.textContent = playAll ? "⏹ Stop Play All" : "▶ Play All 4 Videos";
+      btn.classList.toggle("playing", playAll);
       if (playAll) selectApp("owner", true);
     }
 
