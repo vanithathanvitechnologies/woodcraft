@@ -74,6 +74,7 @@ export default function MasterSettingsPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const [fallbackNotice, setFallbackNotice] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
 
   // Branches state
@@ -105,6 +106,7 @@ export default function MasterSettingsPage() {
   async function loadAll() {
     setLoading(true);
     setError('');
+    setFallbackNotice('');
     try {
       const data = await apiRequest('/master-settings?include_inactive=true');
       const s = data?.settings || {};
@@ -157,8 +159,8 @@ export default function MasterSettingsPage() {
         ]);
         setSelectMasters(mergedMasters);
         setFormFields(mergedFields);
-        setError(
-          `Backend server at live API returned "${err.message || 'Route not found'}". Showing existing WoodCraft defaults & live server categories/woods below — upload updated php_api/ files to cPanel & run migrate_updates.sql to save changes.`
+        setFallbackNotice(
+          `Preview mode (${err.message || 'Route not found'} on live API): Existing WoodCraft defaults & live server categories/woods are loaded below. Upload updated php_api/ files to ttbilling.in/woodcraft/api and run migrate_updates.sql in phpMyAdmin to enable saving to database.`
         );
       } catch {
         setError(err.message || 'Failed to load master settings');
@@ -465,9 +467,16 @@ export default function MasterSettingsPage() {
       const s = res?.settings || {};
       setFormFields(s.order_form_fields || []);
       setSelectMasters(s.select_masters || {});
+      setFallbackNotice('');
       setSuccessMsg('Order Form labels and Select Box values reset to defaults.');
     } catch (err) {
-      setError(err.message || 'Failed to reset master settings');
+      if (String(err?.message || '').toLowerCase().includes('route not found')) {
+        setFormFields(FALLBACK_ORDER_FIELDS);
+        setSelectMasters(FALLBACK_SELECT_MASTERS);
+        setSuccessMsg('Reset to default Order Form labels and Select Box values in preview. Upload updated php_api/ to ttbilling.in/woodcraft/api to persist.');
+      } else {
+        setError(err.message || 'Failed to reset master settings');
+      }
     } finally {
       setSaving(false);
     }
@@ -494,6 +503,21 @@ export default function MasterSettingsPage() {
       </div>
 
       {error && <div className="alert-error">{error}</div>}
+      {fallbackNotice && (
+        <div
+          style={{
+            marginBottom: 14,
+            padding: '11px 14px',
+            borderRadius: 10,
+            background: '#fff8e6',
+            border: '1px solid #ebd29b',
+            color: '#6b4200',
+            fontSize: 13.5,
+          }}
+        >
+          <strong>ℹ️ Backend Upload Pending:</strong> {fallbackNotice}
+        </div>
+      )}
       {successMsg && <div className="alert-success">{successMsg}</div>}
 
       <div className="pricing-tabs">
