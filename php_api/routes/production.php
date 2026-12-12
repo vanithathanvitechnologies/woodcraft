@@ -341,12 +341,64 @@ function handleProductionRoutes(string $method, array $segments): void {
             jsonResponse(['success' => false, 'message' => 'Invalid status (use pending or completed)'], 400);
         }
 
-        $jobStmt = $pdo->prepare(
-            'SELECT id FROM order_jobs WHERE id = ? AND order_id = ? LIMIT 1'
-        );
-        $jobStmt->execute([$jobItemId, $id]);
-        if (!$jobStmt->fetch()) {
-            jsonResponse(['success' => false, 'message' => 'Order job not found'], 404);
+        if ($jobItemId <= 0) {
+            $existingStmt = $pdo->prepare('SELECT id FROM order_jobs WHERE order_id = ? LIMIT 1');
+            $existingStmt->execute([$id]);
+            if ($existingStmt->fetch()) {
+                jsonResponse(['success' => false, 'message' => 'Order job not found'], 404);
+            }
+
+            $legacyStmt = $pdo->prepare(
+                'SELECT id, job_id, woodwork_category, width_inches, height_inches, frame_section,
+                        door_thickness, leaf_type, wood_species, carving_pattern, polish_shade,
+                        hardware, quantity, custom_notes, workshop_notes, custom_fields_json,
+                        reference_design_ids, reference_elements, ai_output_image_url
+                 FROM orders WHERE id = ? LIMIT 1'
+            );
+            $legacyStmt->execute([$id]);
+            $legacyOrder = $legacyStmt->fetch();
+            if (!$legacyOrder) {
+                jsonResponse(['success' => false, 'message' => 'Order not found'], 404);
+            }
+
+            $pdo->prepare(
+                'INSERT INTO order_jobs (
+                    order_id, job_index, job_code, woodwork_category, width_inches, height_inches,
+                    frame_section, door_thickness, leaf_type, wood_species, carving_pattern,
+                    polish_shade, hardware, quantity, job_status, custom_notes, workshop_notes,
+                    custom_fields_json, reference_design_ids, reference_elements, ai_output_image_url
+                 ) VALUES (?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+            )->execute([
+                (int)$legacyOrder['id'],
+                (string)$legacyOrder['job_id'],
+                (string)$legacyOrder['woodwork_category'],
+                $legacyOrder['width_inches'],
+                $legacyOrder['height_inches'],
+                (string)$legacyOrder['frame_section'],
+                (string)$legacyOrder['door_thickness'],
+                (string)$legacyOrder['leaf_type'],
+                (string)$legacyOrder['wood_species'],
+                $legacyOrder['carving_pattern'],
+                (string)$legacyOrder['polish_shade'],
+                $legacyOrder['hardware'],
+                (int)$legacyOrder['quantity'],
+                $status,
+                $legacyOrder['custom_notes'],
+                $legacyOrder['workshop_notes'],
+                $legacyOrder['custom_fields_json'],
+                $legacyOrder['reference_design_ids'],
+                $legacyOrder['reference_elements'],
+                $legacyOrder['ai_output_image_url'],
+            ]);
+            $jobItemId = (int)$pdo->lastInsertId();
+        } else {
+            $jobStmt = $pdo->prepare(
+                'SELECT id FROM order_jobs WHERE id = ? AND order_id = ? LIMIT 1'
+            );
+            $jobStmt->execute([$jobItemId, $id]);
+            if (!$jobStmt->fetch()) {
+                jsonResponse(['success' => false, 'message' => 'Order job not found'], 404);
+            }
         }
 
         $pdo->prepare(

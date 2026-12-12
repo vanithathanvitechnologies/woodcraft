@@ -246,19 +246,19 @@ class _CustomerOrdersTabState extends State<CustomerOrdersTab> {
                               const SizedBox(width: 8),
                               _JobStatusPicker(
                                 initialStatus: (j['job_status'] ?? 'pending').toString(),
-                                enabled: canUpdateJobStatus && jobItemId != null,
+                                enabled: canUpdateJobStatus,
                                 onChanged: (status) async {
-                                  if (jobItemId == null) {
-                                    throw StateError('This job does not have a saved job record.');
-                                  }
                                   final result = await ApiService.instance.patch(
-                                    '/production/jobs/$orderId/items/$jobItemId/status',
+                                    '/production/jobs/$orderId/items/${jobItemId ?? 0}/status',
                                     {'status': status},
                                   );
                                   final updated = result['job'];
-                                  j['job_status'] = updated is Map
-                                      ? (updated['job_status'] ?? status).toString()
-                                      : status;
+                                  if (updated is Map) {
+                                    j['id'] = updated['id'] ?? jobItemId;
+                                    j['job_status'] = (updated['job_status'] ?? status).toString();
+                                  } else {
+                                    j['job_status'] = status;
+                                  }
                                 },
                               ),
                             ],
