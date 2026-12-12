@@ -873,7 +873,8 @@ function handleOrdersRoutes(string $method, array $segments): void {
         $jobsMap = getOrderJobsMapPhp($pdo, $orderIds, false);
         $jobProgMap = function_exists('getOrderJobsProgressSummaryMapPhp') ? getOrderJobsProgressSummaryMapPhp($pdo, $orderIds) : [];
         $trackablePerJob = count(TRACKABLE_PROCESS_STEPS);
-        $defaultFirstStep = '#' . array_key_first(TRACKABLE_PROCESS_STEPS) . ' ' . reset(TRACKABLE_PROCESS_STEPS);
+        $firstStepKey = array_key_first(TRACKABLE_PROCESS_STEPS);
+        $defaultFirstStep = '#' . $firstStepKey . ' ' . TRACKABLE_PROCESS_STEPS[$firstStepKey];
         $redAlertOnly = ($_GET['red_alert_only'] ?? '') === 'true';
 
         $today = date('Y-m-d');

@@ -202,7 +202,8 @@ function handleProductionRoutes(string $method, array $segments): void {
             }
             $r['job_count'] = count($r['jobs']);
             $jobCountForOrder = $r['job_count'];
-            $defaultFirstStep = '#' . array_key_first(TRACKABLE_PROCESS_STEPS) . ' ' . reset(TRACKABLE_PROCESS_STEPS);
+            $firstStepKey = array_key_first(TRACKABLE_PROCESS_STEPS);
+            $defaultFirstStep = '#' . $firstStepKey . ' ' . TRACKABLE_PROCESS_STEPS[$firstStepKey];
             foreach ($r['jobs'] as $jIdx => &$ji) {
                 $jiId = (int)($ji['id'] ?? 0);
                 $jp = $jobProgMap[$oid][$jiId] ?? ($jobCountForOrder === 1 ? ($jobProgMap[$oid][0] ?? null) : null);
