@@ -18,6 +18,8 @@ const STAGES = [
 export default function OrdersPage() {
   const [searchParams] = useSearchParams();
   const [orders, setOrders] = useState([]);
+  const [branches, setBranches] = useState([]);
+  const [branchFilter, setBranchFilter] = useState('all');
   const [prodTeam, setProdTeam] = useState([]);
   const [search, setSearch] = useState(() => searchParams.get('search') || '');
   const [stage, setStage] = useState('all');
@@ -70,6 +72,15 @@ export default function OrdersPage() {
     }
   }
 
+  async function loadBranches() {
+    try {
+      const data = await apiRequest('/branches?include_inactive=true');
+      setBranches(data.branches || []);
+    } catch {
+      // Ignore if unavailable on older backend
+    }
+  }
+
   async function loadOrders() {
     setLoading(true);
     setError('');
@@ -77,6 +88,7 @@ export default function OrdersPage() {
       const qs = new URLSearchParams();
       if (search.trim()) qs.set('search', search.trim());
       if (stage !== 'all') qs.set('stage', stage);
+      if (branchFilter !== 'all') qs.set('branch_id', branchFilter);
       if (statusView === 'pending') qs.set('pending_only', 'true');
       if (statusView === 'due_reached') qs.set('due_reached_only', 'true');
       const data = await apiRequest(`/orders?${qs.toString()}`);
@@ -90,11 +102,12 @@ export default function OrdersPage() {
 
   useEffect(() => {
     loadProductionTeam();
+    loadBranches();
   }, []);
 
   useEffect(() => {
     loadOrders();
-  }, [stage, statusView]);
+  }, [stage, statusView, branchFilter]);
 
   async function openOrderDetail(id, initialTab = 'specs') {
     setDetailLoading(true);
@@ -1064,6 +1077,16 @@ export default function OrdersPage() {
               <option key={s} value={idx + 1}>{idx + 1}. {s}</option>
             ))}
           </select>
+          {branches.length > 0 && (
+            <select className="select" value={branchFilter} onChange={(e) => setBranchFilter(e.target.value)}>
+              <option value="all">All Branches ({branches.length})</option>
+              {branches.map((b) => (
+                <option key={b.id} value={String(b.id)}>
+                  {b.name} ({b.order_prefix})
+                </option>
+              ))}
+            </select>
+          )}
           <button className="btn btn-outline" onClick={loadOrders}>Filter</button>
         </div>
 

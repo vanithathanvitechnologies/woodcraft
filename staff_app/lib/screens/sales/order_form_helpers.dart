@@ -145,6 +145,18 @@ class OrderFormHelpers {
       'display_order': 120,
     },
     {
+      'field_key': 'branch_id',
+      'label': 'Branch & Order ID Prefix',
+      'section': 'order',
+      'field_type': 'select',
+      'select_key': 'branches',
+      'required': true,
+      'enabled': true,
+      'show_in_workshop': true,
+      'is_custom': false,
+      'display_order': 205,
+    },
+    {
       'field_key': 'production_place',
       'label': 'Production Place (Optional)',
       'section': 'order',

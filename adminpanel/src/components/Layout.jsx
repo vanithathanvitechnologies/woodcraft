@@ -57,6 +57,9 @@ export default function Layout({ user, onLogout, children }) {
           <NavLink to="/pricing-settings" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
             <span>⚙️</span> Pricing Settings
           </NavLink>
+          <NavLink to="/branches" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
+            <span>🏢</span> Branch Master
+          </NavLink>
           <NavLink to="/master-settings" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
             <span>🛠️</span> Master Settings
           </NavLink>

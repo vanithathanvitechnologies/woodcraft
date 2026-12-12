@@ -22,9 +22,13 @@ const FIELD_TYPES = [
 
 const EMPTY_BRANCH_FORM = {
   name: '',
+  branch_code: '',
   order_prefix: '',
+  city: '',
   address: '',
   phone: '',
+  manager_name: '',
+  email: '',
   sort_order: '',
   is_active: true,
 };
@@ -66,11 +70,12 @@ const FALLBACK_ORDER_FIELDS = [
   { field_key: 'custom_notes', label: 'Custom / Workshop Notes', field_type: 'textarea', options_key: '', options: [], default_value: '', is_required: false, is_active: true, is_system: true, scope: 'job', show_in_workshop: true, sort_order: 12 },
   { field_key: 'priority', label: 'Priority', field_type: 'select', options_key: 'priorities', options: FALLBACK_SELECT_MASTERS.priorities, default_value: 'Normal', is_required: true, is_active: true, is_system: true, scope: 'order', show_in_workshop: true, sort_order: 13 },
   { field_key: 'production_place', label: 'Production Place (Optional)', field_type: 'text', options_key: 'production_places', options: FALLBACK_SELECT_MASTERS.production_places, default_value: '', is_required: false, is_active: true, is_system: true, scope: 'order', show_in_workshop: true, sort_order: 14 },
+  { field_key: 'branch_id', label: 'Branch & Order ID Prefix', field_type: 'select', options_key: 'branches', options: ['Main Branch'], default_value: 'Main Branch', is_required: true, is_active: true, is_system: true, scope: 'order', show_in_workshop: true, sort_order: 15 },
 ];
 
-export default function MasterSettingsPage() {
+export default function MasterSettingsPage({ initialTab = 'branches' }) {
   const navigate = useNavigate();
-  const [activeTab, setActiveTab] = useState('branches'); // branches | labels | selects | ocr
+  const [activeTab, setActiveTab] = useState(initialTab); // branches | labels | selects | ocr
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -155,7 +160,20 @@ export default function MasterSettingsPage() {
         });
 
         setBranches([
-          { id: 1, name: 'Main Branch', order_prefix: 'SUW', address: '', phone: '', is_active: 1, sort_order: 1, order_count: 0 },
+          {
+            id: 1,
+            name: 'Main Branch',
+            branch_code: 'MAIN',
+            order_prefix: 'SUW',
+            city: '',
+            address: '',
+            phone: '',
+            manager_name: '',
+            email: '',
+            is_active: 1,
+            sort_order: 1,
+            order_count: 0,
+          },
         ]);
         setSelectMasters(mergedMasters);
         setFormFields(mergedFields);
@@ -169,6 +187,10 @@ export default function MasterSettingsPage() {
       setLoading(false);
     }
   }
+
+  useEffect(() => {
+    if (initialTab) setActiveTab(initialTab);
+  }, [initialTab]);
 
   useEffect(() => {
     loadAll();
@@ -189,9 +211,13 @@ export default function MasterSettingsPage() {
     setEditingBranch(b);
     setBranchForm({
       name: b.name || '',
+      branch_code: b.branch_code || '',
       order_prefix: b.order_prefix || '',
+      city: b.city || '',
       address: b.address || '',
       phone: b.phone || '',
+      manager_name: b.manager_name || '',
+      email: b.email || '',
       sort_order: String(b.sort_order ?? 1),
       is_active: Boolean(Number(b.is_active)),
     });
@@ -207,9 +233,13 @@ export default function MasterSettingsPage() {
     try {
       const payload = {
         name: branchForm.name.trim(),
+        branch_code: branchForm.branch_code.trim().toUpperCase(),
         order_prefix: branchForm.order_prefix.trim().toUpperCase(),
+        city: branchForm.city.trim(),
         address: branchForm.address.trim(),
         phone: branchForm.phone.trim(),
+        manager_name: branchForm.manager_name.trim(),
+        email: branchForm.email.trim(),
         sort_order: branchForm.sort_order === '' ? undefined : Number(branchForm.sort_order) || 1,
         is_active: branchForm.is_active,
       };
@@ -229,7 +259,12 @@ export default function MasterSettingsPage() {
       setShowBranchModal(false);
       await loadAll();
     } catch (err) {
-      setError(err.message);
+      const msg = String(err.message || '');
+      if (msg.toLowerCase().includes('route not found')) {
+        setError('Live server has not been updated yet (/branches route not found). Upload updated php_api/ files to ttbilling.in/woodcraft/api to save unlimited branches to database.');
+      } else {
+        setError(msg);
+      }
     } finally {
       setBranchSaving(false);
     }
@@ -562,8 +597,8 @@ export default function MasterSettingsPage() {
             <div className="card">
               <div className="pricing-card-head">
                 <div>
-                  <h3>Branches &amp; Per-Branch Order ID Prefix</h3>
-                  <p>Sales Team selects a Branch when placing an order; Order IDs are automatically generated using that Branch&apos;s prefix.</p>
+                  <h3>Branch Master &amp; Per-Branch Order ID Prefix</h3>
+                  <p>Add any number of branches with branch details below. Active branches automatically populate the Branch Select Box on the Sales App Order Form and generate Order IDs using each branch&apos;s prefix.</p>
                 </div>
                 <button type="button" className="btn btn-primary" onClick={openCreateBranch}>
                   + Add Branch
@@ -574,20 +609,21 @@ export default function MasterSettingsPage() {
                 <table>
                   <thead>
                     <tr>
-                      <th style={{ width: 70 }}>Order</th>
-                      <th>Branch Name</th>
-                      <th style={{ width: 140 }}>Order ID Prefix</th>
-                      <th style={{ width: 170 }}>Sample Order ID</th>
-                      <th>Address / Phone</th>
-                      <th style={{ width: 95 }}>Orders</th>
-                      <th style={{ width: 100 }}>Status</th>
-                      <th style={{ width: 220 }}>Actions</th>
+                      <th style={{ width: 64 }}>Order</th>
+                      <th>Branch Name &amp; Code</th>
+                      <th style={{ width: 130 }}>Order ID Prefix</th>
+                      <th style={{ width: 165 }}>Sample Order ID</th>
+                      <th>City / Address</th>
+                      <th>Manager / Contact</th>
+                      <th style={{ width: 80 }}>Orders</th>
+                      <th style={{ width: 90 }}>Status</th>
+                      <th style={{ width: 210 }}>Actions</th>
                     </tr>
                   </thead>
                   <tbody>
                     {branches.length === 0 ? (
                       <tr>
-                        <td colSpan={8} style={{ textAlign: 'center', padding: 24, color: 'var(--muted)' }}>
+                        <td colSpan={9} style={{ textAlign: 'center', padding: 24, color: 'var(--muted)' }}>
                           No branches configured yet. Click &ldquo;+ Add Branch&rdquo; to create one.
                         </td>
                       </tr>
@@ -597,7 +633,14 @@ export default function MasterSettingsPage() {
                         return (
                           <tr key={b.id}>
                             <td style={{ fontWeight: 700, color: 'var(--wood-primary)' }}>#{b.sort_order}</td>
-                            <td style={{ fontWeight: 700 }}>{b.name}</td>
+                            <td>
+                              <div style={{ fontWeight: 700 }}>{b.name}</div>
+                              {b.branch_code && (
+                                <div style={{ fontSize: 11.5, color: 'var(--muted)', fontFamily: 'Consolas, monospace' }}>
+                                  Code: {b.branch_code}
+                                </div>
+                              )}
+                            </td>
                             <td>
                               <span
                                 style={{
@@ -618,8 +661,14 @@ export default function MasterSettingsPage() {
                               {b.order_prefix}-{yearNow}-0001
                             </td>
                             <td style={{ fontSize: 12.5, color: 'var(--muted)' }}>
-                              <div>{b.address || '—'}</div>
+                              {b.city && <div style={{ fontWeight: 600, color: 'var(--text)' }}>{b.city}</div>}
+                              <div>{b.address || (b.city ? '' : '—')}</div>
+                            </td>
+                            <td style={{ fontSize: 12.5, color: 'var(--muted)' }}>
+                              {b.manager_name && <div style={{ fontWeight: 600, color: 'var(--text)' }}>{b.manager_name}</div>}
                               {b.phone && <div>{b.phone}</div>}
+                              {b.email && <div>{b.email}</div>}
+                              {!b.manager_name && !b.phone && !b.email && '—'}
                             </td>
                             <td style={{ fontWeight: 700 }}>{b.order_count || 0}</td>
                             <td>
@@ -826,6 +875,18 @@ export default function MasterSettingsPage() {
           {/* TAB 3: SELECT BOX VALUES (MASTERS) */}
           {activeTab === 'selects' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+              <div className="card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
+                <div>
+                  <h3 style={{ margin: 0, color: 'var(--wood-dark)' }}>Branch Master (Order Form Branch Select Box — {branches.length} configured)</h3>
+                  <p style={{ margin: 0, fontSize: 13, color: 'var(--muted)' }}>
+                    Active branches ({branches.filter((b) => Boolean(Number(b.is_active))).length}) populate the Branch Select Box on the Order Form along with each branch&apos;s prefix and details. Add as many branches as needed.
+                  </p>
+                </div>
+                <button type="button" className="btn btn-primary" onClick={() => setActiveTab('branches')}>
+                  🏢 Manage / Add Branches ({branches.length})
+                </button>
+              </div>
+
               <div className="card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
                 <div>
                   <h3 style={{ margin: 0, color: 'var(--wood-dark)' }}>Woodwork Categories (Woodwork Type Select Box)</h3>
@@ -1095,12 +1156,56 @@ export default function MasterSettingsPage() {
                 </span>
               </div>
               <div className="form-field">
+                <label>Branch Code (Optional)</label>
+                <input
+                  className="input"
+                  maxLength={40}
+                  style={{ textTransform: 'uppercase', fontFamily: 'Consolas, monospace' }}
+                  value={branchForm.branch_code}
+                  onChange={(e) =>
+                    setBranchForm({
+                      ...branchForm,
+                      branch_code: e.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, ''),
+                    })
+                  }
+                  placeholder="e.g. BR-01, CHN-NORTH"
+                />
+              </div>
+              <div className="form-field">
+                <label>City / Area</label>
+                <input
+                  className="input"
+                  value={branchForm.city}
+                  onChange={(e) => setBranchForm({ ...branchForm, city: e.target.value })}
+                  placeholder="e.g. Chennai, Madurai, Coimbatore"
+                />
+              </div>
+              <div className="form-field">
+                <label>Branch Manager / In-Charge</label>
+                <input
+                  className="input"
+                  value={branchForm.manager_name}
+                  onChange={(e) => setBranchForm({ ...branchForm, manager_name: e.target.value })}
+                  placeholder="Manager or contact person name"
+                />
+              </div>
+              <div className="form-field">
                 <label>Phone</label>
                 <input
                   className="input"
                   value={branchForm.phone}
                   onChange={(e) => setBranchForm({ ...branchForm, phone: e.target.value })}
                   placeholder="Branch contact number"
+                />
+              </div>
+              <div className="form-field">
+                <label>Email (Optional)</label>
+                <input
+                  className="input"
+                  type="email"
+                  value={branchForm.email}
+                  onChange={(e) => setBranchForm({ ...branchForm, email: e.target.value })}
+                  placeholder="branch@woodcraft.in"
                 />
               </div>
               <div className="form-field">
@@ -1119,7 +1224,7 @@ export default function MasterSettingsPage() {
                   className="input"
                   value={branchForm.address}
                   onChange={(e) => setBranchForm({ ...branchForm, address: e.target.value })}
-                  placeholder="Branch city / address"
+                  placeholder="Full branch street address"
                 />
               </div>
               <div className="form-field full">

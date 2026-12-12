@@ -561,6 +561,111 @@ function getOrderRedAlertMapPhp(PDO $pdo, array $orderIds): array {
 }
 
 /**
+ * Computes per-job (order_id -> job_item_id) pending steps count and last update details
+ * across a batch of orders in a single SQL query for order list tables/cards.
+ */
+function getOrderJobsProgressSummaryMapPhp(PDO $pdo, array $orderIds): array {
+    $ids = array_values(array_unique(array_filter(array_map('intval', $orderIds), fn($v) => $v > 0)));
+    if (empty($ids)) {
+        return [];
+    }
+
+    $totalTrackable = count(TRACKABLE_PROCESS_STEPS);
+    $placeholders = implode(',', array_fill(0, count($ids), '?'));
+    $stmt = $pdo->prepare(
+        "SELECT order_id, job_item_id, s_no, process_name, planning_date, planned_date_iso,
+                actual_date, completed_at, reverted_at, updated_at, updated_by
+         FROM order_process_steps
+         WHERE order_id IN ($placeholders) AND s_no >= 6
+         ORDER BY order_id ASC, job_item_id ASC, s_no ASC"
+    );
+    $stmt->execute($ids);
+    $rows = $stmt->fetchAll();
+
+    $todayIso = date('Y-m-d');
+    $currentHour = (int)date('H');
+    $map = [];
+
+    foreach ($rows as $r) {
+        $oid = (int)$r['order_id'];
+        $jid = (int)($r['job_item_id'] ?? 0);
+        if (!isset($map[$oid][$jid])) {
+            $map[$oid][$jid] = [
+                'total_steps' => $totalTrackable,
+                'done_steps' => 0,
+                'pending_steps' => $totalTrackable,
+                'planned_steps' => 0,
+                'red_alert_count' => 0,
+                'next_pending_step' => null,
+                'last_update_step' => null,
+                'last_update_at' => null,
+                'last_update_status' => 'Pending',
+                '_last_ts' => 0,
+            ];
+        }
+
+        $eval = evaluateProcessStepStatusPhp($r, $todayIso, $currentHour);
+        $entry = &$map[$oid][$jid];
+        $plan = trim((string)($eval['planning_date'] ?? ''));
+        $isDone = !empty($eval['is_done']);
+        if ($plan !== '' && $plan !== '-') {
+            $entry['planned_steps']++;
+        }
+        if ($isDone) {
+            $entry['done_steps']++;
+        } elseif ($entry['next_pending_step'] === null) {
+            $entry['next_pending_step'] = '#' . (int)$r['s_no'] . ' ' . (string)$r['process_name'];
+        }
+        if (!empty($eval['is_red_alert'])) {
+            $entry['red_alert_count']++;
+        }
+
+        $hasActivity = $isDone
+            || ($plan !== '' && $plan !== '-')
+            || !empty($r['completed_at'])
+            || !empty($r['reverted_at'])
+            || !empty($r['updated_by']);
+        if ($hasActivity) {
+            $candidateAt = !empty($r['completed_at'])
+                ? (string)$r['completed_at']
+                : (!empty($r['reverted_at'])
+                    ? (string)$r['reverted_at']
+                    : (string)($r['updated_at'] ?? ''));
+            $ts = $candidateAt !== '' ? (strtotime($candidateAt) ?: 0) : 0;
+            if ($ts >= $entry['_last_ts']) {
+                $entry['_last_ts'] = $ts;
+                $entry['last_update_at'] = $candidateAt !== '' ? $candidateAt : null;
+                $entry['last_update_step'] = '#' . (int)$r['s_no'] . ' ' . (string)$r['process_name'];
+                if ($isDone) {
+                    $entry['last_update_status'] = 'Done';
+                } elseif (!empty($r['reverted_at'])) {
+                    $entry['last_update_status'] = 'Reverted';
+                } elseif ($plan !== '' && $plan !== '-') {
+                    $entry['last_update_status'] = 'Scheduled';
+                } else {
+                    $entry['last_update_status'] = 'Updated';
+                }
+            }
+        }
+        unset($entry);
+    }
+
+    foreach ($map as $oid => &$byJob) {
+        foreach ($byJob as $jid => &$e) {
+            $e['pending_steps'] = max(0, $e['total_steps'] - $e['done_steps']);
+            if ($e['pending_steps'] === 0) {
+                $e['next_pending_step'] = 'All Completed';
+            }
+            unset($e['_last_ts']);
+        }
+        unset($e);
+    }
+    unset($byJob);
+
+    return $map;
+}
+
+/**
  * Batch saves Sales/Admin process schedule dates and notification settings (rows 6..36).
  * Preserves actual_date / completion status (which is managed by Production).
  */

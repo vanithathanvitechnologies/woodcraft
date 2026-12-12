@@ -162,12 +162,33 @@ class _AiCombinerTabState extends State<AiCombinerTab> {
       final teamList = rawTeam.whereType<Map>().map((m) => Map<String, dynamic>.from(m)).toList();
       final custList = rawCustomers.whereType<Map>().map((m) => Map<String, dynamic>.from(m)).toList();
 
-      final rawBranches = (settings['branches'] as List?) ?? [];
-      final activeBranches = rawBranches
+      var rawBranches = (settings['branches'] as List?) ?? [];
+      if (rawBranches.isEmpty) {
+        final branchFallback = await ApiService.instance
+            .get('/branches')
+            .catchError((_) => <String, dynamic>{});
+        rawBranches = (branchFallback['branches'] as List?) ?? [];
+      }
+      var activeBranches = rawBranches
           .whereType<Map>()
           .map((m) => Map<String, dynamic>.from(m))
           .where((b) => b['is_active'] == null || b['is_active'] == 1 || b['is_active'] == true || '${b['is_active']}' == '1')
           .toList();
+      if (activeBranches.isEmpty) {
+        activeBranches = [
+          {
+            'id': 1,
+            'name': 'Main Branch',
+            'branch_code': 'MAIN',
+            'order_prefix': 'SUW',
+            'city': '',
+            'address': '',
+            'phone': '',
+            'manager_name': '',
+            'is_active': 1,
+          },
+        ];
+      }
 
       final parsedMasters = OrderFormHelpers.parseSelectMasters(settings['select_masters']);
       final parsedFields = OrderFormHelpers.parseOrderFormFields(settings['order_form_fields']);
@@ -509,6 +530,11 @@ class _AiCombinerTabState extends State<AiCombinerTab> {
           break;
         case 'custom_notes':
           val = _notesCtrl.text.trim();
+          break;
+        case 'branch_id':
+          val = _selectedBranchId != null
+              ? '$_selectedBranchId'
+              : (_branches.isNotEmpty ? '${_branches.first['id']}' : '');
           break;
         case 'production_place':
           val = _productionPlaceCtrl.text.trim();
@@ -1086,8 +1112,11 @@ class _AiCombinerTabState extends State<AiCombinerTab> {
         section: 'order',
       );
 
+      final selectedBranch = _selectedBranch();
       final res = await ApiService.instance.post('/orders', {
         if (_selectedBranchId != null) 'branch_id': _selectedBranchId,
+        if ((selectedBranch?['name'] ?? '').toString().trim().isNotEmpty)
+          'branch_name': selectedBranch!['name'].toString().trim(),
         if (_selectedCustomerId != null) 'customer_id': _selectedCustomerId,
         'customer_name': _custNameCtrl.text.trim(),
         'customer_mobile': _custMobileCtrl.text.trim(),
@@ -2255,27 +2284,108 @@ class _AiCombinerTabState extends State<AiCombinerTab> {
                     style: TextStyle(fontSize: 11.5, color: Colors.black54)),
                 const SizedBox(height: 12),
 
-                if (_branches.isNotEmpty) ...[
-                  DropdownButtonFormField<int>(
-                    key: ValueKey('branch_$_selectedBranchId'),
-                    initialValue: _branches.any((b) => int.tryParse('${b['id']}') == _selectedBranchId)
+                Builder(
+                  builder: (context) {
+                    final branchField = _orderFormFields.cast<Map<String, dynamic>?>().firstWhere(
+                      (f) => f != null && f['field_key'] == 'branch_id',
+                      orElse: () => null,
+                    );
+                    if (branchField != null && branchField['enabled'] == false) {
+                      return const SizedBox.shrink();
+                    }
+                    final branchFieldLabel = (branchField?['label'] ?? 'Branch & Order ID Prefix').toString();
+                    final branchRequired = branchField == null || branchField['required'] == true;
+                    final branchList = _branches.isNotEmpty
+                        ? _branches
+                        : [
+                            {
+                              'id': 1,
+                              'name': 'Main Branch',
+                              'branch_code': 'MAIN',
+                              'order_prefix': 'SUW',
+                              'city': '',
+                              'address': '',
+                              'phone': '',
+                              'manager_name': '',
+                            },
+                          ];
+                    final selectedBranch = _selectedBranch() ?? branchList.first;
+                    final currentBranchId = branchList.any((b) => int.tryParse('${b['id']}') == _selectedBranchId)
                         ? _selectedBranchId
-                        : int.tryParse('${_branches.first['id']}'),
-                    decoration: const InputDecoration(
-                      labelText: 'Branch & Order ID Prefix *',
-                      prefixIcon: Icon(Icons.store_mall_directory_rounded),
-                    ),
-                    items: _branches.map((b) {
-                      final id = int.tryParse('${b['id']}') ?? 0;
-                      return DropdownMenuItem<int>(
-                        value: id,
-                        child: Text('${b['name']} (${b['order_prefix']}-${DateTime.now().year}-XXXX)'),
-                      );
-                    }).toList(),
-                    onChanged: (v) => setState(() => _selectedBranchId = v),
-                  ),
-                  const SizedBox(height: 12),
-                ],
+                        : int.tryParse('${branchList.first['id']}');
+                    final bCode = (selectedBranch['branch_code'] ?? '').toString().trim();
+                    final bCity = (selectedBranch['city'] ?? '').toString().trim();
+                    final bPhone = (selectedBranch['phone'] ?? '').toString().trim();
+                    final bManager = (selectedBranch['manager_name'] ?? '').toString().trim();
+                    final bAddr = (selectedBranch['address'] ?? '').toString().trim();
+                    final bPrefix = (selectedBranch['order_prefix'] ?? 'SUW').toString().trim();
+                    final hasMasterDetails = bCode.isNotEmpty ||
+                        bCity.isNotEmpty ||
+                        bPhone.isNotEmpty ||
+                        bManager.isNotEmpty ||
+                        bAddr.isNotEmpty;
+
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        DropdownButtonFormField<int>(
+                          key: ValueKey('branch_${currentBranchId}_${branchList.length}'),
+                          initialValue: currentBranchId,
+                          decoration: InputDecoration(
+                            label: _fieldLabel(branchFieldLabel, required: branchRequired),
+                            prefixIcon: const Icon(Icons.store_mall_directory_rounded),
+                          ),
+                          items: branchList.map((b) {
+                            final id = int.tryParse('${b['id']}') ?? 0;
+                            final city = (b['city'] ?? '').toString().trim();
+                            final citySuffix = city.isNotEmpty ? ' • $city' : '';
+                            return DropdownMenuItem<int>(
+                              value: id,
+                              child: Text('${b['name']}$citySuffix (${b['order_prefix']}-${DateTime.now().year}-XXXX)'),
+                            );
+                          }).toList(),
+                          onChanged: (v) => setState(() => _selectedBranchId = v),
+                        ),
+                        const SizedBox(height: 8),
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFF9F4EC),
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: AppTheme.border),
+                          ),
+                          child: Wrap(
+                            spacing: 12,
+                            runSpacing: 4,
+                            children: [
+                              Text(
+                                'Order ID Format: $bPrefix-${DateTime.now().year}-XXXX',
+                                style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: AppTheme.woodDark),
+                              ),
+                              if (bCode.isNotEmpty)
+                                Text('Code: $bCode', style: const TextStyle(fontSize: 11.5, color: Colors.black87)),
+                              if (bCity.isNotEmpty)
+                                Text('City: $bCity', style: const TextStyle(fontSize: 11.5, color: Colors.black87)),
+                              if (bManager.isNotEmpty)
+                                Text('In-Charge: $bManager', style: const TextStyle(fontSize: 11.5, color: Colors.black87)),
+                              if (bPhone.isNotEmpty)
+                                Text('Phone: $bPhone', style: const TextStyle(fontSize: 11.5, color: Colors.black87)),
+                              if (bAddr.isNotEmpty)
+                                Text('Address: $bAddr', style: const TextStyle(fontSize: 11.5, color: Colors.black54)),
+                              if (!hasMasterDetails)
+                                const Text(
+                                  'Manage branch details & add more branches in Admin Panel → Branch Master',
+                                  style: TextStyle(fontSize: 11, color: Colors.black54),
+                                ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                      ],
+                    );
+                  },
+                ),
 
                 // Existing Customer vs New Customer toggle
                 Row(
@@ -2394,7 +2504,8 @@ class _AiCombinerTabState extends State<AiCombinerTab> {
                     final k = (f['field_key'] ?? '').toString();
                     return f['enabled'] != false &&
                         (f['section'] ?? 'job').toString() == 'order' &&
-                        k != 'priority';
+                        k != 'priority' &&
+                        k != 'branch_id';
                   }).toList(),
                 ),
 

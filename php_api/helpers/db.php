@@ -83,9 +83,13 @@ function ensureAppSchemaPhp(PDO $pdo): void {
             'CREATE TABLE IF NOT EXISTS branches (
               id INT AUTO_INCREMENT PRIMARY KEY,
               name VARCHAR(120) NOT NULL UNIQUE,
+              branch_code VARCHAR(40) NOT NULL DEFAULT "",
               order_prefix VARCHAR(30) NOT NULL,
+              city VARCHAR(100) NOT NULL DEFAULT "",
               address VARCHAR(255) NOT NULL DEFAULT "",
               phone VARCHAR(30) NOT NULL DEFAULT "",
+              manager_name VARCHAR(120) NOT NULL DEFAULT "",
+              email VARCHAR(120) NOT NULL DEFAULT "",
               is_active TINYINT(1) NOT NULL DEFAULT 1,
               sort_order INT NOT NULL DEFAULT 0,
               created_by INT NULL,
@@ -98,6 +102,10 @@ function ensureAppSchemaPhp(PDO $pdo): void {
     } catch (Throwable $e) {
         // Ignore
     }
+    ensureColumnExistsPhp($pdo, 'branches', 'branch_code', "VARCHAR(40) NOT NULL DEFAULT '' AFTER name");
+    ensureColumnExistsPhp($pdo, 'branches', 'city', "VARCHAR(100) NOT NULL DEFAULT '' AFTER order_prefix");
+    ensureColumnExistsPhp($pdo, 'branches', 'manager_name', "VARCHAR(120) NOT NULL DEFAULT '' AFTER phone");
+    ensureColumnExistsPhp($pdo, 'branches', 'email', "VARCHAR(120) NOT NULL DEFAULT '' AFTER manager_name");
 
     try {
         $pdo->exec(

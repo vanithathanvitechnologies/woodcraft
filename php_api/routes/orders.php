@@ -830,6 +830,10 @@ function handleOrdersRoutes(string $method, array $segments): void {
             $sql .= ' AND o.current_stage = ?';
             $params[] = (int)$_GET['stage'];
         }
+        if (!empty($_GET['branch_id']) && $_GET['branch_id'] !== 'all') {
+            $sql .= ' AND o.branch_id = ?';
+            $params[] = (int)$_GET['branch_id'];
+        }
         if (!empty($_GET['date_from'])) {
             $sql .= ' AND DATE(o.created_at) >= ?';
             $params[] = $_GET['date_from'];
@@ -864,8 +868,12 @@ function handleOrdersRoutes(string $method, array $segments): void {
         $rows = $stmt->fetchAll();
 
         syncDeliveryNotificationsPhp($pdo);
-        $alertMap = getOrderRedAlertMapPhp($pdo, array_column($rows, 'id'));
-        $jobsMap = getOrderJobsMapPhp($pdo, array_column($rows, 'id'), false);
+        $orderIds = array_column($rows, 'id');
+        $alertMap = getOrderRedAlertMapPhp($pdo, $orderIds);
+        $jobsMap = getOrderJobsMapPhp($pdo, $orderIds, false);
+        $jobProgMap = function_exists('getOrderJobsProgressSummaryMapPhp') ? getOrderJobsProgressSummaryMapPhp($pdo, $orderIds) : [];
+        $trackablePerJob = count(TRACKABLE_PROCESS_STEPS);
+        $defaultFirstStep = '#' . array_key_first(TRACKABLE_PROCESS_STEPS) . ' ' . reset(TRACKABLE_PROCESS_STEPS);
         $redAlertOnly = ($_GET['red_alert_only'] ?? '') === 'true';
 
         $today = date('Y-m-d');
@@ -907,6 +915,21 @@ function handleOrdersRoutes(string $method, array $segments): void {
                 ]];
             }
             $r['job_count'] = count($r['jobs']);
+            $jobCountForOrder = $r['job_count'];
+            foreach ($r['jobs'] as &$ji) {
+                $jiId = (int)($ji['id'] ?? 0);
+                $jp = $jobProgMap[$oid][$jiId] ?? ($jobCountForOrder === 1 ? ($jobProgMap[$oid][0] ?? null) : null);
+                $ji['total_steps'] = $jp ? (int)$jp['total_steps'] : $trackablePerJob;
+                $ji['done_steps'] = $jp ? (int)$jp['done_steps'] : 0;
+                $ji['pending_steps'] = $jp ? (int)$jp['pending_steps'] : $trackablePerJob;
+                $ji['planned_steps'] = $jp ? (int)$jp['planned_steps'] : 0;
+                $ji['red_alert_count'] = $jp ? (int)$jp['red_alert_count'] : 0;
+                $ji['next_pending_step'] = $jp && $jp['next_pending_step'] !== null ? $jp['next_pending_step'] : $defaultFirstStep;
+                $ji['last_update_step'] = $jp ? $jp['last_update_step'] : null;
+                $ji['last_update_at'] = $jp && !empty($jp['last_update_at']) ? $jp['last_update_at'] : ($ji['updated_at'] ?? null);
+                $ji['last_update_status'] = $jp ? (string)$jp['last_update_status'] : 'Pending';
+            }
+            unset($ji);
             $stageNum = (int)$r['current_stage'];
             $isPending = $stageNum < 8;
             $isReached = $isPending && ($r['expected_delivery_date'] <= $today);
@@ -1001,32 +1024,32 @@ function handleOrdersRoutes(string $method, array $segments): void {
 
             // Resolve Branch & Per-Branch Order ID Prefix
             $branchId = !empty($body['branch_id']) ? (int)$body['branch_id'] : null;
+            $reqBranchName = trim((string)($body['branch_name'] ?? ''));
             $branchName = null;
             $orderPrefix = 'SUW';
+            $bRow = null;
             if ($branchId !== null) {
                 $bStmt = $pdo->prepare('SELECT id, name, order_prefix FROM branches WHERE id = ? LIMIT 1');
                 $bStmt->execute([$branchId]);
                 $bRow = $bStmt->fetch();
-                if ($bRow) {
-                    $branchId = (int)$bRow['id'];
-                    $branchName = (string)$bRow['name'];
-                    $normPfx = normalizeBranchOrderPrefixPhp((string)$bRow['order_prefix']);
-                    if ($normPfx !== '') {
-                        $orderPrefix = $normPfx;
-                    }
-                } else {
-                    $branchId = null;
+            }
+            if (!$bRow && $reqBranchName !== '') {
+                $bNameStmt = $pdo->prepare('SELECT id, name, order_prefix FROM branches WHERE LOWER(TRIM(name)) = LOWER(?) LIMIT 1');
+                $bNameStmt->execute([$reqBranchName]);
+                $bRow = $bNameStmt->fetch();
+            }
+            if (!$bRow) {
+                $bRow = $pdo->query('SELECT id, name, order_prefix FROM branches WHERE is_active = 1 ORDER BY sort_order ASC, id ASC LIMIT 1')->fetch();
+            }
+            if ($bRow) {
+                $branchId = (int)$bRow['id'];
+                $branchName = (string)$bRow['name'];
+                $normPfx = normalizeBranchOrderPrefixPhp((string)$bRow['order_prefix']);
+                if ($normPfx !== '') {
+                    $orderPrefix = $normPfx;
                 }
             } else {
-                $defBranch = $pdo->query('SELECT id, name, order_prefix FROM branches WHERE is_active = 1 ORDER BY sort_order ASC, id ASC LIMIT 1')->fetch();
-                if ($defBranch) {
-                    $branchId = (int)$defBranch['id'];
-                    $branchName = (string)$defBranch['name'];
-                    $normPfx = normalizeBranchOrderPrefixPhp((string)$defBranch['order_prefix']);
-                    if ($normPfx !== '') {
-                        $orderPrefix = $normPfx;
-                    }
-                }
+                $branchId = null;
             }
 
             $year = date('Y');

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/app_theme.dart';
 import '../../services/api_service.dart';
 import '../../services/notifications_service.dart';
+import '../../widgets/job_wise_status_table.dart';
 import '../../widgets/ui_kit.dart';
 import '../login_screen.dart';
 import '../shared/notifications_screen.dart';
@@ -486,6 +487,7 @@ class _ProductionHomeScreenState extends State<ProductionHomeScreen> with Single
                                     ),
                                   ],
                                 ),
+                                    JobWiseStatusTable(order: j),
                                   ],
                                 ),
                               ),

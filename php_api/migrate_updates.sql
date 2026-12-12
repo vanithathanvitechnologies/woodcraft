@@ -6,9 +6,13 @@
 CREATE TABLE IF NOT EXISTS branches (
   id INT AUTO_INCREMENT PRIMARY KEY,
   name VARCHAR(120) NOT NULL UNIQUE,
+  branch_code VARCHAR(40) NOT NULL DEFAULT '',
   order_prefix VARCHAR(30) NOT NULL,
+  city VARCHAR(100) NOT NULL DEFAULT '',
   address VARCHAR(255) NOT NULL DEFAULT '',
   phone VARCHAR(30) NOT NULL DEFAULT '',
+  manager_name VARCHAR(120) NOT NULL DEFAULT '',
+  email VARCHAR(120) NOT NULL DEFAULT '',
   is_active TINYINT(1) NOT NULL DEFAULT 1,
   sort_order INT NOT NULL DEFAULT 0,
   created_by INT NULL,
@@ -18,8 +22,15 @@ CREATE TABLE IF NOT EXISTS branches (
   INDEX idx_branches_sort (sort_order)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-INSERT IGNORE INTO branches (name, order_prefix, address, phone, is_active, sort_order)
-VALUES ('Main Branch', 'SUW', '', '', 1, 1);
+-- If branches already existed before master detail columns:
+ALTER TABLE branches
+  ADD COLUMN branch_code VARCHAR(40) NOT NULL DEFAULT '' AFTER name,
+  ADD COLUMN city VARCHAR(100) NOT NULL DEFAULT '' AFTER order_prefix,
+  ADD COLUMN manager_name VARCHAR(120) NOT NULL DEFAULT '' AFTER phone,
+  ADD COLUMN email VARCHAR(120) NOT NULL DEFAULT '' AFTER manager_name;
+
+INSERT IGNORE INTO branches (name, branch_code, order_prefix, city, address, phone, manager_name, email, is_active, sort_order)
+VALUES ('Main Branch', 'MAIN', 'SUW', '', '', '', '', '', 1, 1);
 
 CREATE TABLE IF NOT EXISTS master_settings (
   id INT PRIMARY KEY,

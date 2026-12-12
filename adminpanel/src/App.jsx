@@ -35,6 +35,7 @@ export default function App() {
         <Route path="/customers" element={<CustomersPage />} />
         <Route path="/orders" element={<OrdersPage />} />
         <Route path="/pricing-settings" element={<PricingSettingsPage />} />
+        <Route path="/branches" element={<MasterSettingsPage initialTab="branches" />} />
         <Route path="/master-settings" element={<MasterSettingsPage />} />
         <Route path="/notifications" element={<NotificationsPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />

@@ -226,6 +226,21 @@ function getDefaultOrderFormFieldsPhp(): array {
             'show_in_workshop' => true,
             'sort_order' => 14,
         ],
+        [
+            'field_key' => 'branch_id',
+            'label' => 'Branch & Order ID Prefix',
+            'field_type' => 'select',
+            'options_key' => 'branches',
+            'options' => [],
+            'default_value' => 'Main Branch',
+            'placeholder' => 'Select Branch',
+            'is_required' => true,
+            'is_active' => true,
+            'is_system' => true,
+            'scope' => 'order',
+            'show_in_workshop' => true,
+            'sort_order' => 15,
+        ],
     ];
 }
 
@@ -241,9 +256,9 @@ function ensureMasterSettingsAndBranchesPhp(PDO $pdo): void {
     $branchCount = (int)$pdo->query('SELECT COUNT(*) FROM branches')->fetchColumn();
     if ($branchCount === 0) {
         $pdo->prepare(
-            'INSERT IGNORE INTO branches (name, order_prefix, address, phone, is_active, sort_order)
-             VALUES (?, ?, ?, ?, 1, 1)'
-        )->execute(['Main Branch', 'SUW', '', '']);
+            'INSERT IGNORE INTO branches (name, branch_code, order_prefix, city, address, phone, manager_name, email, is_active, sort_order)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, 1)'
+        )->execute(['Main Branch', 'MAIN', 'SUW', '', '', '', '', '']);
     }
 
     $msCount = (int)$pdo->query('SELECT COUNT(*) FROM master_settings WHERE id = 1')->fetchColumn();
@@ -472,12 +487,19 @@ function getMasterSettingsPhp(PDO $pdo, bool $includeInactiveBranches = false, b
     $fields = sanitizeOrderFormFieldsPhp($rawFields, $selectMasters);
 
     $activeCategories = getActiveWoodenCategoryNames($pdo);
+    $branches = getBranchesListPhp($pdo, $includeInactiveBranches);
+    $activeBranchNames = array_values(array_map(
+        fn($b) => (string)$b['name'],
+        array_filter($branches, fn($b) => !empty($b['is_active']))
+    ));
 
     // Resolve options on every field cleanly for Flutter/Web clients
     foreach ($fields as &$f) {
         $optKey = (string)($f['options_key'] ?? '');
         if ($optKey === 'categories') {
             $f['options'] = $activeCategories;
+        } elseif ($optKey === 'branches') {
+            $f['options'] = $activeBranchNames;
         } elseif ($optKey !== '' && isset($selectMasters[$optKey]) && is_array($selectMasters[$optKey])) {
             if ($f['field_key'] === 'production_place') {
                 // Only force select options if user switched production_place to select or populated options
@@ -497,7 +519,6 @@ function getMasterSettingsPhp(PDO $pdo, bool $includeInactiveBranches = false, b
     }
     unset($f);
 
-    $branches = getBranchesListPhp($pdo, $includeInactiveBranches);
     $effectiveKey = getEffectiveGeminiApiKeyPhp($pdo);
     $dbKey = trim((string)($row['gemini_api_key'] ?? ''));
 
@@ -545,9 +566,14 @@ function handleBranchesRoutes(string $method, array $segments): void {
     if ($method === 'POST' && $id === null) {
         $body = getJsonBody();
         $name = trim((string)($body['name'] ?? ''));
+        $branchCode = strtoupper(trim((string)($body['branch_code'] ?? '')));
+        $branchCode = substr((string)preg_replace('/[^A-Z0-9_-]/', '', $branchCode), 0, 40);
         $prefix = normalizeBranchOrderPrefixPhp((string)($body['order_prefix'] ?? ''));
-        $address = trim((string)($body['address'] ?? ''));
-        $phone = trim((string)($body['phone'] ?? ''));
+        $city = substr(trim((string)($body['city'] ?? '')), 0, 100);
+        $address = substr(trim((string)($body['address'] ?? '')), 0, 255);
+        $phone = substr(trim((string)($body['phone'] ?? '')), 0, 30);
+        $managerName = substr(trim((string)($body['manager_name'] ?? '')), 0, 120);
+        $email = substr(trim((string)($body['email'] ?? '')), 0, 120);
         $isActive = array_key_exists('is_active', $body) ? (!empty($body['is_active']) ? 1 : 0) : 1;
 
         if ($name === '' || $prefix === '') {
@@ -574,10 +600,10 @@ function handleBranchesRoutes(string $method, array $segments): void {
             : ((int)$pdo->query('SELECT COALESCE(MAX(sort_order), 0) FROM branches')->fetchColumn() + 1);
 
         $ins = $pdo->prepare(
-            'INSERT INTO branches (name, order_prefix, address, phone, is_active, sort_order, created_by)
-             VALUES (?, ?, ?, ?, ?, ?, ?)'
+            'INSERT INTO branches (name, branch_code, order_prefix, city, address, phone, manager_name, email, is_active, sort_order, created_by)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
         );
-        $ins->execute([$name, $prefix, $address, $phone, $isActive, $sortOrder, $authUser['id'] ?? null]);
+        $ins->execute([$name, $branchCode, $prefix, $city, $address, $phone, $managerName, $email, $isActive, $sortOrder, $authUser['id'] ?? null]);
         $newId = (int)$pdo->lastInsertId();
 
         $get = $pdo->prepare('SELECT b.*, 0 AS order_count FROM branches b WHERE b.id = ?');
@@ -628,13 +654,31 @@ function handleBranchesRoutes(string $method, array $segments): void {
             $fields[] = 'order_prefix = ?';
             $params[] = $prefix;
         }
+        if (array_key_exists('branch_code', $body)) {
+            $bCode = strtoupper(trim((string)$body['branch_code']));
+            $bCode = substr((string)preg_replace('/[^A-Z0-9_-]/', '', $bCode), 0, 40);
+            $fields[] = 'branch_code = ?';
+            $params[] = $bCode;
+        }
+        if (array_key_exists('city', $body)) {
+            $fields[] = 'city = ?';
+            $params[] = substr(trim((string)$body['city']), 0, 100);
+        }
         if (array_key_exists('address', $body)) {
             $fields[] = 'address = ?';
-            $params[] = trim((string)$body['address']);
+            $params[] = substr(trim((string)$body['address']), 0, 255);
         }
         if (array_key_exists('phone', $body)) {
             $fields[] = 'phone = ?';
-            $params[] = trim((string)$body['phone']);
+            $params[] = substr(trim((string)$body['phone']), 0, 30);
+        }
+        if (array_key_exists('manager_name', $body)) {
+            $fields[] = 'manager_name = ?';
+            $params[] = substr(trim((string)$body['manager_name']), 0, 120);
+        }
+        if (array_key_exists('email', $body)) {
+            $fields[] = 'email = ?';
+            $params[] = substr(trim((string)$body['email']), 0, 120);
         }
         if (array_key_exists('sort_order', $body)) {
             $fields[] = 'sort_order = ?';

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../core/app_theme.dart';
 import '../../services/api_service.dart';
+import '../../widgets/job_wise_status_table.dart';
 import '../../widgets/process_steps_table.dart';
 import '../../widgets/ui_kit.dart';
 import 'order_process_schedule_screen.dart';
@@ -491,6 +492,7 @@ class _LiveProductionTrackerTabState extends State<LiveProductionTrackerTab> {
                                       ],
                                     ),
                                   ),
+                                  JobWiseStatusTable(order: o),
                                   const SizedBox(height: 6),
                                   Row(
                                     mainAxisAlignment: MainAxisAlignment.end,

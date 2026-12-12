@@ -160,8 +160,11 @@ function handleProductionRoutes(string $method, array $segments): void {
         $rows = $stmt->fetchAll();
 
         syncDeliveryNotificationsPhp($pdo);
-        $alertMap = getOrderRedAlertMapPhp($pdo, array_column($rows, 'id'));
-        $jobsMap = function_exists('getOrderJobsMapPhp') ? getOrderJobsMapPhp($pdo, array_column($rows, 'id'), true) : [];
+        $orderIds = array_column($rows, 'id');
+        $alertMap = getOrderRedAlertMapPhp($pdo, $orderIds);
+        $jobsMap = function_exists('getOrderJobsMapPhp') ? getOrderJobsMapPhp($pdo, $orderIds, true) : [];
+        $jobProgMap = function_exists('getOrderJobsProgressSummaryMapPhp') ? getOrderJobsProgressSummaryMapPhp($pdo, $orderIds) : [];
+        $trackablePerJob = count(TRACKABLE_PROCESS_STEPS);
 
         $today = date('Y-m-d');
         $filtered = [];
@@ -198,6 +201,22 @@ function handleProductionRoutes(string $method, array $segments): void {
                 ]];
             }
             $r['job_count'] = count($r['jobs']);
+            $jobCountForOrder = $r['job_count'];
+            $defaultFirstStep = '#' . array_key_first(TRACKABLE_PROCESS_STEPS) . ' ' . reset(TRACKABLE_PROCESS_STEPS);
+            foreach ($r['jobs'] as $jIdx => &$ji) {
+                $jiId = (int)($ji['id'] ?? 0);
+                $jp = $jobProgMap[$oid][$jiId] ?? ($jobCountForOrder === 1 ? ($jobProgMap[$oid][0] ?? null) : null);
+                $ji['total_steps'] = $jp ? (int)$jp['total_steps'] : $trackablePerJob;
+                $ji['done_steps'] = $jp ? (int)$jp['done_steps'] : 0;
+                $ji['pending_steps'] = $jp ? (int)$jp['pending_steps'] : $trackablePerJob;
+                $ji['planned_steps'] = $jp ? (int)$jp['planned_steps'] : 0;
+                $ji['red_alert_count'] = $jp ? (int)$jp['red_alert_count'] : 0;
+                $ji['next_pending_step'] = $jp && $jp['next_pending_step'] !== null ? $jp['next_pending_step'] : $defaultFirstStep;
+                $ji['last_update_step'] = $jp ? $jp['last_update_step'] : null;
+                $ji['last_update_at'] = $jp && !empty($jp['last_update_at']) ? $jp['last_update_at'] : ($ji['updated_at'] ?? null);
+                $ji['last_update_status'] = $jp ? (string)$jp['last_update_status'] : 'Pending';
+            }
+            unset($ji);
             $stageNum = (int)$r['current_stage'];
             $daysLeft = (int)($r['days_left'] ?? 0);
             $r['is_delivery_reached'] = ($stageNum < 8 && $r['expected_delivery_date'] <= $today);
