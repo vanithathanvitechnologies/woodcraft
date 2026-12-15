@@ -469,7 +469,7 @@ class OrderJobDraft {
         ? ''
         : categories.firstWhere(
             (c) => c.toLowerCase() == rawCat.toLowerCase(),
-            orElse: () => categories.isNotEmpty ? categories.first : rawCat,
+            orElse: () => rawCat,
           );
 
     String pick(String val, String masterKey) {

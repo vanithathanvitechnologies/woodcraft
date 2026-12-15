@@ -841,6 +841,7 @@ function tryParseJobSheetWithGeminiPhp(
     $json = json_decode($resp, true);
     $textOut = '';
     foreach (($json['candidates'][0]['content']['parts'] ?? []) as $p) {
+        if (!empty($p['thought'])) continue;
         if (!empty($p['text'])) {
             $textOut .= $p['text'];
         }
@@ -852,6 +853,12 @@ function tryParseJobSheetWithGeminiPhp(
     }
     if (preg_match('/```(?:json)?\s*(\{.*\})\s*```/s', $textOut, $jm)) {
         $textOut = $jm[1];
+    } elseif (strpos($textOut, '{') !== false && strrpos($textOut, '}') !== false) {
+        $s = strpos($textOut, '{');
+        $e = strrpos($textOut, '}');
+        if ($e > $s) {
+            $textOut = substr($textOut, $s, $e - $s + 1);
+        }
     }
     $parsed = json_decode($textOut, true);
     if (!is_array($parsed) || empty($parsed['jobs']) || !is_array($parsed['jobs'])) {
@@ -865,6 +872,9 @@ function tryParseJobSheetWithGeminiPhp(
 function normalizeExtractedJobSheetPayloadPhp(array $parsed, array $masterSettings): array {
     $branches = $masterSettings['branches'] ?? [];
     $categories = $masterSettings['categories'] ?? ['Door', 'Window', 'Wood Frames', 'Hard Wood'];
+    if (!in_array('Window', $categories, true)) {
+        $categories[] = 'Window';
+    }
     $selectMasters = $masterSettings['select_masters'] ?? [];
 
     $cust = is_array($parsed['customer'] ?? null) ? $parsed['customer'] : [];

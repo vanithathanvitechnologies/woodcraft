@@ -1,9 +1,13 @@
+import 'dart:convert';
 import 'dart:typed_data';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:syncfusion_flutter_pdf/pdf.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../core/app_theme.dart';
 import '../core/constants.dart';
 import '../services/api_service.dart';
@@ -110,7 +114,10 @@ class _JobSheetUploadSheet extends StatefulWidget {
 }
 
 class _JobSheetUploadSheetState extends State<_JobSheetUploadSheet> {
+  static const _geminiKeyPref = 'wd_gemini_api_key';
+
   final _rawTextCtrl = TextEditingController();
+  final _geminiKeyCtrl = TextEditingController();
   final _custNameCtrl = TextEditingController();
   final _custMobileCtrl = TextEditingController();
   final _custAddrCtrl = TextEditingController();
@@ -121,8 +128,13 @@ class _JobSheetUploadSheetState extends State<_JobSheetUploadSheet> {
 
   bool _parsing = false;
   bool _showTextBox = false;
+  bool _showKeyEditor = false;
   String? _error;
   String? _selectedFileName;
+  String _savedGeminiKey = '';
+
+  Uint8List? _lastFileBytes;
+  String? _lastFileMime;
 
   String? _jobSheetUrl;
   String _method = '';
@@ -165,11 +177,199 @@ class _JobSheetUploadSheetState extends State<_JobSheetUploadSheet> {
         (widget.branches.isNotEmpty ? int.tryParse('${widget.branches.first['id']}') : null);
     _selectedProdUserId = widget.defaultProductionUserId ??
         (widget.productionMembers.isNotEmpty ? int.tryParse('${widget.productionMembers.first['id']}') : null);
+    _loadSavedGeminiKey();
+  }
+
+  Future<void> _loadSavedGeminiKey() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final k = (prefs.getString(_geminiKeyPref) ?? '').trim();
+      if (mounted && k.isNotEmpty) {
+        setState(() {
+          _savedGeminiKey = k;
+          _geminiKeyCtrl.text = k;
+        });
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _saveGeminiKeyAndRescan() async {
+    final key = _geminiKeyCtrl.text.trim();
+    if (key.isEmpty) {
+      setState(() => _error = 'Please paste a valid Google Gemini API Key (starts with AIza...).');
+      return;
+    }
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_geminiKeyPref, key);
+    if (!mounted) return;
+    setState(() {
+      _savedGeminiKey = key;
+      _showKeyEditor = false;
+      _error = null;
+    });
+
+    // Also try saving silently to server Master Settings if supported (admin/owner)
+    try {
+      await ApiService.instance.put('/master-settings', {'gemini_api_key': key});
+    } catch (_) {}
+
+    // Immediately re-scan the already uploaded photo/PDF bytes!
+    if (_lastFileBytes != null && _lastFileMime != null) {
+      setState(() => _parsing = true);
+      try {
+        final aiExtracted = await _scanWithGeminiDirect(_lastFileBytes!, _lastFileMime!, key);
+        if (!mounted) return;
+        _applyResponse({
+          'job_sheet_url': _jobSheetUrl ?? '',
+          'extraction_method': 'gemini_vision',
+          'confidence_note': 'Extracted customer & all jobs automatically using Gemini Vision OCR!',
+          'raw_text': (aiExtracted['raw_text'] ?? '').toString(),
+          'extracted': aiExtracted,
+        });
+      } catch (e) {
+        if (mounted) {
+          setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
+        }
+      } finally {
+        if (mounted) setState(() => _parsing = false);
+      }
+    }
+  }
+
+  Future<Map<String, dynamic>> _scanWithGeminiDirect(
+    Uint8List bytes,
+    String mimeType,
+    String apiKey,
+  ) async {
+    final branchNames = widget.branches.map((b) => '${b['name']} (prefix ${b['order_prefix']})').toList();
+    final prompt = '''
+You are extracting a woodwork / wooden door, frame & window order from an uploaded Suresh Timbers Job Sheet (handwritten or printed, Tamil and/or English photo or PDF).
+Return ONLY valid JSON matching this exact schema:
+{
+  "customer": { "name": "", "mobile": "", "delivery_address": "" },
+  "order": { "branch_name": "", "paper_order_no": "", "expected_delivery_date": "YYYY-MM-DD or empty", "priority": "Normal", "production_place": "", "grill_model": "", "order_notes": "" },
+  "jobs": [
+    {
+      "woodwork_category": "Window",
+      "width_inches": 60,
+      "height_inches": 72,
+      "frame_section": "4 x 3 inch",
+      "door_thickness": "1.75 inch (45mm)",
+      "leaf_type": "Double Leaf",
+      "wood_species": "Burma Teak",
+      "polish_shade": "Sealer",
+      "carving_pattern": "",
+      "hardware": "",
+      "quantity": 1,
+      "custom_notes": ""
+    }
+  ],
+  "raw_text": "brief plain text summary"
+}
+
+CRITICAL RULES FOR TAMIL / SURESH TIMBERS HANDWRITTEN JOB SHEETS:
+1. Tamil Headers:
+   - 'பெயர்' -> customer.name
+   - 'செல் நம்பர்' -> customer.mobile (10 digits only)
+   - 'ஊர்' -> customer.delivery_address
+   - 'ஆர்டர் எண்' -> order.paper_order_no (e.g. 'CHR1-107')
+   - 'தயாரிக்கும் இடம்' -> order.production_place (e.g. 'ஏழுமலை')
+   - 'டெலிவரி தேதி' -> order.expected_delivery_date (convert DD.MM.YYYY to YYYY-MM-DD)
+   - IGNORE price/amount/advance/balance columns ('விலை', 'தொகை', 'முன்பணம்', 'பாக்கி தொகை').
+2. Multi-Row Table Extraction (DO NOT MERGE ROWS!):
+   - Every single dimension row in the table (e.g. 72"x60" (1), 72"x66" (1), 70"x48" (2), 48"x60" (1), 48"x36" (1), 72"x60" (2), 70"x42" (2), 70"x24" (1), 72"x60" (1), 74"x54" (1)) MUST be output as its own separate entry in jobs[].
+   - Note: In Suresh Timbers window sheets written like 72" x 60", the vertical side number (72") is height_inches and the horizontal top number (60") is width_inches!
+   - A circled number before an arrow like '(1) ->' or '(2) ->' is that row's quantity.
+   - Ditto marks like '(")' repeat the item type from the previous row (e.g. 'Window + Shutter' -> woodwork_category='Window', custom_notes='Window + Shutter').
+   - Note vertical bar sketches in custom_notes (e.g. 'Window + Shutter (4-part)', '(3-part)', '(2-part)').
+   - Tamil categories: 'ஜன்னல்' / 'ஜன்னல் தட்டி' / 'லூவர்' / 'Window + Shutter' -> 'Window'; 'மெயின் நிலை' / 'உள்நிலை' -> 'Wood Frames' (unless row explicitly says Window+Shutter or Door); 'டோர்' -> 'Door'.
+3. Sheet-Wide Common Specs (Propagate to ALL jobs unless overridden):
+   - 'மரம்' written once (e.g. 'தேக்கு' -> 'Burma Teak', '4x3' -> frame_section '4 x 3 inch') applies to ALL rows.
+   - 'சீலர் / பாலிஷ்' written once (e.g. 'அனைத்திற்கும் சீலர்' -> polish_shade 'Sealer') applies to ALL rows.
+   - Bottom/margin bullet notes ('*', 'குறிப்பு'): put grill model (e.g. '12mm Grill ஏணிப்படி மாடல்') in order.grill_model & job hardware, knot/nail notes ('அனைத்திற்கும் நாட் வேண்டும் (1 1/4 ஆணி)') in job hardware/custom_notes, and general notes ('ஜன்னல் முதலில் கொடுக்கவும்', site instructions) in order.order_notes.
+4. Configured options:
+   - Branches: ${jsonEncode(branchNames)}
+   - Categories: ${jsonEncode(_catOptions)}
+   - Wood Species: ${jsonEncode(_woodOptions)}
+   - Frame Sections: ${jsonEncode(_frameOptions)}
+   - Polish Shades: ${jsonEncode(_polishOptions)}
+''';
+
+    final body = jsonEncode({
+      'contents': [
+        {
+          'parts': [
+            {
+              'inline_data': {
+                'mime_type': mimeType,
+                'data': base64Encode(bytes),
+              },
+            },
+            {'text': prompt},
+          ],
+        }
+      ],
+      'generationConfig': {
+        'responseMimeType': 'application/json',
+        'temperature': 0.1,
+      },
+    });
+
+    http.Response? lastRes;
+    String lastErr = '';
+    for (final model in const ['gemini-2.5-flash', 'gemini-2.0-flash']) {
+      final uri = Uri.parse(
+        'https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=${Uri.encodeQueryComponent(apiKey)}',
+      );
+      final res = await http
+          .post(uri, headers: const {'Content-Type': 'application/json'}, body: body)
+          .timeout(const Duration(seconds: 60));
+      lastRes = res;
+      if (res.statusCode == 200) break;
+      try {
+        final errJson = jsonDecode(res.body);
+        lastErr = (errJson['error']?['message'] ?? 'HTTP ${res.statusCode}').toString();
+      } catch (_) {
+        lastErr = 'HTTP ${res.statusCode}';
+      }
+    }
+
+    if (lastRes == null || lastRes.statusCode != 200) {
+      throw Exception('Gemini AI OCR failed ($lastErr). Check your Gemini API Key.');
+    }
+
+    final decoded = jsonDecode(lastRes.body);
+    final parts = (decoded['candidates'] is List && (decoded['candidates'] as List).isNotEmpty)
+        ? (decoded['candidates'][0]['content']?['parts'] as List? ?? const [])
+        : const [];
+    final buf = StringBuffer();
+    for (final p in parts) {
+      if (p is Map && p['thought'] == true) continue;
+      if (p is Map && p['text'] != null) buf.write(p['text'].toString());
+    }
+    var rawJson = buf.toString().trim();
+    final fence = RegExp(r'```(?:json)?\s*(\{[\s\S]*\})\s*```').firstMatch(rawJson);
+    if (fence != null) {
+      rawJson = fence.group(1)!.trim();
+    } else {
+      final start = rawJson.indexOf('{');
+      final end = rawJson.lastIndexOf('}');
+      if (start >= 0 && end > start) {
+        rawJson = rawJson.substring(start, end + 1);
+      }
+    }
+
+    final parsed = jsonDecode(rawJson);
+    if (parsed is! Map || parsed['jobs'] is! List || (parsed['jobs'] as List).isEmpty) {
+      throw Exception('AI could not detect job rows in this image. Please try a clearer photo.');
+    }
+    return Map<String, dynamic>.from(parsed);
   }
 
   @override
   void dispose() {
     _rawTextCtrl.dispose();
+    _geminiKeyCtrl.dispose();
     _custNameCtrl.dispose();
     _custMobileCtrl.dispose();
     _custAddrCtrl.dispose();
@@ -188,6 +388,8 @@ class _JobSheetUploadSheetState extends State<_JobSheetUploadSheet> {
     if (trimmed.isEmpty) return fallback;
     final exact = opts.where((o) => o.toLowerCase() == trimmed.toLowerCase());
     if (exact.isNotEmpty) return exact.first;
+    final partial = opts.where((o) => o.toLowerCase().contains(trimmed.toLowerCase()) || trimmed.toLowerCase().contains(o.toLowerCase()));
+    if (partial.isNotEmpty) return partial.first;
     if (!opts.contains(trimmed)) opts.insert(0, trimmed);
     return trimmed;
   }
@@ -210,6 +412,62 @@ class _JobSheetUploadSheetState extends State<_JobSheetUploadSheet> {
     }
   }
 
+  String _mimeFromFilename(String name, {String fallback = 'image/jpeg'}) {
+    final low = name.toLowerCase();
+    if (low.endsWith('.pdf')) return 'application/pdf';
+    if (low.endsWith('.png')) return 'image/png';
+    if (low.endsWith('.webp')) return 'image/webp';
+    return fallback;
+  }
+
+  Future<void> _uploadAndScan({
+    required Uint8List bytes,
+    required String filename,
+    required String mimeType,
+    String localPdfText = '',
+  }) async {
+    _selectedFileName = filename;
+    _lastFileBytes = bytes;
+    _lastFileMime = mimeType;
+
+    // 1. Upload to backend so the original Job Sheet file is stored & attached to the order
+    final res = await ApiService.instance.uploadMultipart(
+      endpoint: '/orders/parse-job-sheet',
+      fileField: 'file',
+      fileBytes: bytes,
+      filename: filename,
+      fields: {
+        if (localPdfText.isNotEmpty) 'extracted_text': localPdfText,
+      },
+    );
+
+    final serverMethod = (res['extraction_method'] ?? '').toString();
+    if (_savedGeminiKey.isEmpty) {
+      await _loadSavedGeminiKey();
+    }
+    // 2. If server returned attachment_only (no Gemini key on server) and we have a saved Gemini key in app, scan directly!
+    if (serverMethod == 'attachment_only' && _savedGeminiKey.isNotEmpty) {
+      try {
+        final aiExtracted = await _scanWithGeminiDirect(bytes, mimeType, _savedGeminiKey);
+        if (!mounted) return;
+        _applyResponse({
+          'job_sheet_url': (res['job_sheet_url'] ?? '').toString(),
+          'extraction_method': 'gemini_vision',
+          'confidence_note': 'Extracted customer & all jobs automatically using Gemini Vision OCR!',
+          'raw_text': (aiExtracted['raw_text'] ?? '').toString(),
+          'extracted': aiExtracted,
+        });
+        return;
+      } catch (e) {
+        if (mounted) {
+          _error = e.toString().replaceFirst('Exception: ', '');
+        }
+      }
+    }
+
+    _applyResponse(res);
+  }
+
   Future<void> _pickPdf() async {
     setState(() {
       _error = null;
@@ -228,18 +486,13 @@ class _JobSheetUploadSheetState extends State<_JobSheetUploadSheet> {
       if (bytes.isEmpty) {
         throw Exception('Could not read the selected PDF file.');
       }
-      _selectedFileName = file.name;
       final localText = _extractPdfTextLocally(bytes);
-      final res = await ApiService.instance.uploadMultipart(
-        endpoint: '/orders/parse-job-sheet',
-        fileField: 'file',
-        fileBytes: bytes,
+      await _uploadAndScan(
+        bytes: bytes,
         filename: file.name,
-        fields: {
-          if (localText.isNotEmpty) 'extracted_text': localText,
-        },
+        mimeType: 'application/pdf',
+        localPdfText: localText,
       );
-      _applyResponse(res);
     } catch (e) {
       if (mounted) setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
     } finally {
@@ -260,14 +513,12 @@ class _JobSheetUploadSheetState extends State<_JobSheetUploadSheet> {
         return;
       }
       final bytes = await xfile.readAsBytes();
-      _selectedFileName = xfile.name;
-      final res = await ApiService.instance.uploadMultipart(
-        endpoint: '/orders/parse-job-sheet',
-        fileField: 'file',
-        fileBytes: bytes,
-        filename: xfile.name.isNotEmpty ? xfile.name : 'job_sheet.jpg',
+      final fname = xfile.name.isNotEmpty ? xfile.name : 'job_sheet.jpg';
+      await _uploadAndScan(
+        bytes: bytes,
+        filename: fname,
+        mimeType: _mimeFromFilename(fname),
       );
-      _applyResponse(res);
     } catch (e) {
       if (mounted) setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
     } finally {
@@ -296,6 +547,31 @@ class _JobSheetUploadSheetState extends State<_JobSheetUploadSheet> {
     }
   }
 
+  DateTime? _parseFlexibleDate(String raw) {
+    final s = raw.trim();
+    if (s.isEmpty) return null;
+    final iso = DateTime.tryParse(s);
+    if (iso != null) return iso;
+    final m = RegExp(r'^(\d{1,2})[./-](\d{1,2})[./-](\d{2,4})$').firstMatch(s);
+    if (m != null) {
+      final d = int.tryParse(m.group(1)!) ?? 0;
+      final mo = int.tryParse(m.group(2)!) ?? 0;
+      var y = int.tryParse(m.group(3)!) ?? 0;
+      if (y < 100) y += 2000;
+      if (d >= 1 && d <= 31 && mo >= 1 && mo <= 12 && y >= 2000) {
+        return DateTime(y, mo, d);
+      }
+    }
+    return null;
+  }
+
+  Future<void> _openGeminiKeyPage() async {
+    final uri = Uri.parse('https://aistudio.google.com/apikey');
+    try {
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } catch (_) {}
+  }
+
   void _applyResponse(Map<String, dynamic> res) {
     final extracted = (res['extracted'] is Map)
         ? Map<String, dynamic>.from(res['extracted'] as Map)
@@ -315,12 +591,26 @@ class _JobSheetUploadSheetState extends State<_JobSheetUploadSheet> {
     _jobRows.clear();
 
     final firstJob = jobs.isNotEmpty ? jobs.first : const <String, dynamic>{};
-    final extBranchId = int.tryParse('${ord['branch_id'] ?? ''}');
-    final extDate = DateTime.tryParse((ord['expected_delivery_date'] ?? '').toString());
+    var extBranchId = int.tryParse('${ord['branch_id'] ?? ''}');
+    if (extBranchId == null && widget.branches.isNotEmpty) {
+      final bName = (ord['branch_name'] ?? '').toString().trim().toLowerCase();
+      final paperNo = (ord['paper_order_no'] ?? '').toString().trim().toLowerCase();
+      for (final b in widget.branches) {
+        final name = (b['name'] ?? '').toString().trim().toLowerCase();
+        final pfx = (b['order_prefix'] ?? '').toString().trim().toLowerCase();
+        if ((bName.isNotEmpty && (name.contains(bName) || bName.contains(name) || pfx == bName)) ||
+            (paperNo.isNotEmpty && pfx.isNotEmpty && paperNo.startsWith(pfx))) {
+          extBranchId = int.tryParse('${b['id']}');
+          break;
+        }
+      }
+    }
+    final extDate = _parseFlexibleDate((ord['expected_delivery_date'] ?? '').toString());
+    final method = (res['extraction_method'] ?? 'heuristic').toString();
 
     setState(() {
       _jobSheetUrl = (res['job_sheet_url'] ?? '').toString();
-      _method = (res['extraction_method'] ?? 'heuristic').toString();
+      _method = method;
       _confidenceNote = (res['confidence_note'] ?? '').toString();
       _rawText = (res['raw_text'] ?? '').toString();
       if (_rawText.isNotEmpty && _rawTextCtrl.text.trim().isEmpty) {
@@ -328,7 +618,7 @@ class _JobSheetUploadSheetState extends State<_JobSheetUploadSheet> {
       }
       _order = ord;
       _custNameCtrl.text = (cust['name'] ?? '').toString();
-      _custMobileCtrl.text = (cust['mobile'] ?? '').toString();
+      _custMobileCtrl.text = (cust['mobile'] ?? '').toString().replaceAll(RegExp(r'\D'), '');
       _custAddrCtrl.text = (cust['delivery_address'] ?? '').toString();
       _paperOrderNoCtrl.text = (ord['paper_order_no'] ?? '').toString();
       _prodPlaceCtrl.text = (ord['production_place'] ?? '').toString();
@@ -344,7 +634,10 @@ class _JobSheetUploadSheetState extends State<_JobSheetUploadSheet> {
 
       _commonWood = _pickOption((firstJob['wood_species'] ?? '').toString(), _woodOptions, fallback: _commonWood);
       _commonFrame = _pickOption((firstJob['frame_section'] ?? '').toString(), _frameOptions, fallback: _commonFrame);
-      _commonPolish = _pickOption((firstJob['polish_shade'] ?? '').toString(), _polishOptions, fallback: _commonPolish);
+      final rawPolish = (firstJob['polish_shade'] ?? '').toString();
+      _commonPolish = rawPolish.toLowerCase().contains('sealer') || rawPolish.contains('சீலர்')
+          ? 'Sealer'
+          : _pickOption(rawPolish, _polishOptions, fallback: _commonPolish);
 
       for (final j in jobs) {
         _jobRows.add(
@@ -389,6 +682,26 @@ class _JobSheetUploadSheetState extends State<_JobSheetUploadSheet> {
           qty: '1',
           note: last?.noteCtrl.text.trim() ?? '',
           extra: const {},
+        ),
+      );
+    });
+  }
+
+  void _duplicateLastJobRow() {
+    if (_jobRows.isEmpty) {
+      _addJobRow();
+      return;
+    }
+    final last = _jobRows.last;
+    setState(() {
+      _jobRows.add(
+        _EditableJobRow(
+          category: last.category,
+          height: last.heightCtrl.text.trim(),
+          width: last.widthCtrl.text.trim(),
+          qty: last.qtyCtrl.text.trim().isNotEmpty ? last.qtyCtrl.text.trim() : '1',
+          note: last.noteCtrl.text.trim(),
+          extra: Map<String, dynamic>.from(last.extra),
         ),
       );
     });
@@ -484,9 +797,11 @@ class _JobSheetUploadSheetState extends State<_JobSheetUploadSheet> {
       });
     }
 
+    final rawPri = (_order['priority'] ?? '').toString().trim();
     final orderPayload = <String, dynamic>{
       ..._order,
       if (_selectedBranchId != null) 'branch_id': _selectedBranchId,
+      'priority': rawPri.isNotEmpty ? rawPri : 'Normal',
       'paper_order_no': _paperOrderNoCtrl.text.trim(),
       'production_place': _prodPlaceCtrl.text.trim(),
       'grill_model': grillVal,
@@ -522,6 +837,7 @@ class _JobSheetUploadSheetState extends State<_JobSheetUploadSheet> {
     final bottomInset = MediaQuery.of(context).viewInsets.bottom;
     final maxH = MediaQuery.sizeOf(context).height * 0.92;
     final hasExtracted = _jobRows.isNotEmpty || (_jobSheetUrl ?? '').isNotEmpty;
+    final isAttachmentOnly = _method == 'attachment_only';
 
     return ConstrainedBox(
       constraints: BoxConstraints(maxHeight: maxH),
@@ -562,6 +878,27 @@ class _JobSheetUploadSheetState extends State<_JobSheetUploadSheet> {
                     ],
                   ),
                 ),
+                TextButton.icon(
+                  style: TextButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    minimumSize: Size.zero,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  onPressed: () => setState(() => _showKeyEditor = !_showKeyEditor),
+                  icon: Icon(
+                    Icons.vpn_key_rounded,
+                    size: 15,
+                    color: _savedGeminiKey.isNotEmpty ? AppTheme.success : AppTheme.warning,
+                  ),
+                  label: Text(
+                    _savedGeminiKey.isNotEmpty ? 'AI Ready' : 'AI Key',
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w800,
+                      color: _savedGeminiKey.isNotEmpty ? AppTheme.success : AppTheme.warning,
+                    ),
+                  ),
+                ),
                 IconButton(
                   onPressed: () => Navigator.pop(context),
                   icon: const Icon(Icons.close_rounded),
@@ -600,6 +937,67 @@ class _JobSheetUploadSheetState extends State<_JobSheetUploadSheet> {
                     ],
                   ),
 
+                  if (_showKeyEditor) ...[
+                    const SizedBox(height: 10),
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFEFF6FF),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: const Color(0xFFBFDBFE)),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              const Expanded(
+                                child: Text(
+                                  'Google Gemini API Key (For Tamil/English Handwritten Photo OCR)',
+                                  style: TextStyle(fontSize: 11.6, fontWeight: FontWeight.w800, color: Color(0xFF1E3A8A)),
+                                ),
+                              ),
+                              TextButton(
+                                style: TextButton.styleFrom(
+                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                  minimumSize: Size.zero,
+                                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                ),
+                                onPressed: _openGeminiKeyPage,
+                                child: const Text(
+                                  'Get Free Key ↗',
+                                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: AppTheme.info),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: TextField(
+                                  controller: _geminiKeyCtrl,
+                                  obscureText: true,
+                                  style: const TextStyle(fontSize: 12),
+                                  decoration: const InputDecoration(
+                                    hintText: 'Paste Gemini API Key (AIza...)',
+                                    isDense: true,
+                                    contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              ElevatedButton(
+                                onPressed: _parsing ? null : _saveGeminiKeyAndRescan,
+                                child: Text(_lastFileBytes != null ? 'Save & Scan' : 'Save Key'),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+
                   if (_showTextBox) ...[
                     const SizedBox(height: 10),
                     TextField(
@@ -607,7 +1005,8 @@ class _JobSheetUploadSheetState extends State<_JobSheetUploadSheet> {
                       maxLines: 5,
                       decoration: const InputDecoration(
                         labelText: 'Paste Job Sheet / Tamil / WhatsApp Text',
-                        hintText: 'பெயர்: திருமதி. திவ்யா\nசெல் நம்பர்: 9176259003\nஊர்: படப்பாக்கம்\nஆர்டர் எண்: CHR1-107\nமரம்: தேக்கு 4x3 சீலர்\n72"x60" Window (1)\n70"x48" Window (2)',
+                        hintText:
+                            'பெயர்: திருமதி. திவ்யா\nசெல் நம்பர்: 9176259003\nஊர்: படப்பாக்கம்\nஆர்டர் எண்: CHR1-107\nமரம்: தேக்கு 4x3 சீலர்\n72"x60" Window (1)\n70"x48" Window (2)',
                       ),
                     ),
                     const SizedBox(height: 8),
@@ -666,19 +1065,17 @@ class _JobSheetUploadSheetState extends State<_JobSheetUploadSheet> {
                           Row(
                             children: [
                               Icon(
-                                _method == 'attachment_only'
-                                    ? Icons.warning_amber_rounded
-                                    : Icons.check_circle_rounded,
-                                color: _method == 'attachment_only' ? AppTheme.warning : AppTheme.success,
+                                isAttachmentOnly ? Icons.auto_fix_high_rounded : Icons.check_circle_rounded,
+                                color: isAttachmentOnly ? AppTheme.info : AppTheme.success,
                                 size: 19,
                               ),
                               const SizedBox(width: 6),
                               Expanded(
                                 child: Text(
-                                  _method == 'attachment_only'
-                                      ? 'Attached ${_selectedFileName ?? 'Job Sheet'} (AI OCR Not Configured)'
-                                      : 'Parsed ${_selectedFileName ?? 'Job Sheet'} (${_method.toUpperCase()})',
-                                  style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
+                                  isAttachmentOnly
+                                      ? 'Sheet Attached — Enable AI OCR or Add Rows Below'
+                                      : 'Auto-Extracted ${_selectedFileName ?? 'Job Sheet'} (${_method.toUpperCase()})',
+                                  style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12.8),
                                 ),
                               ),
                               Container(
@@ -694,36 +1091,93 @@ class _JobSheetUploadSheetState extends State<_JobSheetUploadSheet> {
                               ),
                             ],
                           ),
-                          if (_confidenceNote.isNotEmpty) ...[
+                          // Inline 1-time Gemini API Key setup right inside the card when AI OCR isn't configured yet
+                          if (isAttachmentOnly && _lastFileBytes != null) ...[
+                            const SizedBox(height: 8),
+                            Container(
+                              width: double.infinity,
+                              padding: const EdgeInsets.all(10),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFEFF6FF),
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(color: const Color(0xFFBFDBFE)),
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(
+                                    children: [
+                                      const Expanded(
+                                        child: Text(
+                                          'Auto-extract ALL jobs from handwritten sheet (1-time free setup):',
+                                          style: TextStyle(fontSize: 11.4, fontWeight: FontWeight.w800, color: Color(0xFF1E3A8A)),
+                                        ),
+                                      ),
+                                      TextButton(
+                                        style: TextButton.styleFrom(
+                                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                          minimumSize: Size.zero,
+                                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                        ),
+                                        onPressed: _openGeminiKeyPage,
+                                        child: const Text(
+                                          'Get Free Key ↗',
+                                          style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: AppTheme.info),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 6),
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        child: TextField(
+                                          controller: _geminiKeyCtrl,
+                                          obscureText: true,
+                                          style: const TextStyle(fontSize: 12),
+                                          decoration: const InputDecoration(
+                                            hintText: 'Paste free Gemini API Key (AIza...)',
+                                            isDense: true,
+                                            contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      ElevatedButton.icon(
+                                        style: ElevatedButton.styleFrom(
+                                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                                        ),
+                                        onPressed: _saveGeminiKeyAndRescan,
+                                        icon: const Icon(Icons.auto_awesome_rounded, size: 15),
+                                        label: const Text('Auto-Scan', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 5),
+                                  const Text(
+                                    'Or tap Copy / + Add Row below to enter multiple jobs into this single order.',
+                                    style: TextStyle(fontSize: 10.6, color: Color(0xFF334155)),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ] else if (_confidenceNote.isNotEmpty && !isAttachmentOnly) ...[
                             const SizedBox(height: 6),
                             Container(
                               width: double.infinity,
-                              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7),
+                              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
                               decoration: BoxDecoration(
-                                color: _method == 'attachment_only'
-                                    ? const Color(0xFFFEF3C7)
-                                    : const Color(0xFFF0FDF4),
+                                color: const Color(0xFFF0FDF4),
                                 borderRadius: BorderRadius.circular(9),
-                                border: Border.all(
-                                  color: _method == 'attachment_only'
-                                      ? const Color(0xFFFDE68A)
-                                      : const Color(0xFFBBF7D0),
-                                ),
+                                border: Border.all(color: const Color(0xFFBBF7D0)),
                               ),
                               child: Text(
                                 _confidenceNote,
-                                style: TextStyle(
-                                  fontSize: 11.2,
-                                  fontWeight: FontWeight.w600,
-                                  color: _method == 'attachment_only'
-                                      ? const Color(0xFF92400E)
-                                      : const Color(0xFF166534),
-                                ),
+                                style: const TextStyle(fontSize: 11.2, fontWeight: FontWeight.w600, color: Color(0xFF166534)),
                               ),
                             ),
                           ],
-                          if ((_jobSheetUrl ?? '').isNotEmpty &&
-                              !_jobSheetUrl!.toLowerCase().endsWith('.pdf')) ...[
+                          if ((_jobSheetUrl ?? '').isNotEmpty && !_jobSheetUrl!.toLowerCase().endsWith('.pdf')) ...[
                             const SizedBox(height: 8),
                             InkWell(
                               borderRadius: BorderRadius.circular(10),
@@ -775,7 +1229,7 @@ class _JobSheetUploadSheetState extends State<_JobSheetUploadSheet> {
                             ),
                           ],
                           const SizedBox(height: 10),
-                          // Editable Customer & Order Details right in sheet!
+                          // Editable Customer & Order Details right in sheet
                           Row(
                             children: [
                               Expanded(
@@ -993,13 +1447,23 @@ class _JobSheetUploadSheetState extends State<_JobSheetUploadSheet> {
                             children: [
                               Expanded(
                                 child: Text(
-                                  'Extracted Jobs (${_jobRows.length}) — Editable Table:',
+                                  'Order Jobs (${_jobRows.length}) — Editable Table:',
                                   style: const TextStyle(fontSize: 12.2, fontWeight: FontWeight.w800, color: AppTheme.textDark),
                                 ),
                               ),
                               TextButton.icon(
                                 style: TextButton.styleFrom(
-                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                                  minimumSize: Size.zero,
+                                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                ),
+                                onPressed: _duplicateLastJobRow,
+                                icon: const Icon(Icons.copy_rounded, size: 14),
+                                label: const Text('Copy', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
+                              ),
+                              TextButton.icon(
+                                style: TextButton.styleFrom(
+                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
                                   minimumSize: Size.zero,
                                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                                 ),
@@ -1150,7 +1614,7 @@ class _JobSheetUploadSheetState extends State<_JobSheetUploadSheet> {
                       style: ElevatedButton.styleFrom(backgroundColor: AppTheme.success),
                       onPressed: () => _complete(placeNow: true),
                       icon: const Icon(Icons.flash_on_rounded, size: 18),
-                      label: Text('Place Order (${_jobRows.length})'),
+                      label: Text('Place Order (${_jobRows.length} Jobs • $_totalNos Nos)'),
                     ),
                   ),
                 ],

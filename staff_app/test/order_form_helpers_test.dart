@@ -50,4 +50,29 @@ void main() {
     expect(draft.frameSection, isEmpty);
     expect(draft.quantity, 0);
   });
+
+  test('preserves Window category, Sealer polish, and multi-job quantities on import', () {
+    final draft = OrderJobDraft.fromExtracted(
+      {
+        'woodwork_category': 'Window',
+        'width_inches': 60,
+        'height_inches': 72,
+        'frame_section': '4 x 3 inch',
+        'wood_species': 'Burma Teak',
+        'polish_shade': 'Sealer',
+        'quantity': 2,
+        'custom_notes': 'Window + Shutter (4-part)',
+      },
+      selectMasters: OrderFormHelpers.defaultSelectMasters(),
+      categories: ['Door', 'Wood Frames'],
+    );
+
+    expect(draft.woodworkCategory, 'Window');
+    expect(draft.widthInches, '60');
+    expect(draft.heightInches, '72');
+    expect(draft.frameSection, '4 x 3 inch');
+    expect(draft.woodSpecies, 'Burma Teak');
+    expect(draft.polishShade, 'Sealer');
+    expect(draft.quantity, 2);
+  });
 }

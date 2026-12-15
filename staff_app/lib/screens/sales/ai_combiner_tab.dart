@@ -681,6 +681,9 @@ class _AiCombinerTabState extends State<AiCombinerTab> {
           _selectedCustomerId = int.tryParse('${matchedCust['id']}');
           if (custName.isEmpty) _custNameCtrl.text = (matchedCust['name'] ?? '').toString();
           if (custAddr.isEmpty) _custAddressCtrl.text = (matchedCust['delivery_address'] ?? '').toString();
+        } else {
+          _useExistingCustomer = false;
+          _selectedCustomerId = null;
         }
       }
       if (custAddr.isNotEmpty) _custAddressCtrl.text = custAddr;
