@@ -142,3 +142,12 @@ ALTER TABLE master_settings
   ADD COLUMN firebase_service_account_json LONGTEXT NULL AFTER price_unlock_code,
   ADD COLUMN firebase_project_id VARCHAR(120) NULL AFTER firebase_service_account_json,
   ADD COLUMN fcm_enabled TINYINT(1) NOT NULL DEFAULT 1 AFTER firebase_project_id;
+
+-- 6. Readymade Division Report Fields (Editable from Order View)
+ALTER TABLE orders
+  ADD COLUMN incharge_name VARCHAR(120) NULL AFTER production_place,
+  ADD COLUMN report_order_no VARCHAR(80) NULL AFTER incharge_name,
+  ADD COLUMN report_order_date DATE NULL AFTER report_order_no,
+  ADD COLUMN delivery_hold_status VARCHAR(20) NOT NULL DEFAULT 'none' AFTER delivery_updated_at,
+  ADD COLUMN process_details_note VARCHAR(500) NULL AFTER delivery_hold_status,
+  ADD COLUMN process_details_highlight TINYINT(1) NOT NULL DEFAULT 0 AFTER process_details_note;

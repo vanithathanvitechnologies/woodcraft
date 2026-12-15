@@ -588,6 +588,101 @@ function handleOrdersRoutes(string $method, array $segments): void {
         ]);
     }
 
+    // PATCH / POST / PUT /api/orders/:id/report-details — Update Readymade Report fields (Incharge, Branch, Order No, Hold, Process Details) from Order View
+    if (in_array($method, ['PATCH', 'POST', 'PUT'], true) && $id !== null && ($segments[1] ?? '') === 'report-details') {
+        assertSalesOrderAccessPhp($pdo, $authUser, $id);
+        $chk = $pdo->prepare('SELECT id, job_id, current_stage FROM orders WHERE id = ? LIMIT 1');
+        $chk->execute([$id]);
+        $ord = $chk->fetch();
+        if (!$ord) {
+            jsonResponse(['success' => false, 'message' => 'Order not found'], 404);
+        }
+
+        $body = getJsonBody();
+        $fields = [];
+        $params = [];
+
+        if (array_key_exists('incharge_name', $body)) {
+            $v = trim((string)$body['incharge_name']);
+            $fields[] = 'incharge_name = ?';
+            $params[] = $v !== '' ? substr($v, 0, 120) : null;
+        }
+        if (array_key_exists('report_order_no', $body)) {
+            $v = trim((string)$body['report_order_no']);
+            $fields[] = 'report_order_no = ?';
+            $params[] = $v !== '' ? substr($v, 0, 80) : null;
+        }
+        if (array_key_exists('report_order_date', $body)) {
+            $rawD = trim((string)$body['report_order_date']);
+            $fields[] = 'report_order_date = ?';
+            $params[] = preg_match('/^\d{4}-\d{2}-\d{2}$/', $rawD) ? $rawD : null;
+        }
+        if (array_key_exists('expected_delivery_date', $body)) {
+            $rawDel = trim((string)$body['expected_delivery_date']);
+            if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $rawDel)) {
+                $fields[] = 'expected_delivery_date = ?';
+                $params[] = $rawDel;
+            }
+        }
+        if (array_key_exists('delivery_hold_status', $body)) {
+            $hs = strtolower(trim((string)$body['delivery_hold_status']));
+            if (!in_array($hs, ['none', 'date_hold', 'hold_only'], true)) {
+                $hs = 'none';
+            }
+            $fields[] = 'delivery_hold_status = ?';
+            $params[] = $hs;
+        }
+        if (array_key_exists('process_details_note', $body)) {
+            $pd = trim((string)$body['process_details_note']);
+            $fields[] = 'process_details_note = ?';
+            $params[] = $pd !== '' ? substr($pd, 0, 500) : null;
+        }
+        if (array_key_exists('process_details_highlight', $body)) {
+            $fields[] = 'process_details_highlight = ?';
+            $params[] = !empty($body['process_details_highlight']) ? 1 : 0;
+        }
+        if (array_key_exists('branch_id', $body) && $body['branch_id'] !== '' && $body['branch_id'] !== null) {
+            $bid = (int)$body['branch_id'];
+            $bStmt = $pdo->prepare('SELECT id, name FROM branches WHERE id = ? LIMIT 1');
+            $bStmt->execute([$bid]);
+            $bRow = $bStmt->fetch();
+            if ($bRow) {
+                $fields[] = 'branch_id = ?';
+                $params[] = (int)$bRow['id'];
+                $fields[] = 'branch_name = ?';
+                $params[] = (string)$bRow['name'];
+            }
+        } elseif (array_key_exists('branch_name', $body)) {
+            $bn = trim((string)$body['branch_name']);
+            $fields[] = 'branch_name = ?';
+            $params[] = $bn !== '' ? substr($bn, 0, 120) : null;
+        }
+
+        if (empty($fields)) {
+            jsonResponse(['success' => false, 'message' => 'No report details provided to update'], 400);
+        }
+
+        $params[] = $id;
+        $pdo->prepare('UPDATE orders SET ' . implode(', ', $fields) . ' WHERE id = ?')->execute($params);
+
+        $get = $pdo->prepare(
+            'SELECT o.*, c.name AS customer_name, c.mobile AS customer_mobile, c.delivery_address AS customer_address,
+                    u.name AS sales_user_name, pu.name AS assigned_production_user_name,
+                    DATEDIFF(o.expected_delivery_date, CURDATE()) AS days_left
+             FROM orders o
+             JOIN customers c ON c.id = o.customer_id
+             LEFT JOIN users u ON u.id = o.sales_user_id
+             LEFT JOIN users pu ON pu.id = o.assigned_production_user_id
+             WHERE o.id = ? LIMIT 1'
+        );
+        $get->execute([$id]);
+        jsonResponse([
+            'success' => true,
+            'message' => 'Report details updated successfully',
+            'order' => attachOrderRelationsPhp($pdo, $get->fetch()),
+        ]);
+    }
+
     // GET /api/orders/:id/pricing — Admin / Owner fetches saved order pricing breakdown + master rate card
     if ($method === 'GET' && $id !== null && ($segments[1] ?? '') === 'pricing' && !isset($segments[2])) {
         if (!in_array((string)($authUser['role'] ?? ''), ['admin', 'owner'], true)) {

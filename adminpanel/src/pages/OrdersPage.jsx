@@ -68,6 +68,18 @@ export default function OrdersPage() {
   const [detailDeliveredQty, setDetailDeliveredQty] = useState('0');
   const [detailDeliveryNotes, setDetailDeliveryNotes] = useState('');
 
+  // Readymade Report Details (editable inside Order View for missing/report fields)
+  const [repIncharge, setRepIncharge] = useState('');
+  const [repBranchId, setRepBranchId] = useState('');
+  const [repOrderNo, setRepOrderNo] = useState('');
+  const [repOrderDate, setRepOrderDate] = useState('');
+  const [repDeliveryDate, setRepDeliveryDate] = useState('');
+  const [repHoldStatus, setRepHoldStatus] = useState('none');
+  const [repProcessDetails, setRepProcessDetails] = useState('');
+  const [repProcessHighlight, setRepProcessHighlight] = useState(false);
+  const [repSaving, setRepSaving] = useState(false);
+  const [repMsg, setRepMsg] = useState('');
+
   async function loadProductionTeam() {
     try {
       const data = await apiRequest('/production/team');
@@ -108,6 +120,10 @@ export default function OrdersPage() {
   useEffect(() => {
     loadProductionTeam();
     loadBranches();
+    const oidParam = searchParams.get('orderId');
+    if (oidParam && /^\d+$/.test(oidParam)) {
+      openOrderDetail(Number(oidParam), 'specs');
+    }
   }, []);
 
   useEffect(() => {
@@ -118,6 +134,7 @@ export default function OrdersPage() {
     setDetailLoading(true);
     setDetailTab(initialTab);
     setAssignMsg('');
+    setRepMsg('');
     try {
       const data = await apiRequest(`/orders/${id}`);
       const ord = data.order;
@@ -127,10 +144,59 @@ export default function OrdersPage() {
       setDetailDeliveryStatus(ord?.delivery_status || 'pending');
       setDetailDeliveredQty(String(ord?.delivered_qty ?? 0));
       setDetailDeliveryNotes(ord?.delivery_notes || '');
+
+      const paperNoCf = (ord?.custom_fields || []).find((c) => c?.field_key === 'paper_order_no')?.value || '';
+      setRepIncharge(ord?.incharge_name || '');
+      setRepBranchId(ord?.branch_id ? String(ord.branch_id) : '');
+      setRepOrderNo(ord?.report_order_no || paperNoCf || '');
+      setRepOrderDate(
+        ord?.report_order_date
+          ? String(ord.report_order_date).slice(0, 10)
+          : (ord?.created_at ? String(ord.created_at).slice(0, 10) : '')
+      );
+      setRepDeliveryDate(ord?.expected_delivery_date ? String(ord.expected_delivery_date).slice(0, 10) : '');
+      setRepHoldStatus(ord?.delivery_hold_status || (ord?.has_blocker ? 'date_hold' : 'none'));
+      setRepProcessDetails(ord?.process_details_note || '');
+      setRepProcessHighlight(Boolean(Number(ord?.process_details_highlight || 0)));
     } catch (err) {
       setError(err.message);
     } finally {
       setDetailLoading(false);
+    }
+  }
+
+  async function saveReportDetails(e) {
+    e.preventDefault();
+    if (!selectedOrder) return;
+    setRepSaving(true);
+    setRepMsg('');
+    setError('');
+    try {
+      const payload = {
+        incharge_name: repIncharge.trim(),
+        report_order_no: repOrderNo.trim(),
+        report_order_date: repOrderDate.trim(),
+        expected_delivery_date: repDeliveryDate.trim(),
+        delivery_hold_status: repHoldStatus,
+        process_details_note: repProcessDetails.trim(),
+        process_details_highlight: repProcessHighlight ? 1 : 0,
+      };
+      if (repBranchId) {
+        payload.branch_id = Number(repBranchId);
+      }
+      const res = await apiRequest(`/orders/${selectedOrder.id}/report-details`, {
+        method: 'PATCH',
+        body: JSON.stringify(payload),
+      });
+      if (res?.order) {
+        setSelectedOrder(res.order);
+      }
+      setRepMsg('Readymade Report details saved! Updated live in Readymade Report & Excel Export.');
+      await loadOrders();
+    } catch (err) {
+      setError(err.message || 'Failed to save report details');
+    } finally {
+      setRepSaving(false);
     }
   }
 
@@ -724,6 +790,201 @@ export default function OrdersPage() {
                       </div>
                     </div>
                   )}
+
+                  {/* Readymade Report Details (Fill Missing Incharge, Order No, Hold, Process Details) */}
+                  {(() => {
+                    const missing = [];
+                    if (!repIncharge.trim()) missing.push('Incharge Name');
+                    if (!repBranchId && !selectedOrder.branch_name) missing.push('Branch');
+                    if (!repOrderNo.trim()) missing.push('Order No');
+                    if (!repProcessDetails.trim()) missing.push('Process Details');
+                    const quickProcessChips = [
+                      'SEASONING',
+                      'A2 SEASONING',
+                      'A2 PENDING',
+                      'TODAY DELIVERY',
+                      'HALF DELIVERY',
+                      'DOOR CNC',
+                      'WINDOW POLISH',
+                      'DOOR POLISH',
+                      'WPC HOLD',
+                    ];
+                    const inchargeSuggestions = Array.from(
+                      new Set([
+                        ...orders.map((o) => String(o.incharge_name || '').trim()).filter(Boolean),
+                        ...prodTeam.map((m) => String(m.name || '').trim()).filter(Boolean),
+                      ])
+                    );
+                    return (
+                      <form
+                        onSubmit={saveReportDetails}
+                        style={{
+                          padding: 16,
+                          borderRadius: 12,
+                          background: '#f3f7fc',
+                          border: '1.5px solid #bfd3ee',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: 12,
+                        }}
+                      >
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                          <div>
+                            <h4 style={{ margin: 0, color: '#1e3a8a' }}>
+                              📋 Readymade Report Details (Incharge, Order No, Hold &amp; Process Details)
+                            </h4>
+                            <div style={{ fontSize: 12, color: '#475569', marginTop: 2 }}>
+                              Fill any missing fields here — they sync directly into the Readymade Report list &amp; Excel export.
+                            </div>
+                          </div>
+                          {missing.length > 0 ? (
+                            <span className="badge badge-warning" style={{ fontSize: 11.5 }}>
+                              Missing: {missing.join(', ')}
+                            </span>
+                          ) : (
+                            <span className="badge badge-active" style={{ fontSize: 11.5 }}>
+                              ✓ Ready for Report Export
+                            </span>
+                          )}
+                        </div>
+
+                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 10 }}>
+                          <div className="form-field">
+                            <label>Incharge Name</label>
+                            <input
+                              className="input"
+                              list="incharge-suggestions-list"
+                              placeholder="e.g. VEERA, MOORTHY, GOPI"
+                              value={repIncharge}
+                              onChange={(e) => setRepIncharge(e.target.value)}
+                            />
+                            <datalist id="incharge-suggestions-list">
+                              {inchargeSuggestions.map((nm) => (
+                                <option key={nm} value={nm.toUpperCase()} />
+                              ))}
+                            </datalist>
+                          </div>
+
+                          <div className="form-field">
+                            <label>Branch</label>
+                            <select
+                              className="select"
+                              value={repBranchId}
+                              onChange={(e) => setRepBranchId(e.target.value)}
+                            >
+                              <option value="">{selectedOrder.branch_name || '-- Select Branch --'}</option>
+                              {branches.map((b) => (
+                                <option key={b.id} value={String(b.id)}>
+                                  {b.name} ({b.order_prefix})
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+
+                          <div className="form-field">
+                            <label>Order No (Report / Paper No)</label>
+                            <input
+                              className="input"
+                              placeholder={`e.g. 35, 44 (default: ${selectedOrder.job_id})`}
+                              value={repOrderNo}
+                              onChange={(e) => setRepOrderNo(e.target.value)}
+                            />
+                          </div>
+
+                          <div className="form-field">
+                            <label>Order Date</label>
+                            <input
+                              type="date"
+                              className="input"
+                              value={repOrderDate}
+                              onChange={(e) => setRepOrderDate(e.target.value)}
+                            />
+                          </div>
+
+                          <div className="form-field">
+                            <label>Delivery Date</label>
+                            <input
+                              type="date"
+                              className="input"
+                              value={repDeliveryDate}
+                              onChange={(e) => setRepDeliveryDate(e.target.value)}
+                            />
+                          </div>
+
+                          <div className="form-field">
+                            <label>Delivery Hold Tag</label>
+                            <select
+                              className="select"
+                              value={repHoldStatus}
+                              onChange={(e) => setRepHoldStatus(e.target.value)}
+                            >
+                              <option value="none">Normal (Date Only — e.g. 11.12.26)</option>
+                              <option value="date_hold">Date + HOLD (e.g. 10.11.26 HOLD)</option>
+                              <option value="hold_only">HOLD Only (shows HOLD)</option>
+                            </select>
+                          </div>
+                        </div>
+
+                        <div className="form-field">
+                          <label>Process Details (shown in Excel Column G)</label>
+                          <input
+                            className="input"
+                            placeholder="e.g. HALF DELIVERY , A2 SEASONING / DOOR CNC 05.12.26 / TODAY DELIVERY"
+                            value={repProcessDetails}
+                            onChange={(e) => setRepProcessDetails(e.target.value)}
+                          />
+                          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 6 }}>
+                            {quickProcessChips.map((chip) => (
+                              <button
+                                key={chip}
+                                type="button"
+                                className="btn btn-outline btn-sm"
+                                style={{ padding: '2px 8px', fontSize: 11 }}
+                                onClick={() =>
+                                  setRepProcessDetails((prev) =>
+                                    prev.trim() ? `${prev.trim()} , ${chip}` : chip
+                                  )
+                                }
+                              >
+                                + {chip}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+                          <label
+                            style={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: 8,
+                              cursor: 'pointer',
+                              fontSize: 13,
+                              fontWeight: 700,
+                              color: repProcessHighlight ? '#b91c1c' : '#334155',
+                              padding: '6px 10px',
+                              borderRadius: 8,
+                              background: repProcessHighlight ? '#fee2e2' : '#ffffff',
+                              border: `1px solid ${repProcessHighlight ? '#f87171' : '#cbd5e1'}`,
+                            }}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={repProcessHighlight}
+                              onChange={(e) => setRepProcessHighlight(e.target.checked)}
+                            />
+                            🔴 Highlight Process Details Cell in Red (Excel &amp; Report List)
+                          </label>
+
+                          <button type="submit" className="btn btn-primary" disabled={repSaving}>
+                            {repSaving ? 'Saving...' : '💾 Save Report Details'}
+                          </button>
+                        </div>
+
+                        {repMsg && <div className="alert-success">{repMsg}</div>}
+                      </form>
+                    );
+                  })()}
 
                   {/* Production Assignment & Place */}
                   <form

@@ -47,6 +47,12 @@ function ensureAppSchemaPhp(PDO $pdo): void {
     ensureColumnExistsPhp($pdo, 'orders', 'delivered_qty', 'INT NOT NULL DEFAULT 0 AFTER delivery_status');
     ensureColumnExistsPhp($pdo, 'orders', 'delivery_notes', 'VARCHAR(255) NULL AFTER delivered_qty');
     ensureColumnExistsPhp($pdo, 'orders', 'delivery_updated_at', 'DATETIME NULL AFTER delivery_notes');
+    ensureColumnExistsPhp($pdo, 'orders', 'incharge_name', 'VARCHAR(120) NULL AFTER production_place');
+    ensureColumnExistsPhp($pdo, 'orders', 'report_order_no', 'VARCHAR(80) NULL AFTER incharge_name');
+    ensureColumnExistsPhp($pdo, 'orders', 'report_order_date', 'DATE NULL AFTER report_order_no');
+    ensureColumnExistsPhp($pdo, 'orders', 'delivery_hold_status', "VARCHAR(20) NOT NULL DEFAULT 'none' AFTER delivery_updated_at");
+    ensureColumnExistsPhp($pdo, 'orders', 'process_details_note', 'VARCHAR(500) NULL AFTER delivery_hold_status');
+    ensureColumnExistsPhp($pdo, 'orders', 'process_details_highlight', 'TINYINT(1) NOT NULL DEFAULT 0 AFTER process_details_note');
 
     // Allow custom Select Box values for leaf_type, priority, frame_section, door_thickness, etc.
     try {

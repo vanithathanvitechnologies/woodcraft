@@ -54,6 +54,9 @@ export default function Layout({ user, onLogout, children }) {
           <NavLink to="/orders" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
             <span>🚪</span> Orders & Tracking
           </NavLink>
+          <NavLink to="/readymade-report" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
+            <span>📋</span> Readymade Report
+          </NavLink>
           <NavLink to="/branches" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
             <span>🏢</span> Branch Master
           </NavLink>
