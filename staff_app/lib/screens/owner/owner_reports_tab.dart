@@ -441,8 +441,8 @@ class _OwnerReportsTabState extends State<OwnerReportsTab> {
     required String value,
   }) {
     return Container(
-      height: 98,
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+      constraints: const BoxConstraints(minHeight: 104),
+      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 7),
       decoration: BoxDecoration(
         color: cardBg,
         borderRadius: BorderRadius.circular(14),
@@ -457,21 +457,22 @@ class _OwnerReportsTabState extends State<OwnerReportsTab> {
       ),
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
+        mainAxisSize: MainAxisSize.min,
         children: [
           Container(
-            padding: const EdgeInsets.all(6.5),
+            padding: const EdgeInsets.all(6),
             decoration: BoxDecoration(color: iconBg, shape: BoxShape.circle),
-            child: Icon(icon, size: 17, color: iconColor),
+            child: Icon(icon, size: 16.5, color: iconColor),
           ),
-          const SizedBox(height: 5),
+          const SizedBox(height: 4),
           Text(
             label,
             maxLines: 2,
             textAlign: TextAlign.center,
             overflow: TextOverflow.ellipsis,
             style: const TextStyle(
-              fontSize: 10,
-              height: 1.15,
+              fontSize: 9.8,
+              height: 1.12,
               color: Color(0xFF475569),
               fontWeight: FontWeight.w600,
             ),
@@ -481,7 +482,7 @@ class _OwnerReportsTabState extends State<OwnerReportsTab> {
             value,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: AppTheme.textDark),
+            style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w900, color: AppTheme.textDark),
           ),
         ],
       ),

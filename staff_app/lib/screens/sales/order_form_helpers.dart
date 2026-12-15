@@ -273,12 +273,19 @@ class OrderFormHelpers {
     return const [];
   }
 
+  static const Map<String, String> standardOrderExtraLabels = {
+    'paper_order_no': 'Paper Order No',
+    'grill_model': 'Grill Model',
+    'order_notes': 'Order Notes',
+  };
+
   static List<Map<String, dynamic>> buildCustomFieldsPayload(
     List<Map<String, dynamic>> fieldConfigs,
     Map<String, String> values, {
     required String section,
   }) {
     final list = <Map<String, dynamic>>[];
+    final addedKeys = <String>{};
     for (final f in fieldConfigs) {
       if (f['enabled'] == false) continue;
       if ((f['section'] ?? 'job').toString() != section) continue;
@@ -287,11 +294,25 @@ class OrderFormHelpers {
       if (key.isEmpty) continue;
       final val = (values[key] ?? '').trim();
       if (val.isEmpty) continue;
+      addedKeys.add(key);
       list.add({
         'field_key': key,
         'label': (f['label'] ?? key).toString(),
         'value': val,
         'show_in_workshop': f['show_in_workshop'] != false,
+      });
+    }
+    if (section == 'order') {
+      standardOrderExtraLabels.forEach((key, defaultLabel) {
+        if (addedKeys.contains(key)) return;
+        final val = (values[key] ?? '').trim();
+        if (val.isEmpty) return;
+        list.add({
+          'field_key': key,
+          'label': defaultLabel,
+          'value': val,
+          'show_in_workshop': true,
+        });
       });
     }
     return list;

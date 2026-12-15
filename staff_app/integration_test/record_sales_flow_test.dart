@@ -63,6 +63,18 @@ Future<void> enterByLabel(WidgetTester tester, String labelContains, String text
   await hold(tester, 0.4);
 }
 
+Future<void> safeBack(WidgetTester tester) async {
+  final navFinder = find.byType(Navigator);
+  if (navFinder.evaluate().isNotEmpty) {
+    final nav = tester.state<NavigatorState>(navFinder.last);
+    if (nav.canPop()) {
+      nav.pop();
+      await hold(tester, 0.8);
+      return;
+    }
+  }
+}
+
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
@@ -214,8 +226,8 @@ void main() {
     if (custCopyBtn.evaluate().isNotEmpty) {
       await tester.tap(custCopyBtn.last);
       await hold(tester, 4.5);
-      await tester.pageBack();
-      await hold(tester, 1.5);
+      await safeBack(tester);
+      await hold(tester, 1.2);
     }
 
     mark('7. Workshop Sheet PDF Preview (Customer Protected)');
@@ -223,8 +235,8 @@ void main() {
     if (workshopBtn.evaluate().isNotEmpty) {
       await tester.tap(workshopBtn.last);
       await hold(tester, 4.5);
-      await tester.pageBack();
-      await hold(tester, 1.5);
+      await safeBack(tester);
+      await hold(tester, 1.2);
     }
 
     // Dismiss Order Saved dialog
@@ -242,8 +254,8 @@ void main() {
     if (orderCard.evaluate().isNotEmpty) {
       await tester.tap(orderCard.first);
       await hold(tester, 2.8);
-      await tester.pageBack();
-      await hold(tester, 1.2);
+      await safeBack(tester);
+      await hold(tester, 1.0);
     }
 
     // Chapter 9: Live Production Track Tab

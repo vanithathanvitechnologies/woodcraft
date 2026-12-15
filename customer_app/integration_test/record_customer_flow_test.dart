@@ -22,6 +22,18 @@ Future<void> smoothScroll(WidgetTester tester, Finder scrollable, double dy, {in
   }
 }
 
+Future<void> safeBack(WidgetTester tester) async {
+  final navFinder = find.byType(Navigator);
+  if (navFinder.evaluate().isNotEmpty) {
+    final nav = tester.state<NavigatorState>(navFinder.last);
+    if (nav.canPop()) {
+      nav.pop();
+      await hold(tester, 0.8);
+      return;
+    }
+  }
+}
+
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
@@ -94,8 +106,8 @@ void main() {
       await smoothScroll(tester, trackList, -480, steps: 12);
       await hold(tester, 2.8);
 
-      await tester.pageBack();
-      await hold(tester, 2.0);
+      await safeBack(tester);
+      await hold(tester, 1.8);
     }
 
     // Chapter 6: Signature Royal Creations & 25-Year Warranty

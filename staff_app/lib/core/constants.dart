@@ -27,6 +27,7 @@ class AppConstants {
   ];
 
   static const List<String> polishShades = [
+    'Sealer',
     'Natural Teak Matte',
     'Honey Gold Gloss',
     'Dark Walnut Satin',

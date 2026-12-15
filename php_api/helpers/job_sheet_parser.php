@@ -277,12 +277,14 @@ function parseJobBlockHeuristicPhp(string $block, array $masterSettings): array 
         }
     }
     if ($category === '') {
-        if (strpos($low, 'window') !== false || strpos($low, 'ventilator') !== false) {
+        if (strpos($low, 'window') !== false || strpos($low, 'ventilator') !== false || strpos($low, 'shutter') !== false || mb_strpos($block, 'ஜன்னல்') !== false || mb_strpos($block, 'லூவர்') !== false) {
             $category = matchBestOptionPhp('Window', $categories, 'Window');
-        } elseif (strpos($low, 'nilai') !== false || strpos($low, 'chowkhat') !== false || strpos($low, 'wood frame') !== false) {
+        } elseif (strpos($low, 'nilai') !== false || strpos($low, 'chowkhat') !== false || strpos($low, 'wood frame') !== false || mb_strpos($block, 'நிலை') !== false) {
             $category = matchBestOptionPhp('Wood Frames', $categories, 'Wood Frames');
         } elseif (strpos($low, 'hard wood') !== false || strpos($low, 'timber') !== false) {
             $category = matchBestOptionPhp('Hard Wood', $categories, 'Hard Wood');
+        } elseif (mb_strpos($block, 'டோர்') !== false || mb_strpos($block, 'கதவு') !== false) {
+            $category = matchBestOptionPhp('Door', $categories, 'Door');
         } else {
             $category = (string)($categories[0] ?? 'Door');
         }
@@ -377,10 +379,19 @@ function parseJobBlockHeuristicPhp(string $block, array $masterSettings): array 
             : (string)($leafOpts[0] ?? 'Single Leaf');
     }
 
-    // 6. Wood Species
+    // 6. Wood Species (supports Tamil: தேக்கு, பர்மா தேக்கு, நிலம்பூர் தேக்கு, வேங்கை)
     $woodSpecies = '';
-    if (preg_match('/wood\s*(?:species|type)?\s*[:\-]\s*([^\r\n]+)/i', $block, $mw2)) {
+    if (preg_match('/(?:wood\s*(?:species|type)?|மரம்)\s*[:\-]\s*([^\r\n]+)/iu', $block, $mw2)) {
         $woodSpecies = matchBestOptionPhp($mw2[1], $woodOpts, trim($mw2[1]));
+    }
+    if ($woodSpecies === '') {
+        if (mb_strpos($block, 'நிலம்பூர்') !== false) {
+            $woodSpecies = matchBestOptionPhp('Nilambur Teak', $woodOpts, 'Nilambur Teak');
+        } elseif (mb_strpos($block, 'வேங்கை') !== false) {
+            $woodSpecies = matchBestOptionPhp('Vengai Wood', $woodOpts, 'Vengai Wood');
+        } elseif (mb_strpos($block, 'தேக்கு') !== false) {
+            $woodSpecies = matchBestOptionPhp('Burma Teak', $woodOpts, 'Burma Teak');
+        }
     }
     if ($woodSpecies === '') {
         foreach ($woodOpts as $opt) {
@@ -394,10 +405,16 @@ function parseJobBlockHeuristicPhp(string $block, array $masterSettings): array 
         $woodSpecies = matchBestOptionPhp($block, $woodOpts, (string)($woodOpts[0] ?? 'Burma Teak'));
     }
 
-    // 7. Polish Shade
+    // 7. Polish Shade / Sealer (supports Tamil: சீலர் / பாலிஷ்)
     $polishShade = '';
-    if (preg_match('/(?:color\s*\/\s*)?polish(?:\s*shade)?\s*[:\-]\s*([^\r\n]+)/i', $block, $mp)) {
-        $polishShade = matchBestOptionPhp($mp[1], $polishOpts, trim($mp[1]));
+    if (preg_match('/(?:(?:color\s*\/\s*)?polish(?:\s*shade)?|சீலர்\s*\/\s*பாலிஷ்|பாலிஷ்)\s*[:\-]\s*([^\r\n]+)/iu', $block, $mp)) {
+        $rawPol = trim($mp[1]);
+        $polishShade = (stripos($rawPol, 'sealer') !== false || mb_strpos($rawPol, 'சீலர்') !== false)
+            ? 'Sealer'
+            : matchBestOptionPhp($rawPol, $polishOpts, $rawPol);
+    }
+    if ($polishShade === '' && (stripos($block, 'sealer') !== false || mb_strpos($block, 'சீலர்') !== false)) {
+        $polishShade = 'Sealer';
     }
     if ($polishShade === '') {
         foreach ($polishOpts as $opt) {
@@ -417,17 +434,19 @@ function parseJobBlockHeuristicPhp(string $block, array $masterSettings): array 
         $carving = trim($mc[1]);
     }
     $hardware = '';
-    if (preg_match('/hardware(?:\s*(?:&|and)\s*cutouts)?\s*[:\-]\s*([^\r\n]+)/i', $block, $mhw)) {
+    if (preg_match('/(?:hardware(?:\s*(?:&|and)\s*cutouts)?|grill(?:\s*model)?)\s*[:\-]\s*([^\r\n]+)/i', $block, $mhw)) {
         $hardware = trim($mhw[1]);
     }
     $qty = 1;
-    if (preg_match('/(?:qty|quantity)\s*[:\-]?\s*(\d+)/i', $block, $mq)) {
+    if (preg_match('/(?:qty|quantity|எண்ணிக்கை)\s*[:\-]?\s*(\d+)/iu', $block, $mq)) {
         $qty = max(1, (int)$mq[1]);
     } elseif (preg_match('/(\d+)\s*(?:nos|units?|pcs|pieces?)\b/i', $block, $mq2)) {
         $qty = max(1, (int)$mq2[1]);
+    } elseif (preg_match('/\(\s*(\d{1,2})\s*\)\s*(?:->|=>|→|$)/u', $block, $mq3)) {
+        $qty = max(1, (int)$mq3[1]);
     }
     $notes = '';
-    if (preg_match('/(?:workshop\s*notes|custom\s*notes|notes|remarks)\s*[:\-]\s*([^\r\n]+)/i', $block, $mn)) {
+    if (preg_match('/(?:workshop\s*notes|custom\s*notes|notes|remarks|குறிப்பு)\s*[:\-]\s*([^\r\n]+)/iu', $block, $mn)) {
         $notes = trim($mn[1]);
     }
 
@@ -481,20 +500,19 @@ function parseJobSheetTextHeuristicPhp(string $rawText, array $masterSettings): 
     $fields = $masterSettings['order_form_fields'] ?? [];
     $priorities = $selectMasters['priorities'] ?? DEFAULT_PRIORITIES;
 
-    // 1. Customer Name
+    // 1. Customer Name (English + Tamil பெயர்)
     $custName = '';
-    if (preg_match('/(?:customer\s*name|client\s*name|party\s*name|name)\s*[:\-]\s*([^\n]+)/i', $text, $m)) {
+    if (preg_match('/(?:customer\s*name|client\s*name|party\s*name|name|பெயர்)\s*[:\-]\s*([^\n]+)/iu', $text, $m)) {
         $cand = trim($m[1]);
-        // Avoid accidentally capturing label lines like "Customer Name: -"
         if ($cand !== '' && $cand !== '-' && stripos($cand, 'protected') === false) {
-            $custName = preg_replace('/\s+(?:mobile|phone|ph)\s*[:\-].*$/i', '', $cand);
+            $custName = preg_replace('/\s+(?:mobile|phone|ph|ஊர்|செல்)\s*[:\-].*$/iu', '', $cand);
             $custName = trim((string)$custName);
         }
     }
 
-    // 2. Customer Mobile (10-digit Indian number)
+    // 2. Customer Mobile (10-digit Indian number, supports Tamil செல் நம்பர்)
     $custMobile = '';
-    if (preg_match('/(?:mobile|phone|whatsapp|contact|ph|mob)(?:\s*no\.?|\s*number)?\s*[:\-]?\s*(?:\+?91[\s\-]?)?([6-9]\d[\d\s\-]{8,12})/i', $text, $mm)) {
+    if (preg_match('/(?:mobile|phone|whatsapp|contact|ph|mob|செல்\s*நம்பர்)(?:\s*no\.?|\s*number)?\s*[:\-]?\s*(?:\+?91[\s\-]?)?([6-9]\d[\d\s\-]{8,12})/iu', $text, $mm)) {
         $digits = preg_replace('/\D/', '', $mm[1]);
         if (strlen($digits) >= 10) {
             $custMobile = substr($digits, -10);
@@ -504,16 +522,22 @@ function parseJobSheetTextHeuristicPhp(string $rawText, array $masterSettings): 
         $custMobile = $mm2[1];
     }
 
-    // 3. Delivery Address
+    // 3. Delivery Address (English + Tamil ஊர்)
     $custAddress = '';
-    if (preg_match('/(?:delivery\s*address|site\s*address|address)\s*[:\-]\s*([^\n]+)/i', $text, $ma)) {
+    if (preg_match('/(?:delivery\s*address|site\s*address|address|ஊர்)\s*[:\-]\s*([^\n]+)/iu', $text, $ma)) {
         $addr = trim($ma[1]);
         if ($addr !== '-' && strtolower($addr) !== 'n/a') {
             $custAddress = $addr;
         }
     }
 
-    // 4. Branch
+    // 3b. Paper Order No (e.g., ஆர்டர் எண்: CHR1-107)
+    $paperOrderNo = '';
+    if (preg_match('/(?:paper\s*order\s*no|order\s*no\.?|ஆர்டர்\s*எண்)\s*[:\-]\s*([A-Za-z0-9\-\/]+)/iu', $text, $mpo)) {
+        $paperOrderNo = trim($mpo[1]);
+    }
+
+    // 4. Branch (also check prefix of Paper Order No like CHR1-107)
     $branchId = null;
     $branchName = '';
     if (preg_match('/branch\s*[:\-]\s*([^\n]+)/i', $text, $mb)) {
@@ -534,7 +558,8 @@ function parseJobSheetTextHeuristicPhp(string $rawText, array $masterSettings): 
             $bn = trim((string)($b['name'] ?? ''));
             $bp = trim((string)($b['order_prefix'] ?? ''));
             if (($bn !== '' && stripos($text, $bn) !== false) ||
-                ($bp !== '' && preg_match('/\b' . preg_quote($bp, '/') . '-\d{4}-/i', $text))) {
+                ($bp !== '' && ($paperOrderNo !== '' && stripos($paperOrderNo, $bp) === 0)) ||
+                ($bp !== '' && preg_match('/\b' . preg_quote($bp, '/') . '-\d{2,4}/i', $text))) {
                 $branchId = (int)$b['id'];
                 $branchName = $bn;
                 break;
@@ -542,9 +567,9 @@ function parseJobSheetTextHeuristicPhp(string $rawText, array $masterSettings): 
         }
     }
 
-    // 5. Delivery Date
+    // 5. Delivery Date (English + Tamil டெலிவரி தேதி)
     $deliveryDate = '';
-    if (preg_match('/(?:expected\s*delivery(?:\s*date)?|target\s*delivery|delivery\s*date|delivery)\s*[:\-]\s*([^\n(]+)/i', $text, $md)) {
+    if (preg_match('/(?:expected\s*delivery(?:\s*date)?|target\s*delivery|delivery\s*date|delivery|டெலிவரி\s*தேதி)\s*[:\-]\s*([^\n(]+)/iu', $text, $md)) {
         $iso = normalizeParsedDateToIsoPhp($md[1]);
         if ($iso !== null) {
             $deliveryDate = $iso;
@@ -564,10 +589,20 @@ function parseJobSheetTextHeuristicPhp(string $rawText, array $masterSettings): 
         }
     }
 
-    // 7. Production Place
+    // 7. Production Place (English + Tamil தயாரிக்கும் இடம்)
     $productionPlace = '';
-    if (preg_match('/production\s*place\s*[:\-]\s*([^\n]+)/i', $text, $mpl)) {
+    if (preg_match('/(?:production\s*place|தயாரிக்கும்\s*இடம்)\s*[:\-]\s*([^\n]+)/iu', $text, $mpl)) {
         $productionPlace = trim($mpl[1]);
+    }
+
+    // 7b. Common Grill Model & Order Notes (குறிப்பு / Grill)
+    $grillModel = '';
+    if (preg_match('/(?:grill(?:\s*model)?|\d+\s*mm\s*grill[^\n]*)/iu', $text, $mgr)) {
+        $grillModel = trim($mgr[0]);
+    }
+    $orderNotes = '';
+    if (preg_match('/(?:order\s*notes|குறிப்பு)\s*[:\-]\s*([^\n]+)/iu', $text, $mon)) {
+        $orderNotes = trim($mon[1]);
     }
 
     // 8. Order-level custom fields
@@ -603,18 +638,18 @@ function parseJobSheetTextHeuristicPhp(string $rawText, array $masterSettings): 
             if (trim($jb) !== '') $jobBlocks[] = trim($jb);
         }
     }
-    // Strategy B: Numbered item lines containing dimension or category (e.g., "1. Door 42x84 Qty 2")
+    // Strategy B: Multiple dimension lines (numbered or unnumbered, e.g. "72\"x60\" Window (1)" or "1. Door 42x84 Qty 2")
     if (count($jobBlocks) <= 1) {
-        $numberedLines = [];
+        $dimLines = [];
         foreach (explode("\n", $text) as $line) {
             $tLine = trim($line);
             if ($tLine === '') continue;
-            if (preg_match('/^(?:\d+[.)]|[\-\*•])\s+.*?(?:\d+\s*[x×*]\s*\d+|door|window|frame|teak|qty)/i', $tLine)) {
-                $numberedLines[] = $tLine;
+            if (preg_match('/(?:\d{2,3}\s*(?:"|in|\')?\s*[x×*]\s*\d{2,3})|^(?:\d+[.)]|[\-\*•])\s+.*?(?:door|window|frame|teak|qty|ஜன்னல்|டோர்|நிலை)/iu', $tLine)) {
+                $dimLines[] = $tLine;
             }
         }
-        if (count($numberedLines) >= 2) {
-            $jobBlocks = $numberedLines;
+        if (count($dimLines) >= 2) {
+            $jobBlocks = $dimLines;
         }
     }
     // Strategy C: Multiple "Woodwork Type:" / "Category:" blocks
@@ -625,12 +660,31 @@ function parseJobSheetTextHeuristicPhp(string $rawText, array $masterSettings): 
         $jobBlocks = [$text];
     }
 
+    // Extract sheet-wide common defaults (wood, frame, sealer/polish, category) to propagate to every row
+    $sheetCommon = parseJobBlockHeuristicPhp($text, $masterSettings);
     $jobs = [];
+    $prevCat = $sheetCommon['woodwork_category'];
     foreach ($jobBlocks as $blk) {
-        $jobs[] = parseJobBlockHeuristicPhp($blk, $masterSettings);
+        $parsedRow = parseJobBlockHeuristicPhp($blk, $masterSettings);
+        // Carry forward common wood / frame / sealer / previous ditto category when omitted on an individual row
+        if (stripos($blk, 'window') === false && stripos($blk, 'door') === false && stripos($blk, 'frame') === false && mb_strpos($blk, 'ஜன்னல்') === false && mb_strpos($blk, 'டோர்') === false) {
+            $parsedRow['woodwork_category'] = $prevCat;
+        } else {
+            $prevCat = $parsedRow['woodwork_category'];
+        }
+        if (!preg_match('/\b[3-8]\s*[x×*]\s*[2-6](?:\.\d+)?\b/', $blk) && !empty($sheetCommon['frame_section'])) {
+            $parsedRow['frame_section'] = $sheetCommon['frame_section'];
+        }
+        if ($sheetCommon['polish_shade'] === 'Sealer' && stripos($blk, 'polish') === false && stripos($blk, 'gloss') === false && stripos($blk, 'matte') === false) {
+            $parsedRow['polish_shade'] = 'Sealer';
+        }
+        if ($grillModel !== '' && $parsedRow['hardware'] === '') {
+            $parsedRow['hardware'] = $grillModel;
+        }
+        $jobs[] = $parsedRow;
     }
 
-    return [
+    return normalizeExtractedJobSheetPayloadPhp([
         'customer' => [
             'name' => $custName,
             'mobile' => $custMobile,
@@ -639,13 +693,17 @@ function parseJobSheetTextHeuristicPhp(string $rawText, array $masterSettings): 
         'order' => [
             'branch_id' => $branchId,
             'branch_name' => $branchName,
+            'paper_order_no' => $paperOrderNo,
+            'grill_model' => $grillModel,
+            'order_notes' => $orderNotes,
             'expected_delivery_date' => $deliveryDate,
             'priority' => $priority,
             'production_place' => $productionPlace,
             'custom_fields' => $orderCustomFields,
         ],
         'jobs' => $jobs,
-    ];
+        'raw_text' => $text,
+    ], $masterSettings);
 }
 
 function tryParseJobSheetWithGeminiPhp(
@@ -676,11 +734,11 @@ function tryParseJobSheetWithGeminiPhp(
         ];
     }, array_values(array_filter($masterSettings['order_form_fields'] ?? [], fn($f) => !empty($f['is_active']))));
 
-    $prompt = "You are extracting a woodwork / wooden door & window order from an uploaded Job Sheet (which may be a photo, scanned sheet, PDF, Tamil or English document).\n"
+    $prompt = "You are extracting a woodwork / wooden door, frame & window order from an uploaded Suresh Timbers Job Sheet (handwritten or printed, Tamil and/or English, photo or PDF).\n"
         . "Return ONLY valid JSON matching this exact schema:\n"
         . "{\n"
         . "  \"customer\": { \"name\": \"\", \"mobile\": \"\", \"delivery_address\": \"\" },\n"
-        . "  \"order\": { \"branch_name\": \"\", \"expected_delivery_date\": \"YYYY-MM-DD or empty\", \"priority\": \"Normal\", \"production_place\": \"\", \"custom_fields\": [{\"field_key\":\"\",\"label\":\"\",\"value\":\"\"}] },\n"
+        . "  \"order\": { \"branch_name\": \"\", \"paper_order_no\": \"\", \"expected_delivery_date\": \"YYYY-MM-DD or empty\", \"priority\": \"Normal\", \"production_place\": \"\", \"grill_model\": \"\", \"order_notes\": \"\", \"custom_fields\": [{\"field_key\":\"\",\"label\":\"\",\"value\":\"\"}] },\n"
         . "  \"jobs\": [\n"
         . "    {\n"
         . "      \"woodwork_category\": \"\",\n"
@@ -700,9 +758,27 @@ function tryParseJobSheetWithGeminiPhp(
         . "  ],\n"
         . "  \"raw_text\": \"brief plain text summary\"\n"
         . "}\n\n"
-        . "Rules:\n"
-        . "- Extract ALL jobs/items listed (e.g. Door, Window, Wood Frames, etc.). Convert feet dimensions to inches (1 ft = 12 in).\n"
-        . "- Match values closely to the client's configured options:\n"
+        . "CRITICAL RULES FOR TAMIL / SURESH TIMBERS HANDWRITTEN JOB SHEETS:\n"
+        . "1. Tamil Header Mapping:\n"
+        . "   - 'பெயர்' -> customer.name (preserve Tamil or transliterate clearly)\n"
+        . "   - 'செல் நம்பர்' -> customer.mobile (10 digits only)\n"
+        . "   - 'ஊர்' -> customer.delivery_address\n"
+        . "   - 'ஆர்டர் எண்' -> order.paper_order_no (e.g. 'CHR1-107'; also match branch prefix if present)\n"
+        . "   - 'தயாரிக்கும் இடம்' -> order.production_place (e.g. 'ஏழுமலை')\n"
+        . "   - 'டெலிவரி தேதி' -> order.expected_delivery_date (convert DD.MM.YYYY or DD/MM/YYYY to YYYY-MM-DD)\n"
+        . "   - IGNORE all price/amount/advance/balance columns ('விலை', 'தொகை', 'முன்பணம்', 'பாக்கி தொகை').\n"
+        . "2. Multi-Row Table Extraction (DO NOT MERGE ROWS!):\n"
+        . "   - Every individual dimension row in the table (e.g., 72\"x60\" (1), 72\"x66\" (1), 70\"x48\" (2), 48\"x60\" (1), 48\"x36\" (1), 72\"x60\" (2), 70\"x42\" (2), 70\"x24\" (1), 72\"x60\" (1), 74\"x54\" (1)) MUST be output as its own separate entry in jobs[].\n"
+        . "   - A circled number before an arrow like '(1) ->' or '(2) ->' is that row's quantity.\n"
+        . "   - Ditto marks like '(\")' or '\"' repeat the item type from the previous row (e.g., 'Window + Shutter' -> woodwork_category='Window', custom_notes='Window + Shutter').\n"
+        . "   - Row sketches showing vertical bars (2-part, 3-part, 4-part window) can be noted in custom_notes (e.g., 'Window + Shutter (4-part)').\n"
+        . "   - Tamil categories: 'ஜன்னல்' / 'ஜன்னல் தட்டி' / 'லூவர்' / 'Window + Shutter' -> 'Window'; 'மெயின் நிலை' / 'உள்நிலை' -> 'Wood Frames' (unless the handwritten row explicitly specifies Window+Shutter or Door); 'டோர்' -> 'Door'.\n"
+        . "3. Sheet-Wide Common Specs (Propagate to ALL jobs unless overridden):\n"
+        . "   - 'மரம்' column written once (e.g., 'தேக்கு' -> 'Burma Teak', '4x3' -> frame_section '4 x 3 inch') applies to ALL rows.\n"
+        . "   - 'சீலர் / பாலிஷ்' written once (e.g., 'அனைத்திற்கும் சீலர்' -> polish_shade 'Sealer') applies to ALL rows.\n"
+        . "   - Bottom/margin bullet notes ('*', 'குறிப்பு'): extract grill model (e.g., '12mm Grill ஏணிப்படி மாடல்') into order.grill_model & job hardware, knot/nail notes (e.g., 'அனைத்திற்கும் நாட் வேண்டும் (1 1/4 ஆணி)') into job hardware/custom_notes, and general notes ('ஜன்னல் முதலில் கொடுக்கவும்', site notes) into order.order_notes.\n"
+        . "4. Dimensions: Convert feet to inches (1 ft = 12 in). Keep exact inch numbers.\n"
+        . "5. Match configured options closely:\n"
         . "  Branches: " . json_encode($branchesList, JSON_UNESCAPED_UNICODE) . "\n"
         . "  Categories: " . json_encode($categoriesList, JSON_UNESCAPED_UNICODE) . "\n"
         . "  Select Masters: " . json_encode($selectMasters, JSON_UNESCAPED_UNICODE) . "\n"
@@ -719,7 +795,6 @@ function tryParseJobSheetWithGeminiPhp(
         ['text' => $prompt],
     ];
 
-    $url = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=' . rawurlencode($apiKey);
     $payload = json_encode([
         'contents' => [['parts' => $parts]],
         'generationConfig' => [
@@ -728,18 +803,26 @@ function tryParseJobSheetWithGeminiPhp(
         ],
     ]);
 
-    $ch = curl_init($url);
-    curl_setopt_array($ch, [
-        CURLOPT_POST => true,
-        CURLOPT_POSTFIELDS => $payload,
-        CURLOPT_HTTPHEADER => ['Content-Type: application/json'],
-        CURLOPT_RETURNTRANSFER => true,
-        CURLOPT_TIMEOUT => 45,
-        CURLOPT_CONNECTTIMEOUT => 10,
-    ]);
-    $resp = curl_exec($ch);
-    $httpCode = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
-    curl_close($ch);
+    $resp = null;
+    $httpCode = 0;
+    foreach (['gemini-2.5-flash', 'gemini-2.0-flash'] as $modelName) {
+        $url = 'https://generativelanguage.googleapis.com/v1beta/models/' . $modelName . ':generateContent?key=' . rawurlencode($apiKey);
+        $ch = curl_init($url);
+        curl_setopt_array($ch, [
+            CURLOPT_POST => true,
+            CURLOPT_POSTFIELDS => $payload,
+            CURLOPT_HTTPHEADER => ['Content-Type: application/json'],
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_TIMEOUT => 60,
+            CURLOPT_CONNECTTIMEOUT => 12,
+        ]);
+        $resp = curl_exec($ch);
+        $httpCode = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        curl_close($ch);
+        if ($httpCode === 200 && $resp) {
+            break;
+        }
+    }
 
     if ($httpCode !== 200 || !$resp) {
         return null;
@@ -778,13 +861,20 @@ function normalizeExtractedJobSheetPayloadPhp(array $parsed, array $masterSettin
         $mobileDigits = substr($mobileDigits, -10);
     }
 
+    $paperOrderNo = trim((string)($ord['paper_order_no'] ?? ''));
+    $grillModel = trim((string)($ord['grill_model'] ?? ''));
+    $orderNotes = trim((string)($ord['order_notes'] ?? ''));
+
     $branchId = !empty($ord['branch_id']) ? (int)$ord['branch_id'] : null;
     $branchName = trim((string)($ord['branch_name'] ?? ''));
-    if ($branchId === null && $branchName !== '') {
+    if ($branchId === null && ($branchName !== '' || $paperOrderNo !== '')) {
         foreach ($branches as $b) {
-            if (stripos((string)$b['name'], $branchName) !== false || stripos($branchName, (string)$b['name']) !== false || strcasecmp((string)$b['order_prefix'], $branchName) === 0) {
+            $bPrefix = trim((string)($b['order_prefix'] ?? ''));
+            $bNameStr = trim((string)($b['name'] ?? ''));
+            if (($branchName !== '' && ($bNameStr !== '' && (stripos($bNameStr, $branchName) !== false || stripos($branchName, $bNameStr) !== false) || strcasecmp($bPrefix, $branchName) === 0)) ||
+                ($paperOrderNo !== '' && $bPrefix !== '' && stripos($paperOrderNo, $bPrefix) === 0)) {
                 $branchId = (int)$b['id'];
-                $branchName = (string)$b['name'];
+                $branchName = $bNameStr;
                 break;
             }
         }
@@ -797,10 +887,46 @@ function normalizeExtractedJobSheetPayloadPhp(array $parsed, array $masterSettin
         (string)(($selectMasters['priorities'] ?? DEFAULT_PRIORITIES)[0] ?? 'Normal')
     );
 
+    $orderCustomFields = is_array($ord['custom_fields'] ?? null) ? $ord['custom_fields'] : [];
+    $existingKeys = [];
+    foreach ($orderCustomFields as $cf) {
+        if (is_array($cf) && !empty($cf['field_key'])) {
+            $existingKeys[(string)$cf['field_key']] = true;
+        }
+    }
+    foreach ([
+        ['paper_order_no', 'Paper Order No', $paperOrderNo],
+        ['grill_model', 'Grill Model', $grillModel],
+        ['order_notes', 'Order Notes', $orderNotes],
+    ] as [$cfKey, $cfLabel, $cfVal]) {
+        if ($cfVal !== '' && empty($existingKeys[$cfKey])) {
+            $orderCustomFields[] = [
+                'field_key' => $cfKey,
+                'label' => $cfLabel,
+                'value' => $cfVal,
+                'show_in_workshop' => true,
+            ];
+            $existingKeys[$cfKey] = true;
+        }
+    }
+
+    $polishOptsNorm = $selectMasters['polish_shades'] ?? ['Natural Teak Matte', 'Sealer'];
+    if (!in_array('Sealer', $polishOptsNorm, true)) {
+        $polishOptsNorm[] = 'Sealer';
+    }
+
     $normalizedJobs = [];
     foreach (($parsed['jobs'] ?? []) as $j) {
         if (!is_array($j)) continue;
         $cat = matchBestOptionPhp((string)($j['woodwork_category'] ?? ''), $categories, (string)($categories[0] ?? 'Door'));
+        $rawPolish = trim((string)($j['polish_shade'] ?? ''));
+        $resolvedPolish = (stripos($rawPolish, 'sealer') !== false || mb_strpos($rawPolish, 'சீலர்') !== false)
+            ? 'Sealer'
+            : matchBestOptionPhp($rawPolish, $polishOptsNorm, (string)($polishOptsNorm[0] ?? 'Natural Teak Matte'));
+        $jobHardware = trim((string)($j['hardware'] ?? ''));
+        if ($jobHardware === '' && $grillModel !== '') {
+            $jobHardware = $grillModel;
+        }
         $normalizedJobs[] = [
             'woodwork_category' => $cat,
             'width_inches' => max(1.0, (float)($j['width_inches'] ?? 42)),
@@ -825,13 +951,9 @@ function normalizeExtractedJobSheetPayloadPhp(array $parsed, array $masterSettin
                 $selectMasters['wood_species'] ?? ['Burma Teak'],
                 (string)(($selectMasters['wood_species'] ?? ['Burma Teak'])[0] ?? 'Burma Teak')
             ),
-            'polish_shade' => matchBestOptionPhp(
-                (string)($j['polish_shade'] ?? ''),
-                $selectMasters['polish_shades'] ?? ['Natural Teak Matte'],
-                (string)(($selectMasters['polish_shades'] ?? ['Natural Teak Matte'])[0] ?? 'Natural Teak Matte')
-            ),
+            'polish_shade' => $resolvedPolish,
             'carving_pattern' => trim((string)($j['carving_pattern'] ?? '')),
-            'hardware' => trim((string)($j['hardware'] ?? '')),
+            'hardware' => $jobHardware,
             'quantity' => max(1, (int)($j['quantity'] ?? 1)),
             'custom_notes' => trim((string)($j['custom_notes'] ?? '')),
             'custom_fields' => is_array($j['custom_fields'] ?? null) ? $j['custom_fields'] : [],
@@ -847,10 +969,13 @@ function normalizeExtractedJobSheetPayloadPhp(array $parsed, array $masterSettin
         'order' => [
             'branch_id' => $branchId,
             'branch_name' => $branchName,
+            'paper_order_no' => $paperOrderNo,
+            'grill_model' => $grillModel,
+            'order_notes' => $orderNotes,
             'expected_delivery_date' => $delDate,
             'priority' => $priority,
             'production_place' => trim((string)($ord['production_place'] ?? '')),
-            'custom_fields' => is_array($ord['custom_fields'] ?? null) ? $ord['custom_fields'] : [],
+            'custom_fields' => $orderCustomFields,
         ],
         'jobs' => $normalizedJobs,
         'raw_text' => trim((string)($parsed['raw_text'] ?? '')),

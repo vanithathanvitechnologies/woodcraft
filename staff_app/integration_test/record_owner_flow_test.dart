@@ -23,6 +23,18 @@ Future<void> smoothScroll(WidgetTester tester, Finder scrollable, double dy, {in
   }
 }
 
+Future<void> safeBack(WidgetTester tester) async {
+  final navFinder = find.byType(Navigator);
+  if (navFinder.evaluate().isNotEmpty) {
+    final nav = tester.state<NavigatorState>(navFinder.last);
+    if (nav.canPop()) {
+      nav.pop();
+      await hold(tester, 0.8);
+      return;
+    }
+  }
+}
+
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
@@ -64,8 +76,8 @@ void main() {
       final sheetList = find.byType(ListView).last;
       await smoothScroll(tester, sheetList, -420, steps: 12);
       await hold(tester, 2.8);
-      await tester.pageBack();
-      await hold(tester, 1.5);
+      await safeBack(tester);
+      await hold(tester, 1.2);
     }
 
     // Chapter 3: Orders Tab (Live Filter Counts, Soft-Blue Search & 2x2 Grid)
@@ -94,8 +106,8 @@ void main() {
     if (trackCard.evaluate().isNotEmpty) {
       await tester.tap(trackCard.first);
       await hold(tester, 3.2);
-      await tester.pageBack();
-      await hold(tester, 1.5);
+      await safeBack(tester);
+      await hold(tester, 1.2);
     }
 
     // Chapter 6: Reports & History (Single-Row 4-Metric Strip + Blue Bars + Order Table Excel)
@@ -106,8 +118,8 @@ void main() {
     if (woodRow.evaluate().isNotEmpty) {
       await tester.tap(woodRow.first);
       await hold(tester, 2.5);
-      await tester.pageBack();
-      await hold(tester, 1.2);
+      await safeBack(tester);
+      await hold(tester, 1.0);
     }
     final excelTab = find.text('Order Table & Excel');
     if (excelTab.evaluate().isNotEmpty) {
@@ -136,7 +148,7 @@ void main() {
     if (notifBtn.evaluate().isNotEmpty) {
       await tester.tap(notifBtn.first);
       await hold(tester, 3.8);
-      await tester.pageBack();
+      await safeBack(tester);
       await hold(tester, 1.0);
     }
 

@@ -23,6 +23,18 @@ Future<void> smoothScroll(WidgetTester tester, Finder scrollable, double dy, {in
   }
 }
 
+Future<void> safeBack(WidgetTester tester) async {
+  final navFinder = find.byType(Navigator);
+  if (navFinder.evaluate().isNotEmpty) {
+    final nav = tester.state<NavigatorState>(navFinder.last);
+    if (nav.canPop()) {
+      nav.pop();
+      await hold(tester, 0.8);
+      return;
+    }
+  }
+}
+
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
@@ -94,8 +106,8 @@ void main() {
       await hold(tester, 2.5);
 
       // Back to ProductionHomeScreen
-      await tester.pageBack();
-      await hold(tester, 2.5);
+      await safeBack(tester);
+      await hold(tester, 2.2);
     }
 
     // Chapter 6: In Progress & Red Alert Queues
@@ -136,7 +148,7 @@ void main() {
     if (notifBtn.evaluate().isNotEmpty) {
       await tester.tap(notifBtn.first);
       await hold(tester, 3.8);
-      await tester.pageBack();
+      await safeBack(tester);
       await hold(tester, 1.0);
     }
 
