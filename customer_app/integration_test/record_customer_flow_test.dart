@@ -16,7 +16,7 @@ Future<void> hold(WidgetTester tester, double seconds) async {
 Future<void> smoothScroll(WidgetTester tester, Finder scrollable, double dy, {int steps = 6}) async {
   final stepDy = dy / steps;
   for (var i = 0; i < steps; i++) {
-    await tester.drag(scrollable, Offset(0, stepDy));
+    await tester.drag(scrollable, Offset(0, stepDy), warnIfMissed: false);
     await tester.pump(const Duration(milliseconds: 40));
     await Future<void>.delayed(const Duration(milliseconds: 30));
   }
@@ -68,25 +68,44 @@ void main() {
     // Chapter 1: Mobile Auto-OTP Login
     mark('1. Mobile Auto-OTP Login & Customer Dashboard');
     final phoneField = find.byType(TextField).first;
-    await tester.tap(phoneField);
+    await tester.tap(phoneField, warnIfMissed: false);
     await hold(tester, 0.3);
     await tester.enterText(phoneField, '9876543210');
-    await hold(tester, 1.2);
+    FocusManager.instance.primaryFocus?.unfocus();
+    await hold(tester, 1.0);
 
     final getOtpBtn = find.text('Get OTP');
     if (getOtpBtn.evaluate().isNotEmpty) {
-      await tester.tap(getOtpBtn.first);
-      await hold(tester, 5.5);
+      await tester.tap(getOtpBtn.first, warnIfMissed: false);
+      // Wait for Auto-OTP verify + Customer Dashboard orders fetch
+      for (var i = 0; i < 16; i++) {
+        await hold(tester, 1.0);
+        if (find.textContaining('Tap for Live Timeline').evaluate().isNotEmpty ||
+            find.textContaining('Ready for Delivery').evaluate().isNotEmpty ||
+            find.textContaining('SUW-').evaluate().isNotEmpty) {
+          break;
+        }
+      }
     }
 
     // Show Customer Dashboard & Live Order Card
-    await hold(tester, 3.0);
+    await hold(tester, 2.5);
 
     // Chapter 2: Open Live Order Tracking
     mark('2. Order Tracking — Finalized AI Door & Live Progress');
-    final orderCard = find.textContaining('SUW-');
+    Finder orderCard = find.textContaining('Tap for Live Timeline');
+    if (orderCard.evaluate().isEmpty) orderCard = find.textContaining('SUW-');
+    if (orderCard.evaluate().isEmpty) orderCard = find.textContaining('Ready for Delivery');
     if (orderCard.evaluate().isNotEmpty) {
-      await tester.tap(orderCard.first);
+      try {
+        await Scrollable.ensureVisible(
+          orderCard.first.evaluate().first,
+          alignment: 0.45,
+          duration: Duration.zero,
+        );
+      } catch (_) {}
+      await hold(tester, 0.4);
+      await tester.tap(orderCard.first, warnIfMissed: false);
       await hold(tester, 4.0);
 
       final trackList = find.byType(ListView).first;

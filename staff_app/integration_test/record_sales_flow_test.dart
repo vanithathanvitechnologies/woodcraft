@@ -17,7 +17,7 @@ Future<void> hold(WidgetTester tester, double seconds) async {
 Future<void> smoothScroll(WidgetTester tester, Finder scrollable, double dy, {int steps = 6}) async {
   final stepDy = dy / steps;
   for (var i = 0; i < steps; i++) {
-    await tester.drag(scrollable, Offset(0, stepDy));
+    await tester.drag(scrollable, Offset(0, stepDy), warnIfMissed: false);
     await tester.pump(const Duration(milliseconds: 40));
     await Future<void>.delayed(const Duration(milliseconds: 30));
   }
@@ -28,13 +28,21 @@ Future<void> selectDropdownByKeyPrefix(WidgetTester tester, String prefix, Strin
     (w) => w.key is ValueKey<String> && (w.key as ValueKey<String>).value.startsWith(prefix),
   );
   if (finder.evaluate().isEmpty) return;
-  await tester.ensureVisible(finder.first);
-  await hold(tester, 0.3);
-  await tester.tap(finder.first);
+  try {
+    await Scrollable.ensureVisible(
+      finder.first.evaluate().first,
+      alignment: 0.45,
+      duration: Duration.zero,
+    );
+  } catch (_) {
+    await tester.ensureVisible(finder.first);
+  }
+  await hold(tester, 0.4);
+  await tester.tap(finder.first, warnIfMissed: false);
   await hold(tester, 0.7);
-  final opt = find.text(optionText).last;
-  if (opt.evaluate().isNotEmpty) {
-    await tester.tap(opt);
+  final opts = find.text(optionText);
+  if (opts.evaluate().isNotEmpty) {
+    await tester.tap(opts.last, warnIfMissed: false);
     await hold(tester, 0.5);
   }
 }
@@ -55,9 +63,17 @@ Future<void> enterByLabel(WidgetTester tester, String labelContains, String text
     return false;
   });
   if (finder.evaluate().isEmpty) return;
-  await tester.ensureVisible(finder.first);
+  try {
+    await Scrollable.ensureVisible(
+      finder.first.evaluate().first,
+      alignment: 0.45,
+      duration: Duration.zero,
+    );
+  } catch (_) {
+    await tester.ensureVisible(finder.first);
+  }
   await hold(tester, 0.3);
-  await tester.tap(finder.first);
+  await tester.tap(finder.first, warnIfMissed: false);
   await hold(tester, 0.2);
   await tester.enterText(finder.first, text);
   await hold(tester, 0.4);
@@ -122,17 +138,36 @@ void main() {
     await tester.tap(customizeBtn.first);
     await hold(tester, 3.5);
 
-    // Chapter 2: AI Design Combiner (Door 1 auto-selected + pick Door 2)
-    mark('2. AI Design Combiner — Auto-Selected & 2nd Door Mix');
-    await hold(tester, 2.0);
-    // Select 2nd design in horizontal catalog strip
-    final gestureCards = find.descendant(
-      of: find.byType(ListView).at(1),
-      matching: find.byType(GestureDetector),
-    );
-    if (gestureCards.evaluate().length >= 2) {
-      await tester.tap(gestureCards.at(1));
-      await hold(tester, 2.2);
+    // Chapter 2: AI Design Combiner + Import Job Sheet & Quick Bulk Multi-Job Table
+    mark('2. AI Mix — Import Job Sheet & Quick Bulk Multi-Job Table');
+    await hold(tester, 1.8);
+    // Briefly preview Quick Bulk Table multi-job entry modal
+    final bulkBtn = find.text('Quick Bulk Table');
+    if (bulkBtn.evaluate().isNotEmpty) {
+      await tester.tap(bulkBtn.first);
+      await hold(tester, 2.8);
+      await safeBack(tester);
+      await hold(tester, 1.0);
+    }
+    // Briefly preview Import Job Sheet (Tamil/English AI OCR) modal
+    final importBtn = find.text('Import Job Sheet');
+    if (importBtn.evaluate().isNotEmpty) {
+      await tester.tap(importBtn.first);
+      await hold(tester, 2.6);
+      await safeBack(tester);
+      await hold(tester, 1.0);
+    }
+    // Select 2nd design in horizontal catalog strip (tap its title text so we never hit the zoom icon!)
+    final lvCount = find.byType(ListView).evaluate().length;
+    if (lvCount >= 3) {
+      final cardTitles = find.descendant(
+        of: find.byType(ListView).at(2),
+        matching: find.byWidgetPredicate((w) => w is Text && (w.data ?? '').length > 3),
+      );
+      if (cardTitles.evaluate().length >= 2) {
+        await tester.tap(cardTitles.at(1), warnIfMissed: false);
+        await hold(tester, 2.0);
+      }
     }
 
     // Scroll down to Woodwork Specifications
@@ -156,9 +191,13 @@ void main() {
     // Tap Generate Unified Door Design
     final genBtn = find.textContaining('Generate Unified');
     if (genBtn.evaluate().isNotEmpty) {
-      await tester.ensureVisible(genBtn.first);
+      try {
+        await Scrollable.ensureVisible(genBtn.first.evaluate().first, alignment: 0.45, duration: Duration.zero);
+      } catch (_) {
+        await tester.ensureVisible(genBtn.first);
+      }
       await hold(tester, 0.5);
-      await tester.tap(genBtn.first);
+      await tester.tap(genBtn.first, warnIfMissed: false);
       // Wait for real AI door generation response
       for (var i = 0; i < 35; i++) {
         await hold(tester, 1.0);
@@ -190,13 +229,21 @@ void main() {
       (w) => w.key is ValueKey<String> && (w.key as ValueKey<String>).value.startsWith('prod_member_'),
     );
     if (prodDrop.evaluate().isNotEmpty) {
-      await tester.ensureVisible(prodDrop.first);
+      try {
+        await Scrollable.ensureVisible(
+          prodDrop.first.evaluate().first,
+          alignment: 0.45,
+          duration: Duration.zero,
+        );
+      } catch (_) {
+        await tester.ensureVisible(prodDrop.first);
+      }
       await hold(tester, 0.3);
-      await tester.tap(prodDrop.first);
+      await tester.tap(prodDrop.first, warnIfMissed: false);
       await hold(tester, 0.7);
-      final prodOpt = find.textContaining('Production Team').last;
+      final prodOpt = find.textContaining('Production Team');
       if (prodOpt.evaluate().isNotEmpty) {
-        await tester.tap(prodOpt);
+        await tester.tap(prodOpt.last, warnIfMissed: false);
         await hold(tester, 0.5);
       }
     }
@@ -208,9 +255,13 @@ void main() {
     // Submit Order -> Confirm Dialog -> Done -> Saved Dialog!
     final submitBtn = find.textContaining('Submit Order');
     expect(submitBtn, findsWidgets);
-    await tester.ensureVisible(submitBtn.first);
+    try {
+      await Scrollable.ensureVisible(submitBtn.first.evaluate().first, alignment: 0.45, duration: Duration.zero);
+    } catch (_) {
+      await tester.ensureVisible(submitBtn.first);
+    }
     await hold(tester, 0.5);
-    await tester.tap(submitBtn.first);
+    await tester.tap(submitBtn.first, warnIfMissed: false);
     await hold(tester, 1.8);
 
     // Confirm Order Submission dialog -> Tap Done

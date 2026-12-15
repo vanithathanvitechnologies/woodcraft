@@ -1,31 +1,35 @@
 1
-00:00:00,000 --> 00:00:14,800
-🎨 Clean Catalog Grid (Sales Team): TRENDING badge கதவு படத்திற்குக் கீழே நகர்த்தப்பட்டது; சுத்தமான தலைப்புகள் & ஒவ்வொரு card-இலும் 'Customize in AI Mix' button.
+00:00:00,000 --> 00:00:16,500
+1. Clean Catalog Grid & 'Customize in AI Mix': படத்திற்குக் கீழே TRENDING badge, சுத்தமான தலைப்புகள் & 'Customize in AI Mix' நேரடி shortcut.
 
 2
-00:00:14,800 --> 00:00:19,200
-✨ AI Design Combiner: Catalog-இலிருந்து auto-select ஆன Door 1 உடன் Door 2 தேர்வு செய்து Frame Style + Center Carving இணைப்பு.
+00:00:16,500 --> 00:00:30,200
+2. Quick Bulk Multi-Job Table & Handwritten Job Sheet AI OCR: 10–15 Window/Door rows ஒரே table-இல் அல்லது Tamil/English paper job sheet scan மூலம் 1-Tap Multi-Job Order!
 
 3
-00:00:19,200 --> 00:01:20,700
-📐 Woodwork Specifications & AI Generate: Width, Height, Frame Section, Door Thickness, Leaf Type, Burma Teak, Polish Shade உள்ளிட்டு 'Generate Unified Door Design' அழுத்துகிறோம்.
+00:00:30,200 --> 00:01:40,000
+3. Woodwork Specifications & AI Door Generate: 1–5 design mix + Dynamic Fields & Select Masters நிரப்பி Unified HD Door உருவாக்கம்.
 
 4
-00:01:20,700 --> 00:01:30,800
-🚪 AI Final Combined Output & Style Source Guide: 2 கதவுகளும் இணைந்து உருவான இறுதி HD கதவு வடிவமைப்பு & நிறக் குறியீட்டு வழிகாட்டி.
+00:01:40,000 --> 00:01:51,000
+4. AI Final Combined Output & Style Source Guide: 2 கதவுகளும் இணைந்த இறுதி HD கதவு வடிவமைப்பு & நிறக் குறியீட்டு Pictorial Style Source Guide.
 
 5
-00:01:30,800 --> 00:01:53,500
-📝 Customer Details & Submit Order: Customer Name (Ramesh), 10-இலக்க Mobile (9876543210 — Auto-OTP), Address (Madurai), Production Team & Bay 1 நிரப்பி Order Submit செய்தல்!
+00:01:51,000 --> 00:02:17,400
+5. Customer Details, Production Assignment & Submit Order: Customer Mobile (Auto-OTP), Production Member, Place & Priority நிரப்பி Submit → Production-க்கு உடனடி Firebase Push!
 
 6
-00:01:53,500 --> 00:01:59,800
-📄 Customer Copy PDF Preview: Customer விவரம், Finalized HD Door படம் & முழு Woodwork Specifications அடங்கிய Customer Copy PDF.
+00:02:17,400 --> 00:02:25,000
+6. Order Saved & Customer Copy PDF Preview: Customer பெயர், Mobile, Finalized HD Door படம் & Specs அடங்கிய Customer Copy PDF.
 
 7
-00:01:59,800 --> 00:02:07,400
-🛠️ Workshop Sheet PDF Preview: Customer விவரம் மறைக்கப்பட்டு Technical Measurements, Reference Photos & Style Source Guide மட்டும் கொண்ட Production Copy PDF.
+00:02:25,000 --> 00:02:33,100
+7. Workshop Sheet PDF Preview (Customer Protected): Customer விவரம் மறைக்கப்பட்டு Technical Measurements Only கொண்ட Workshop PDF (A4/A5/80mm).
 
 8
-00:02:07,400 --> 00:02:15,000
-📋 My Orders — Live Filter Counts & 2×2 Card Grid: All Orders / Red Alert / Pending / Delivery Reached / Completed Live Count filter pills & Order Detail sheet.
+00:02:33,100 --> 00:02:41,500
+8. My Orders — Live Filter Counts & 2×2 Card Grid: Salesperson create செய்த Order-கள், Live Count filter-கள் & Multi-Job Breakdown.
+
+9
+00:02:41,500 --> 00:02:50,000
+9. Live Production Track & WhatsApp Notify: 31-Process நேரடி முன்னேற்றம் & 1-Tap WhatsApp Customer Update.

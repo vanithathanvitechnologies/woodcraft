@@ -2689,6 +2689,7 @@ class _AiCombinerTabState extends State<AiCombinerTab> {
                 const SizedBox(height: 10),
                 DropdownButtonFormField<int>(
                   key: ValueKey('prod_member_$_selectedProductionUserId'),
+                  isExpanded: true,
                   initialValue: _productionMembers.any((m) => int.tryParse('${m['id']}') == _selectedProductionUserId)
                       ? _selectedProductionUserId
                       : null,
@@ -2696,14 +2697,20 @@ class _AiCombinerTabState extends State<AiCombinerTab> {
                     labelText: 'Send to Production Team Member${_productionMembers.isNotEmpty ? ' *' : ''}',
                     prefixIcon: const Icon(Icons.engineering_rounded),
                   ),
-                  hint: Text(_productionMembers.isEmpty
-                      ? 'No active production members found'
-                      : 'Select production team member'),
+                  hint: Text(
+                    _productionMembers.isEmpty
+                        ? 'No active production members found'
+                        : 'Select production team member',
+                    overflow: TextOverflow.ellipsis,
+                  ),
                   items: _productionMembers.map((m) {
                     final id = int.tryParse('${m['id']}') ?? 0;
                     final phone = (m['phone'] ?? '').toString().trim();
                     final label = phone.isNotEmpty ? '${m['name']} ($phone)' : '${m['name']}';
-                    return DropdownMenuItem<int>(value: id, child: Text(label));
+                    return DropdownMenuItem<int>(
+                      value: id,
+                      child: Text(label, overflow: TextOverflow.ellipsis),
+                    );
                   }).toList(),
                   onChanged: (v) => setState(() => _selectedProductionUserId = v),
                 ),

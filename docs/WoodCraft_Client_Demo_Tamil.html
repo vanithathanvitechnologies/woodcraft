@@ -771,8 +771,8 @@
   <main id="mainGrid">
     <div class="phone-col">
       <div class="view-mode-bar">
-        <button class="mode-pill active" id="modeUiBtn" onclick="setMediaMode('ui')">📱 புதிய UI Preview</button>
-        <button class="mode-pill" id="modeMediaBtn" onclick="setMediaMode('media')">🎬 Video / Screens</button>
+        <button class="mode-pill" id="modeUiBtn" onclick="setMediaMode('ui')">📱 புதிய UI Preview</button>
+        <button class="mode-pill active" id="modeMediaBtn" onclick="setMediaMode('media')">🎬 Video / Screens</button>
       </div>
 
       <div class="phone-frame" id="mediaFrame">
@@ -815,17 +815,17 @@
     <div class="workflow-inner">
       <div class="workflow-title">முழு End-to-End 6-Step Workflow வரிசை (Current Production Flow):</div>
       <div class="workflow-steps">
-        <span class="wf-step">1. 🖥️ Admin Panel (Branches + Master Settings + Categories + Catalog + CFT Pricing + Staff Access)</span>
+        <span class="wf-step">1. 🖥️ Admin Panel (Branches + Master Settings: Firebase FCM v1, Price Code ST2026, AI OCR + Categories + Catalog + Staff)</span>
         <span class="wf-arrow">→</span>
-        <span class="wf-step">2. 💼 Sales App (Clean Catalog → Customize in AI Mix / AI OCR Job Sheet → Multi-Job Order &amp; PDF)</span>
+        <span class="wf-step">2. 💼 Sales App (Clean Catalog → AI Mix / Quick Bulk Multi-Job Table / Handwritten Job Sheet AI OCR → Multi-Job Order &amp; PDF)</span>
         <span class="wf-arrow">→</span>
-        <span class="wf-step">3. 🖥️ Admin Panel (31-Process Dates &amp; Scheduled Alerts + CFT Price &amp; Quotation)</span>
+        <span class="wf-step">3. 🖥️ Admin Panel (Orders List Price Code ST2026 → Total/Advance/Pending &amp; Fix Price + Order View Readymade Report Details + 31-Process Dates)</span>
         <span class="wf-arrow">→</span>
-        <span class="wf-step">4. 🔨 Production App (Door Specs Only + 31 Process Done + Photos + 9 PM Red Alert + Reports Excel)</span>
+        <span class="wf-step">4. 🔨 Production App (Door Specs Only + 31 Process Done + Photos + Blocker Flag + 9 PM Red Alert + Reports Excel)</span>
         <span class="wf-arrow">→</span>
-        <span class="wf-step">5. 🏠 Customer App (Mobile Auto-OTP + Live 31-Process Timeline &amp; Workshop Photos)</span>
+        <span class="wf-step">5. 🔔 Firebase Push (FCM v1 + 15-min Cron) → 🏠 Customer App (Mobile Auto-OTP + Live 31-Process Timeline &amp; Workshop Photos)</span>
         <span class="wf-arrow">→</span>
-        <span class="wf-step">6. 👑 Owner App &amp; 🖥️ Admin Panel (4-Col KPI Strip, Live Tracking, Analytics &amp; Excel/CSV Export)</span>
+        <span class="wf-step">6. 👑 Owner App &amp; 🖥️ Admin Readymade Division Report (Date/Branch/Incharge Filters + NEW ORDER .xlsx Excel Export)</span>
       </div>
     </div>
   </footer>
@@ -1139,8 +1139,8 @@
       if (stepIdx >= 1 && stepIdx <= 5) {
         return topBar("AI Design Combiner", true, 1, `
           <div class="m-card" style="background:#eff6ff;border-color:#bfdbfe;">
-            <div style="font-size:10.5px;font-weight:800;color:#1d4ed8;">📷 AI Job Sheet OCR Upload + Multi-Job Builder</div>
-            <div style="font-size:9.5px;color:#475569;margin-top:3px;">Catalog-இல் 'Customize in AI Mix' தொட்ட design auto-select ஆகும். 1–5 designs mix + பல Job-கள் (+ Add Job) ஒரே Order-இல்!</div>
+            <div style="font-size:10.5px;font-weight:800;color:#1d4ed8;">⚡ Quick Bulk Table + 📷 Handwritten Job Sheet AI OCR</div>
+            <div style="font-size:9.5px;color:#475569;margin-top:3px;">10–15 Window/Door sizes ஒரே அட்டவணையில் (Quick Bulk) அல்லது Tamil/English paper job sheet photo scan (Gemini AI OCR) மூலம் 1 Order-ஆக place!</div>
           </div>
           <div class="m-card">
             <div style="font-size:10.5px;font-weight:800;margin-bottom:6px;">Selected Designs (2/5) &amp; Style Source Guide</div>
@@ -1300,23 +1300,24 @@
         "🖼️ Design Catalog",
         "👥 Customers",
         "🚪 Orders & Tracking",
-        "💰 Order Pricing (CFT)",
-        "⚙️ Pricing Settings",
+        "📋 Readymade Report",
         "🏢 Branch Master",
         "🛠️ Master Settings",
-        "🔔 Alerts & Staff"
+        "🔔 Notifications (FCM)",
+        "🔐 Staff & Role Access"
       ];
+      const activeNav = stepIdx <= 4 ? stepIdx : (stepIdx === 5 ? 4 : stepIdx - 1);
       return `
         <div class="m-admin-shell">
           <div class="m-admin-side">
             <div style="font-size:12px;font-weight:900;color:#fff;padding:4px 8px 8px;border-bottom:1px solid rgba(255,255,255,0.12);margin-bottom:4px;">
               WoodCraft Admin
             </div>
-            ${navItems.map((n, i) => `<div class="m-admin-nav ${i === stepIdx ? "active" : ""}">${n}</div>`).join("")}
+            ${navItems.map((n, i) => `<div class="m-admin-nav ${i === activeNav ? "active" : ""}">${n}</div>`).join("")}
           </div>
           <div class="m-admin-main">
             <div style="display:flex;justify-content:space-between;align-items:center;">
-              <strong style="font-size:13px;color:#1e293b;">${navItems[stepIdx] || navItems[0]}</strong>
+              <strong style="font-size:13px;color:#1e293b;">${navItems[activeNav] || navItems[0]}</strong>
               <span class="m-pill blue-soft">Web Admin Portal</span>
             </div>
             <div class="m-kpi-row">
@@ -1327,12 +1328,14 @@
             </div>
             <div class="m-card" style="font-size:11px;line-height:1.6;color:#334155;">
               ${stepIdx === 4
-                ? "<strong>Admin 31-Process Dates &amp; Notifications:</strong> Admin மட்டுமே ஒவ்வொரு Order-இன் 31 Process Target தேதிகளையும் Scheduled Alerts-ஐயும் set/edit செய்யலாம். Sales &amp; Owner பார்க்கலாம்; Production 'Done' செய்தால் Stage auto-update ஆகும்."
-                : stepIdx === 7
-                ? "<strong>🏢 Branch Master (NEW):</strong> பல கிளைகள் (Main Branch, Madurai, Chennai...), Branch Code, தனி Order Prefix (SUW, MDU...), Manager &amp; Phone manage செய்யலாம்."
+                ? "<strong>Orders List — Price Code (ST2026) &amp; Fix Price:</strong> Price Unlock Code உள்ளிட்டவுடன் Total Amount, Advance Amount, Pending Amount நெடுவரிசைகள் திறக்கும்; நேரடியாக '💰 Fix Price' செய்யலாம். Pricing Settings sidebar மறைக்கப்பட்டுள்ளது."
+                : stepIdx === 5
+                ? "<strong>Order View — Readymade Report Details Form:</strong> Price Calculator மறைக்கப்பட்டு சுத்தமான Order View + புதிய '📋 Readymade Report Details' (Incharge, Branch, Paper Order No, Process Details, Red Highlight) நேரடியாக save செய்யலாம்."
+                : stepIdx === 6
+                ? "<strong>📋 Readymade Division Report (NEW ORDER):</strong> Date/Incharge/Branch/Stage/Status/Wood/Category filter-கள் + 7 Exact Excel Columns (INCHARGE | BRANCH | ORDER NO | CUSTOMER | ORDER DATE | DELIVERY DATE | PROCESS DETAILS) + Navy/Zebra .xlsx Export!"
                 : stepIdx === 8
-                ? "<strong>🛠️ Master Settings (NEW):</strong> Dynamic Order Form Fields (Label, Required, Active, Custom Fields), Select Masters (Frame, Wood, Polish, Places), Gemini AI OCR API Key &amp; Price Unlock Code அனைத்தும் ஒரே இடத்தில்!"
-                : "<strong>Full Web Control Center:</strong> Categories, Design Catalog Upload, CFT Pricing Calculator (Burma vs Nilambur Teak, GST 18%), CSV/Excel Export, 45s Auto-Refresh Red Alerts &amp; Role Access Management."}
+                ? "<strong>🛠️ Master Settings (Firebase FCM v1 + ST2026 + AI OCR):</strong> Firebase Cloud Messaging (HTTP v1) Test Push, Price Unlock Code (ST2026), Gemini Vision AI OCR Key &amp; Dynamic Order Form Fields!"
+                : "<strong>Full Web Control Center:</strong> Categories, Design Upload, Branch Master, Readymade Division Report, Firebase Push Notifications (FCM v1 + 15-min Cron) &amp; Role Access Management."}
             </div>
           </div>
         </div>`;
@@ -1340,10 +1343,10 @@
 
     const APPS = {
       admin: {
-        title: "🖥️ Admin Panel (Web Portal) — 10-Module Full Control Center",
-        badge: "Web Portal • 10 Modules",
-        summary: "Admin / Owner login (admin@wooden.com அல்லது owner@wooden.com) செய்து முழு அமைப்பையும் கட்டுப்படுத்தும் Web Portal. Categories, Design Upload, Branch Master, Dynamic Master Settings (AI OCR & Custom Fields), 31-Process Scheduling, Wood CFT Pricing Calculator, Notifications & Staff Access அனைத்தும் இங்கேதான் செய்யப்படும்.",
-        highlights: ["🏢 Branch Master & Order Prefix", "🛠️ Dynamic Form Fields & AI OCR", "📅 Admin 31-Process Scheduling", "💰 CFT + GST 18% Calculator", "📊 CSV & Excel Reports"],
+        title: "🖥️ Admin Panel (Web Portal) — 11-Screen Full Control Center",
+        badge: "Web Portal • 11 Fresh Screens",
+        summary: "Admin / Owner login (admin@wooden.com அல்லது owner@wooden.com) செய்து முழு அமைப்பையும் கட்டுப்படுத்தும் Web Portal. Orders List Price Unlock Code (ST2026 → Total/Advance/Pending & Fix Price), Order View Readymade Report Details, புதிய Readymade Division Report (NEW ORDER .xlsx Excel), Firebase Push (FCM v1), Branch Master, Dynamic Master Settings & Staff Access அனைத்தும் ஒரே இடத்தில்.",
+        highlights: ["📋 Readymade Report (NEW ORDER .xlsx)", "🔒 Price Code ST2026 (Total/Advance/Pending)", "🔔 Firebase Push (FCM HTTP v1)", "🏢 Branch Master & Order Prefix", "🛠️ Dynamic Form Fields & AI OCR"],
         video: "",
         renderMockup: renderAdminMockup,
         chapters: [
@@ -1351,92 +1354,93 @@
           { t: 0, img: "recordings/admin_screens/02_categories.png", title: "2. 🪵 Wooden Categories", desc: "Door, Window, Wood Frames, Hard Wood போன்ற category-களை Create / Edit / Reorder / Active-Inactive / Delete செய்யலாம். இவை Sales App Catalog & AI Mix-இல் தானாகத் தோன்றும்." },
           { t: 0, img: "recordings/admin_screens/03_catalog.png", title: "3. 🖼️ Design Catalog (Reference Upload)", desc: "புதிய கதவு / frame / window படங்களை Title, Category, Wood Species, Carving Style, Tags & Trending badge உடன் Upload செய்யலாம். இவை Sales App Catalog & AI Mix-இல் உடனே பயன்படும்." },
           { t: 0, img: "recordings/admin_screens/04_customers.png", title: "4. 👥 Customers Directory", desc: "அனைத்து Customer-களின் பட்டியல் (Mobile OTP Login badge, Address, Order Count). '+ Add Customer' மூலம் நேரடியாகச் சேர்த்தால் Customer App Auto-OTP login உடனே செயல்படும்." },
-          { t: 0, img: "recordings/admin_screens/05_orders.png", title: "5. 🚪 Orders, Multi-Job Tracking & 31-Process Scheduling", desc: "அனைத்து Order-களையும் Branch, Stage (1–8), Status & Search மூலம் பார்க்கலாம். Admin மட்டுமே ஒவ்வொரு Order-க்கும் 31-Process Target தேதிகளையும் Scheduled Notification Alerts-ஐயும் set/edit செய்யலாம்; Multi-Job status & Uploaded Job Sheet-ஐயும் பார்க்கலாம்." },
-          { t: 0, img: "recordings/admin_screens/06_order_pricing.png", title: "6. 💰 Order Price & Quotation Calculator (CFT + Unlock Code)", desc: "Order அளவுகளை auto-load செய்து Regular & பலகை (Plank) CFT, GST 18%, Burma Teak vs நிலம்பூர் தேக்கு ஒப்பீடு, Labour/Carving/Polish கட்டணங்கள், Final Price & Balance உடனே கணக்கிடும். Price Unlock Code பாதுகாப்பு உள்ளது." },
-          { t: 0, img: "recordings/admin_screens/07_pricing_settings.png", title: "7. ⚙️ Pricing Settings (Wood CFT & Charges)", desc: "4 tab-கள்: Wood Rates (Regular / Plank Std / Heavy / Jumbo CFT விலை), Charge Presets (Carving, Polish, Pillars, Labour), Cutlist Templates, மற்றும் Quotation Terms." },
-          { t: 0, img: "recordings/admin_screens/07_pricing_settings.png", title: "8. 🏢 Branch Master (Multi-Branch & Order Prefix)", desc: "புதிய feature: பல Showroom/Branch-களை உருவாக்கி ஒவ்வொரு கிளைக்கும் தனி Branch Code மற்றும் Order ID Prefix (எ.கா. SUW-2026-0001) அமைக்கலாம். Sales Order Form-இல் Branch தேர்வு தானாக இணைக்கப்படும்." },
-          { t: 0, img: "recordings/admin_screens/07_pricing_settings.png", title: "9. 🛠️ Master Settings (Dynamic Fields, Select Masters & AI OCR)", desc: "புதிய feature: Sales Order Form-இன் field label, required/optional, custom fields, dropdown master options (Frame, Thickness, Wood, Polish, Production Place), Gemini AI OCR API Key & Price Unlock Code அனைத்தையும் admin நேரடியாக configure செய்யலாம்." },
-          { t: 0, img: "recordings/admin_screens/09_users.png", title: "10. 🔔 Notifications & 🔐 Staff Role Access", desc: "Active 9 PM Red Alerts, Delivery Reached & 2-Day Pre-Delivery alerts (45 வினாடி auto-refresh) + Admin, Owner, Sales Team, Production Team login உருவாக்கம், Password Reset & Active/Inactive கட்டுப்பாடு." }
+          { t: 0, img: "recordings/admin_screens/05_orders.png", title: "5. 🚪 Orders List — Price Unlock Code (ST2026) & Direct Fix Price", desc: "Pricing Settings sidebar மறைக்கப்பட்டுள்ளது. Orders பட்டியலில் '🔒 Unlock Prices' அழுத்தி Code (ST2026) உள்ளிட்டவுடன் TOTAL AMOUNT, ADVANCE AMOUNT, PENDING AMOUNT நெடுவரிசைகள் திறக்கும் — ஒவ்வொரு Order வரியிலும் நேரடியாக '💰 Fix Price' செய்துகொள்ளலாம்!" },
+          { t: 0, img: "recordings/admin_screens/06_order_view.png", title: "6. 🔍 Order View — Clean Specs + Readymade Report Details Form", desc: "Order View-இல் Price Calculator மறைக்கப்பட்டு சுத்தமான Specs, Multi-Job Table, Uploaded Job Sheet Zoom & 31-Process Schedule உள்ளது. மேலும் புதிய '📋 Readymade Report Details' card-இல் Incharge Name, Division Branch, Paper Order No, Process Remarks & Red Highlight சேமிக்கலாம்." },
+          { t: 0, img: "recordings/admin_screens/07_readymade_report.png", title: "7. 📋 Readymade Division Report (NEW ORDER) + Exact Excel Export", desc: "புதிய Report பிரிவு: Order/Delivery Date range, Quick Presets (Today/7d/Month), Incharge, Branch, Stage, Status (incl. Missing Details), Wood, Category & Search filter-கள்! 'NEW ORDER' அட்டவணை (7 exact columns) & அதே Navy/Zebra/Red formatting உடன் .xlsx Excel Export + 'Fill Details' shortcut." },
+          { t: 0, img: "recordings/admin_screens/08_branches.png", title: "8. 🏢 Branch Master (Multi-Branch & Order Prefix)", desc: "பல Showroom / Division கிளைகளை உருவாக்கி ஒவ்வொரு கிளைக்கும் தனி Branch Code மற்றும் Order ID Prefix (எ.கா. SUW, CHR1...) அமைக்கலாம். Sales Order Form-இல் Branch தேர்வு தானாக இணைக்கப்படும்." },
+          { t: 0, img: "recordings/admin_screens/09_master_settings.png", title: "9. 🛠️ Master Settings — Firebase Push (FCM v1), Price Code & AI OCR", desc: "4 Tab-கள்: Dynamic Order Form Fields (Custom Fields), Select Masters, Quotation Rules மற்றும் Tab 4-இல் Firebase Cloud Messaging (FCM v1) Config & Test Push, Price Unlock Code (ST2026) & Gemini Vision AI OCR API Key!" },
+          { t: 0, img: "recordings/admin_screens/10_notifications.png", title: "10. 🔔 Notifications — Firebase Push & 9 PM Red Alerts", desc: "Firebase Push (FCM v1 + 15-min cPanel Cron) மூலம் Active 9 PM Red Alerts, Delivery Reached & 2-Day Pre-Delivery alerts Staff & Customer App போன்களுக்கு உடனே போகும்; Admin Panel-இல் 45 வினாடி auto-refresh & 'Mark All Read'." },
+          { t: 0, img: "recordings/admin_screens/11_users.png", title: "11. 🔐 Staff & Role Access Management", desc: "'+ Create Staff Access' மூலம் Admin, Owner, Sales Team, Production Team login உருவாக்கம், Edit, Password Reset, Active/Inactive கட்டுப்பாடு & Delete." }
         ]
       },
       owner: {
-        title: "👑 Owner App — புதிய Bright White UI & முழு வணிகக் கண்காணிப்பு",
+        title: "👑 Owner App — புதிய Bright White UI, Live Track & Firebase Push Alerts",
         badge: "New Bright White UI • 5 Tabs",
-        summary: "Owner login (owner@wooden.com) செய்ததும் Bright White Header & Pill-Docked Bottom Navigation உடன் Dashboard, Orders, Track, Reports, Roles ஆகிய 5 tab-களும் கிடைக்கும். Compact 4-Column KPI Strip, Live Filter Counts, Door Thumbnail Preview, Excel Export & Soft-Color Role Management அனைத்தும் ஒரே App-இல்.",
-        highlights: ["✨ Bright White Header & Pill Bottom Nav", "📊 Single-Row 4-Col Soft-Tinted KPI Strip", "🔢 Live Filter Counts & 2×2 Metadata Grid", "📑 Order Table & .xlsx Excel Export", "🎨 Soft Role Avatars & Royal-Blue + Add Staff"],
+        summary: "Owner login (owner@wooden.com) செய்ததும் Bright White Header & Pill-Docked Bottom Navigation உடன் Dashboard, Orders, Track, Reports, Roles ஆகிய 5 tab-களும் கிடைக்கும். Compact 4-Column KPI Strip, Live Filter Counts, Door Thumbnail Preview, Excel Export, Soft-Color Role Management & Real-Time Firebase Push Alerts அனைத்தும் ஒரே App-இல்.",
+        highlights: ["✨ Bright White Header & Pill Bottom Nav", "📊 Single-Row 4-Col Soft-Tinted KPI Strip", "🔔 Firebase Push (9 PM Red Alerts & Blockers)", "📑 Order Table & .xlsx Excel Export", "🎨 Soft Role Avatars & Royal-Blue + Add Staff"],
         video: "recordings/01_owner_app_walkthrough.mp4",
         renderMockup: renderOwnerMockup,
         chapters: [
-          { t: 0, title: "1. Owner Dashboard — 4-Col Soft-Tinted KPI Strip (Single Row)", desc: "பழைய Dark Brown header நீக்கப்பட்டு Bright White header + மேலே 9 PM RED ALERT & 2-Day Delivery banner-கள்; 2×2 grid-க்குப் பதிலாக ஒரே வரிசையில் 4 soft-tinted KPI card-கள் (Pending Orders, Delivery Reached, Completed, Total Orders) உள்ளதால் scroll இல்லாமலேயே முழு Pending Order Card மேலேயே தெரியும்." },
-          { t: 6.5, title: "2. Pending Order Card — Door Thumbnail, Blue Pill & 2×2 Grid", desc: "Order card-இல் கதவு thumbnail படம் header பக்கத்திலேயே நேர்த்தியாக அமைந்துள்ளது; solid crimson RED ALERT badge, high-contrast royal-blue 'Steps x/31 • Stage' pill, மற்றும் கீழே சுத்தமான 2×2 grid (Order Date, Delivery, Phone, Last Progress) + Production Team pill தெரியும்." },
-          { t: 14.6, title: "3. Order Detail, Red Alert, Process Dates & PDF Print", desc: "Order card தொட்டதும் Zoomable HD AI Door படம், Customer விவரம், 9 PM தவறிய RED ALERT பட்டியல், Workshop Blocker எச்சரிக்கை, Production Assignment & Place, Customer Copy & Workshop Sheet PDF print மற்றும் Read-Only 'View Full Process Dates & Alerts' பார்க்கலாம்." },
-          { t: 26.6, title: "4. Orders & Search — Live Filter Counts & 2×2 Card Grid", desc: "Bright white search bar + soft-blue search button; Filter pill-களில் Live Count தெரியும் — All Orders (n), Red Alert (n), Pending (n), Delivery Reached (n), Completed (n). Card-இல் RED ALERT banner, #JobID, top-right PDF icon, soft-blue phone chip, 2×2 bottom metadata grid & 'Dates Set: x/31' pill உள்ளது." },
-          { t: 34.2, title: "5. Live Production Tracking — Counts, Door Preview & Blue Bar", desc: "Color-coded status filter pill-களில் Live Count (Red Alert, Pending, Delivery Reached, Blockers) + clean white refresh button. Pure white card-இன் வலதுபுறம் Door Thumbnail preview, high-contrast blue progress bar (Process x/31 • %), Job-Wise Status Table மற்றும் 'Notify Customer' WhatsApp button உள்ளது." },
-          { t: 39.3, title: "6. Live Production Status & Workshop Photos Sheet", desc: "Tracking card-ஐத் தொட்டதும் Latest Production Status, Timestamped stage வரலாறு, Workshop Blocker எச்சரிக்கை மற்றும் Production team upload செய்த Progress Photos தெரியும்." },
-          { t: 46.4, title: "7. Reports & History — 4-Metric Strip + Order Table Excel Export", desc: "'Analytics Summary' & 'Order Table & Excel' ஆகிய 2 sub-view-கள்! Analytics-இல் single-row 4-metric strip & crisp blue progress bar-களுடன் Stage / Wood Species drill-down; Order Table-இல் date/status filter செய்து நேரடியாக .xlsx Excel file download செய்யலாம்." },
-          { t: 55.6, title: "8. Role Management — Soft Color Badges & Royal-Blue + Add Staff", desc: "கருப்பு வட்டங்களுக்குப் பதிலாக Soft Indigo (A - Admin), Warm Amber (S - Sales), Emerald Green (P - Production) avatar badge-கள், பச்சை Active/Inactive switch-கள் மற்றும் high-contrast royal-blue '+ Add Staff' button." },
-          { t: 62.7, title: "9. Alerts & Notifications (30s Auto-Refresh)", desc: "Bright white header, 'Mark All' read, Active 9 PM RED ALERT-கள், Due Today (<9 PM) steps, Delivery Reached & 2-Day Watch alerts அனைத்தும் 30 வினாடிக்கு ஒருமுறை auto-refresh ஆகும்." }
+          { t: 0, title: "1. Owner Dashboard — 4-Col Soft-Tinted KPI Strip & Pending Card", desc: "Bright White header + மேலே 9 PM RED ALERT & 2-Day Delivery banner-கள்; ஒரே வரிசையில் 4 soft-tinted KPI card-கள் (Pending Orders, Delivery Reached, Completed, Total Orders) உள்ளதால் scroll இல்லாமலேயே Door Thumbnail, Royal-Blue 'Steps x/31' pill & 2×2 grid கொண்ட Pending Order Card மேலேயே தெரியும்." },
+          { t: 5.1, title: "2. Order Detail Sheet, Multi-Job Specs, Red Alert & PDF Print", desc: "Order card தொட்டதும் Zoomable HD AI Door படம், Customer விவரம், Multi-Job Specs, 9 PM தவறிய RED ALERT பட்டியல், Workshop Blocker எச்சரிக்கை, Production Assignment & Place, Customer Copy & Workshop Sheet PDF print மற்றும் Read-Only 'View Full Process Dates & Alerts' பார்க்கலாம்." },
+          { t: 20.8, title: "3. Orders & Search — Live Filter Counts & 2×2 Card Grid", desc: "Bright white search bar + soft-blue search button; Filter pill-களில் Live Count தெரியும் — All Orders (n), Red Alert (n), Pending (n), Delivery Reached (n), Completed (n). Card-இல் RED ALERT banner, #JobID, top-right PDF icon, soft-blue phone chip, 2×2 metadata grid & 'Dates Set: x/31' pill உள்ளது." },
+          { t: 30.0, title: "4. Live Production Tracking — Counts, Door Preview & Blue Bar", desc: "Color-coded status filter pill-களில் Live Count (Red Alert, Pending, Delivery Reached, Blockers) + clean white refresh button. Pure white card-இன் வலதுபுறம் Door Thumbnail preview, high-contrast blue progress bar (Process x/31 • %), Job-Wise Status Table மற்றும் 'Notify Customer' WhatsApp button உள்ளது." },
+          { t: 34.1, title: "5. Live Production Status & Workshop Photos Sheet", desc: "Tracking card-ஐத் தொட்டதும் Latest Production Status, Timestamped stage வரலாறு, Workshop Blocker எச்சரிக்கை மற்றும் Production team upload செய்த Progress Photos தெரியும்." },
+          { t: 39.7, title: "6. Reports & History — 4-Metric Strip + Order Table Excel Export", desc: "'Analytics Summary' & 'Order Table & Excel' ஆகிய 2 sub-view-கள்! Analytics-இல் single-row 4-metric strip & crisp blue progress bar-களுடன் Stage / Wood Species drill-down; Order Table-இல் date/status filter செய்து நேரடியாக .xlsx Excel file download செய்யலாம்." },
+          { t: 52.4, title: "7. Role Management — Soft Color Badges & Royal-Blue + Add Staff", desc: "Soft Indigo (A - Admin), Warm Amber (S - Sales), Emerald Green (P - Production) avatar badge-கள், பச்சை Active/Inactive switch-கள் மற்றும் high-contrast royal-blue '+ Add Staff' button." },
+          { t: 60.0, title: "8. Alerts & Firebase Push Notifications (Real-Time + 30s Sync)", desc: "Firebase Cloud Messaging (FCM v1) Real-Time Phone Push Alerts + Bright white Notification center ('Mark All' read, Active 9 PM RED ALERT-கள், Due Today <9 PM steps, Delivery Reached & 2-Day Watch)." }
         ]
       },
       sales: {
-        title: "💼 Sales Team App — Clean Catalog, AI Mix, OCR Job Sheet & Multi-Job Orders",
-        badge: "New Clean Catalog UI • 4 Tabs",
-        summary: "Sales login (sales@wooden.com) செய்ததும் Bright White Header ('<Name> • Sales Team') & Pill-Docked Bottom Navigation உடன் Catalog, AI Mix, Orders, Track ஆகிய 4 tab-கள் கிடைக்கும். சுத்தமான Catalog grid, 'Customize in AI Mix' நேரடி button, Gemini AI Job Sheet OCR scan, Multi-Job Order Builder மற்றும் PDF Print (A4 / A5 / 80mm).",
-        highlights: ["✨ TRENDING Badge Moved Below Image", "🏷️ Clean Titles (No Repeated Prefix)", "⚡ 'Customize in AI Mix' Button on Cards", "📷 AI Job Sheet OCR Auto-Fill", "📦 Multi-Job Orders + Branch Prefix"],
+        title: "💼 Sales Team App — Clean Catalog, Quick Bulk Table & Handwritten Job Sheet AI OCR",
+        badge: "New Quick Bulk & AI OCR • 4 Tabs",
+        summary: "Sales login (sales@wooden.com) செய்ததும் Bright White Header ('<Name> • Sales Team') & Pill-Docked Bottom Navigation உடன் Catalog, AI Mix, Orders, Track ஆகிய 4 tab-கள் கிடைக்கும். சுத்தமான Catalog grid, 'Customize in AI Mix', 10–15 அளவுகளை வேகமாக சேர்க்கும் Quick Bulk Multi-Job Table, Tamil/English கையெழுத்து Job Sheet Gemini AI OCR (அனைத்து jobs-உம் ஒரே Order-ஆக) மற்றும் PDF Print (A4 / A5 / 80mm).",
+        highlights: ["⚡ Quick Bulk Multi-Job Table (10–15 Jobs)", "📷 Tamil/English Handwritten Job Sheet AI OCR", "✨ Clean Catalog + 'Customize in AI Mix'", "🔔 Instant Firebase Push to Production", "📄 Customer & Workshop PDF (A4/A5/80mm)"],
         video: "recordings/02_sales_app_walkthrough.mp4",
         renderMockup: renderSalesMockup,
         chapters: [
-          { t: 0, title: "1. Clean Catalog Grid & 'Customize in AI Mix' Shortcut", desc: "Catalog-இல் pinned red alert banner நீக்கப்பட்டு '<Name> • Sales Team' header வைக்கப்பட்டுள்ளது. கதவு படத்தின் மேல் overlap ஆகாமல் TRENDING badge படத்திற்குக் கீழே நகர்த்தப்பட்டுள்ளது; 'Suresh Timbers' repeated prefix நீக்கப்பட்டு 'Pooja Door', 'Main Door' எனத் தெளிவாகத் தெரியும். ஒவ்வொரு card-இலும் உள்ள 'Customize in AI Mix' அழுத்தினால் அந்த design auto-select ஆகி நேராக AI Mix திறக்கும்!" },
-          { t: 14.8, title: "2. AI Design Combiner — Auto-Selected & 2nd Door Mix", desc: "Catalog-இலிருந்து auto-selected Door 1 உடன் Door 2 தேர்வு செய்து Frame Style, Center Carving என 1–5 design-களைப் பகுதி வாரியாக இணைக்கலாம் (AI Job Sheet OCR & Multi-Job '+ Add Another' வசதியுடன்)." },
-          { t: 19.2, title: "3. Woodwork Specifications & AI Door Generate", desc: "Admin Master Settings-இல் அமைத்த Dynamic Fields & Select Masters (Width 42\", Height 84\", Frame 5×3.5\", Thickness 45mm, Double Leaf, Burma Teak, Natural Teak Matte) நிரப்பி 'Generate Unified Door Design' அழுத்துகிறோம்." },
-          { t: 80.7, title: "4. AI Final Combined Output & Style Source Guide", desc: "2 கதவுகளும் இணைந்து சுத்தமான இறுதி HD கதவு வடிவமைப்பு & நிறக் குறியீட்டு Pictorial Style Source Guide உருவாகிவிட்டது!" },
-          { t: 90.8, title: "5. Customer Details, Production Assignment & Submit Order", desc: "Customer Name (Ramesh), 10-இலக்க Mobile (9876543210 — Auto-OTP), Address (Madurai), Production Team Member, Bay 1 & Priority (High) நிரப்பி 'Submit Order' → Confirm 'Done' செய்து Production-க்கு dispatch செய்கிறோம்!" },
-          { t: 113.5, title: "6. Order Saved & Customer Copy PDF Preview", desc: "Order சேமிக்கப்பட்டதும் Customer பெயர், Mobile, Address, Finalized HD Door படம் & முழு Woodwork Specifications அடங்கிய Customer Copy PDF உடனே print / share செய்யலாம்." },
-          { t: 119.8, title: "7. Workshop Sheet PDF Preview (Customer Protected)", desc: "Customer விவரம் மறைக்கப்பட்டு Technical Measurements Only, Reference Door Photos & Style Source Guide மட்டும் கொண்ட Workshop Copy PDF (A4 / A5 / 80mm Receipt)." },
-          { t: 127.4, title: "8. My Orders — Live Filter Counts & 2×2 Card Grid", desc: "Login செய்த Sales member create செய்த Order-கள் மட்டும் Live Count filter pill-களுடன் (All, Red Alert, Pending, Delivery Reached, Completed), 2×2 metadata grid & Multi-Job Breakdown உடன் தெரியும்." }
+          { t: 0, title: "1. Clean Catalog Grid & 'Customize in AI Mix' Shortcut", desc: "Catalog-இல் '<Name> • Sales Team' header, படத்திற்குக் கீழே TRENDING badge & ஒவ்வொரு card-இலும் உள்ள 'Customize in AI Mix' அழுத்தினால் அந்த design auto-select ஆகி நேராக AI Mix திறக்கும்!" },
+          { t: 16.5, title: "2. Quick Bulk Multi-Job Table & Handwritten Job Sheet AI OCR", desc: "AI Mix-இல் 2 புதிய வேகமான வழிகள்: (1) Quick Bulk Table — Common Wood/Frame/Sealer ஒருமுறை தேர்வு செய்து கீழே 10–15 Window/Door rows fast-ஆக add செய்யலாம்; (2) Import Job Sheet — Tamil/English கையெழுத்து sheet photo scan செய்தால் Gemini AI OCR அனைத்து jobs-ஐயும் பிரித்து 1-Tap Multi-Job Order-ஆக place செய்யும்!" },
+          { t: 30.2, title: "3. AI Design Mix (1–5 Doors), Woodwork Specs & Generate", desc: "1–5 Reference Design-களைப் பகுதி வாரியாக இணைத்து Admin Master Settings-இல் அமைத்த Dynamic Fields & Select Masters (42\"×84\", Frame 5×3.5\", Thickness 45mm, Double Leaf, Burma Teak, Natural Teak Matte) நிரப்பி 'Generate Unified Door Design' அழுத்துகிறோம்." },
+          { t: 100.0, title: "4. AI Final Combined Output & Style Source Guide", desc: "2 கதவுகளும் இணைந்து சுத்தமான இறுதி HD கதவு வடிவமைப்பு & நிறக் குறியீட்டு Pictorial Style Source Guide உருவாகிவிட்டது!" },
+          { t: 111.0, title: "5. Customer Details, Production Assignment & Submit Order", desc: "Customer Name, 10-இலக்க Mobile (Auto-OTP), Address, Production Team Member, Place & Priority நிரப்பி 'Submit Order' → Confirm 'Done' செய்தவுடன் Production போனுக்கு உடனடி Firebase Push Notification போய்விடும்!" },
+          { t: 137.4, title: "6. Order Saved & Customer Copy PDF Preview", desc: "Order சேமிக்கப்பட்டதும் Customer பெயர், Mobile, Address, Finalized HD Door படம் & முழு Woodwork Specifications அடங்கிய Customer Copy PDF உடனே print / share செய்யலாம்." },
+          { t: 145.0, title: "7. Workshop Sheet PDF Preview (Customer Protected)", desc: "Customer விவரம் மறைக்கப்பட்டு Technical Measurements Only, Reference Door Photos & Style Source Guide மட்டும் கொண்ட Workshop Copy PDF (A4 / A5 / 80mm Receipt)." },
+          { t: 153.1, title: "8. My Orders — Live Filter Counts & 2×2 Card Grid", desc: "Login செய்த Sales member create செய்த Order-கள் மட்டும் Live Count filter pill-களுடன் (All, Red Alert, Pending, Delivery Reached, Completed), 2×2 metadata grid & Multi-Job Breakdown உடன் தெரியும்." },
+          { t: 161.5, title: "9. Live Production Track & WhatsApp Notify", desc: "31-Process நேரடி முன்னேற்றம் (Process x/31 • %), Job-Wise Status Table & 1-Tap WhatsApp Customer Update." }
         ]
       },
       production: {
-        title: "🔨 Production Team App — Workshop Job Queue (Door Specs Only + Reports)",
+        title: "🔨 Production Team App — Workshop Job Queue (Door Specs Only + Reports + FCM)",
         badge: "Bright White Header • 5 Tabs",
-        summary: "Production login (production@wooden.com) செய்ததும் Bright White Header & 5-Tab Bar (New, In Progress, Red Alert, Completed, Reports) கிடைக்கும். Workshop privacy-க்காக Customer பெயர், Mobile & விலை அனைத்தும் மறைக்கப்பட்டு Door Specs, Multi-Job 31-Process Checklist, Progress Photos மற்றும் Workshop Excel Reports மட்டுமே தெரியும்.",
-        highlights: ["🔒 Door Specs Only (Customer Protected)", "📋 5 Tabs incl. Workshop Reports Excel", "🚨 9 PM Red Alert Auto-Clear on Done", "🧩 Multi-Job & Job-Wise Status Table", "📷 Live Progress Photos Sync"],
+        summary: "Production login (production@wooden.com) செய்ததும் Bright White Header & 5-Tab Bar (New, In Progress, Red Alert, Completed, Reports) கிடைக்கும். Customer பெயர், Mobile & விலை அனைத்தும் மறைக்கப்பட்டு Door Specs, Multi-Job 31-Process Checklist (Done செய்தால் Customer-க்கு Firebase Push), Progress Photos & Workshop Excel Reports மட்டுமே தெரியும்.",
+        highlights: ["🔒 Door Specs Only (Customer Protected)", "📋 5 Tabs incl. Workshop Reports Excel", "🔔 Auto Firebase Push to Customer on Done", "🚨 9 PM Red Alert Auto-Clear & Blocker Push", "📷 Live Progress Photos Sync"],
         video: "recordings/03_production_app_walkthrough.mp4",
         renderMockup: renderProductionMockup,
         chapters: [
-          { t: 0, title: "1. Workshop Job Queue (New — Bright White Header)", desc: "புதிதாக assign ஆன job-கள் அனைத்தும் முதலில் New queue-இல் வரும் (Admin planning dates set செய்திருந்தாலும் முதல் process Done ஆகும் வரை New-லேயே இருக்கும்). மேலே 9 PM RED ALERT & Delivery Watch banner-கள் தெரியும்." },
-          { t: 7.7, title: "2. Job Detail, 9 PM Red Alert & Customer Protected", desc: "Customer Name 'Protected' எனப் பாதுகாக்கப்படும். 9 PM-க்குள் முடியாத process-கள் RED ALERT-ஆகத் தெரியும்; Workshop பிரச்சனை வந்தால் 'Flag Issue' மூலம் Owner-க்கு உடனே தெரிவிக்கலாம்." },
-          { t: 13.5, title: "3. 31-Process Checklist — One-Tap Done (Stage Auto-Progress)", desc: "ஒவ்வொரு process-க்கும் Set Date & Done அழுத்தியவுடன் Order Stage தானாக New → In Progress (Stage 2 → 7 → 8 Completed) என முன்னேறும்; RED ALERT-உம் தானாக நீங்கும்." },
+          { t: 0, title: "1. Workshop Job Queue (New — Bright White Header)", desc: "புதிதாக assign ஆன job-கள் (Firebase Push Notification உடன்) முதலில் New queue-இல் வரும் (முதல் process Done ஆகும் வரை New-லேயே இருக்கும்). மேலே 9 PM RED ALERT & Delivery Watch banner-கள் தெரியும்." },
+          { t: 7.7, title: "2. Job Detail, 9 PM Red Alert & Customer Protected", desc: "Customer Name 'Protected' எனப் பாதுகாக்கப்படும். 9 PM-க்குள் முடியாத process-கள் RED ALERT-ஆகத் தெரியும்; Workshop பிரச்சனை வந்தால் 'Flag Issue' மூலம் Owner & Sales-க்கு உடனடி Firebase Push Alert அனுப்பலாம்." },
+          { t: 13.5, title: "3. 31-Process Checklist — One-Tap Done (Auto Stage + Customer Push)", desc: "ஒவ்வொரு process-க்கும் Done அழுத்தியவுடன் Order Stage தானாக New → In Progress (Stage 2 → 7 → 8 Completed) என முன்னேறும்; RED ALERT நீங்கி Customer போனுக்கு உடனடி Firebase Push update போகும்!" },
           { t: 21.6, title: "4. Zoomable AI Door Design, Pictorial Guide & Technical Specs", desc: "Final AI Door படம் (HD Zoom), Pictorial Style Source Guide, Dimensions, Frame Section, Thickness, Wood Species, Polish & Hardware விவரங்கள்." },
-          { t: 31.3, title: "5. Workshop Progress Photos & Technical Sheet Reprint", desc: "Camera / Gallery மூலம் தயாரிப்புப் படங்களை upload செய்தால் Owner, Sales மற்றும் Customer App மூவருக்கும் உடனுக்குடன் live-ஆகத் தெரியும்; Technical Job Sheet-ஐயும் (A4 / A5 / 80mm) reprint எடுக்கலாம்." },
+          { t: 31.3, title: "5. Workshop Progress Photos & Technical Sheet Reprint", desc: "Camera / Gallery மூலம் தயாரிப்புப் படங்களை upload செய்தால் Owner, Sales மற்றும் Customer App மூவருக்கும் live-ஆகத் தெரியும் + Customer-க்கு Firebase Push Alert போகும்; Technical Job Sheet-ஐயும் (A4 / A5 / 80mm) reprint எடுக்கலாம்." },
           { t: 38.7, title: "6. In Progress & Red Alert Queues", desc: "முதல் process Done செய்தவுடன் job தானாக In Progress-க்கு மாறும்; தாமதமான job-களை Red Alert tab-இல் தனியாகப் பார்க்கலாம்." },
           { t: 45.2, title: "7. Production Reports Tab — Door Specs Table & Excel (.xlsx)", desc: "புதிய 5-வது Tab: Date range (Order Date / Delivery Date), Status filter & Search மூலம் workshop job table பார்த்து நேரடியாக .xlsx Excel Report export செய்யலாம் (Customer விவரம் மறைக்கப்படும்)." },
-          { t: 49.0, title: "8. Search Job by ID & Production Notifications", desc: "மேலே உள்ள Search icon மூலம் Job ID (எ.கா. SUW-2026-0001) நேரடியாகத் திறக்கலாம்; Notification bell-இல் Assigned Jobs, Scheduled Process, 9 PM Red Alerts & Delivery reminders 30 வினாடி auto-refresh ஆகும்." }
+          { t: 49.0, title: "8. Search Job by ID & Production Firebase Notifications", desc: "மேலே உள்ள Search icon மூலம் Job ID (எ.கா. SUW-2026-0001) நேரடியாகத் திறக்கலாம்; Notification bell-இல் Assigned Jobs, Scheduled Process, 9 PM Red Alerts & Delivery reminders அனைத்தும் Firebase Push + 30s sync-இல் கிடைக்கும்." }
         ]
       },
       customer: {
-        title: "🏠 Customer App ('Suresh Timbers') — Mobile Auto-OTP & Live Tracking",
-        badge: "Customer Mobile App",
-        summary: "Sales team Order போடும்போது (அல்லது Admin Customers-இல்) பதிவு செய்த 10-இலக்க Mobile number-ஐ வைத்து Customer Auto-OTP மூலம் login செய்வார். தமது கதவின் Finalized AI Design, 31-Process Live Timeline, Specifications, Workshop Progress Photos & 25-Year Warranty விவரங்களை நேரடியாகப் பார்க்கலாம்.",
-        highlights: ["📱 Mobile Auto-OTP Login", "🚪 Finalized AI Door HD Preview", "📅 31-Process Live Timeline", "📷 Real Workshop Progress Photos", "🏆 ISO / FSC / 25-Year Warranty"],
+        title: "🏠 Customer App ('Suresh Timbers') — Auto-OTP, Live Tracking & Firebase Push",
+        badge: "Customer Mobile App • FCM Push",
+        summary: "Sales team Order போடும்போது (அல்லது Admin Customers-இல்) பதிவு செய்த 10-இலக்க Mobile number-ஐ வைத்து Customer Auto-OTP மூலம் login செய்வார். தமது கதவின் Finalized AI Design, 31-Process Live Timeline, Specifications, Workshop Progress Photos, Real-Time Firebase Push Updates & 25-Year Warranty விவரங்களை நேரடியாகப் பார்க்கலாம்.",
+        highlights: ["📱 Mobile Auto-OTP Login", "🔔 Real-Time Firebase Push Stage Updates", "🚪 Finalized AI Door HD Preview", "📅 31-Process Live Timeline", "📷 Real Workshop Progress Photos"],
         video: "recordings/04_customer_app_walkthrough.mp4",
         renderMockup: renderCustomerMockup,
         chapters: [
-          { t: 0, title: "1. Mobile Auto-OTP & Customer Dashboard", desc: "Mobile Auto-OTP login ஆனதும் Welcome banner, All Orders / In Craft / Ready filter summary card-கள் மற்றும் Live Order Tracking card (Job ID, Steps x/31, %) உடனே தெரியும்." },
-          { t: 11.1, title: "2. Order Tracking — Finalized Door & Live Progress", desc: "Order-ஐத் தொட்டதும் Finalized AI Door படமும் Latest Process Status (எ.கா. 5/31 Processes Done • 16%) முன்னேற்றமும் தெளிவாகத் தெரியும்." },
-          { t: 15.9, title: "3. 31-Process Live Timeline (Planned / Actual / Updated)", desc: "ஒவ்வொரு process-க்கும் Planned தேதி, Actual முடிந்த தேதி & Updated தேதி வெளிப்படையாகத் தெரியும்." },
-          { t: 20.3, title: "4. Door & Woodwork Specifications", desc: "Category, Dimensions (42\"×84\"), Burma Teak, Polish Shade, Frame Section, Thickness, Leaf Type & Hardware விவரங்கள் அனைத்தும் ஒரே இடத்தில்." },
-          { t: 24.5, title: "5. Workshop Progress Photos", desc: "Workshop-இல் Production team upload செய்யும் உண்மையான தயாரிப்புப் படங்களை Customer நேரடியாகப் பார்த்து நம்பிக்கையுடன் கண்காணிக்கலாம்." },
-          { t: 31.2, title: "6. Signature Royal Creations & Certifications", desc: "Suresh Timbers-இன் Royal Door Showcase, ISO 9001, FSC, PEFC சான்றிதழ்கள் & 25-Year Written Warranty விவரங்கள்." }
+          { t: 0, title: "1. Mobile Auto-OTP & Customer Dashboard", desc: "Mobile Auto-OTP login ஆனதும் Firebase FCM token தானாக register ஆகி Welcome banner, All Orders / In Craft / Ready filter summary card-கள் மற்றும் Live Order Tracking card (Job ID, Steps x/31, %) உடனே தெரியும்." },
+          { t: 16.8, title: "2. Order Tracking — Finalized Door & Live Progress", desc: "Order-ஐத் தொட்டதும் Finalized AI Door படமும் Latest Process Status (Steps x/31 • %) முன்னேற்றமும் தெளிவாகத் தெரியும்." },
+          { t: 21.8, title: "3. 31-Process Live Timeline (Planned / Actual / Updated)", desc: "ஒவ்வொரு process-க்கும் Planned தேதி, Actual முடிந்த தேதி & Updated தேதி வெளிப்படையாகத் தெரியும்; Workshop-இல் ஒரு process முடிந்ததும் உடனடி Firebase Push Notification வரும்." },
+          { t: 30.2, title: "4. Door & Woodwork Specifications", desc: "Category, Dimensions (42\"×84\"), Burma Teak, Polish Shade, Frame Section, Thickness, Leaf Type & Hardware விவரங்கள் அனைத்தும் ஒரே இடத்தில்." },
+          { t: 36.1, title: "5. Workshop Progress Photos", desc: "Workshop-இல் Production team upload செய்யும் உண்மையான தயாரிப்புப் படங்களை Customer நேரடியாகப் பார்த்து (Push Notification-உடன்) நம்பிக்கையுடன் கண்காணிக்கலாம்." },
+          { t: 45.2, title: "6. Signature Royal Creations & Certifications", desc: "Suresh Timbers-இன் Royal Door Showcase, ISO 9001, FSC, PEFC சான்றிதழ்கள் & 25-Year Written Warranty விவரங்கள்." }
         ]
       }
     };
 
     const TAB_ORDER = ["admin", "owner", "sales", "production", "customer"];
     const VIDEO_ORDER = ["owner", "sales", "production", "customer"];
-    let currentKey = "owner";
+    let currentKey = "admin";
     let currentStepIdx = 0;
-    let mediaMode = "ui"; // "ui" | "media"
+    let mediaMode = "media"; // "ui" | "media"
     let slideTimer = null;
     let playAll = false;
 
@@ -1647,7 +1651,7 @@
       if (playAll) selectApp("owner", true);
     }
 
-    selectApp("owner", false);
+    selectApp("admin", false);
   </script>
 </body>
 </html>
