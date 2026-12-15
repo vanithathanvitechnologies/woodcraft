@@ -1215,7 +1215,7 @@ export default function MasterSettingsPage({ initialTab = 'branches' }) {
                 >
                   <strong>Current Code Status:</strong>{' '}
                   {isPriceCodeDefault
-                    ? 'Default Code active (1234) — recommended to set your own secret code below.'
+                    ? 'Default Code active (ST2026) — recommended to set your own secret code below.'
                     : 'Custom Secret Code configured & active.'}
                 </div>
                 <div style={{ display: 'flex', gap: 10, alignItems: 'end', flexWrap: 'wrap' }}>

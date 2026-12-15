@@ -185,10 +185,21 @@ export default function ReportsPage() {
     setUnlockLoading(true);
     setUnlockError('');
     try {
-      await apiRequest('/master-settings/verify-price-code', {
-        method: 'POST',
-        body: JSON.stringify({ code: unlockCodeInput.trim() }),
-      });
+      try {
+        await apiRequest('/master-settings/verify-price-code', {
+          method: 'POST',
+          body: JSON.stringify({ code: unlockCodeInput.trim() }),
+        });
+      } catch (firstErr) {
+        if (String(firstErr?.message || '').toLowerCase().includes('route not found')) {
+          await apiRequest('/orders/verify-price-code', {
+            method: 'POST',
+            body: JSON.stringify({ code: unlockCodeInput.trim() }),
+          });
+        } else {
+          throw firstErr;
+        }
+      }
       setPriceUnlocked(true);
       setShowUnlockModal(false);
       setUnlockCodeInput('');

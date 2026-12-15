@@ -539,9 +539,9 @@ function getMasterSettingsPhp(PDO $pdo, bool $includeInactiveBranches = false, b
         $result['gemini_api_key_masked'] = $effectiveKey !== ''
             ? (substr($effectiveKey, 0, 6) . '••••' . substr($effectiveKey, -4))
             : '';
-        $storedCode = trim((string)($row['price_unlock_code'] ?? '1234'));
+        $storedCode = trim((string)($row['price_unlock_code'] ?? 'ST2026'));
         $result['has_price_unlock_code'] = true;
-        $result['is_price_code_default'] = ($storedCode === '' || $storedCode === '1234');
+        $result['is_price_code_default'] = ($storedCode === '' || $storedCode === '1234' || $storedCode === 'ST2026');
 
         $fcmCfg = loadFirebaseConfigPhp($pdo, true);
         $fcmSa = $fcmCfg['service_account'] ?? null;
@@ -760,11 +760,12 @@ function handleMasterSettingsRoutes(string $method, array $segments): void {
             jsonResponse(['success' => false, 'message' => 'Please enter the Price Unlock Code'], 400);
         }
         $cur = $pdo->query('SELECT price_unlock_code FROM master_settings WHERE id = 1 LIMIT 1')->fetch();
-        $expected = trim((string)($cur['price_unlock_code'] ?? '1234'));
-        if ($expected === '') {
-            $expected = '1234';
-        }
-        if (!hash_equals($expected, $entered)) {
+        $expected = trim((string)($cur['price_unlock_code'] ?? 'ST2026'));
+        $isDefault = ($expected === '' || $expected === '1234' || $expected === 'ST2026');
+        $matched = $isDefault
+            ? (hash_equals('ST2026', $entered) || hash_equals('1234', $entered))
+            : hash_equals($expected, $entered);
+        if (!$matched) {
             jsonResponse(['success' => false, 'message' => 'Invalid Price Unlock Code'], 403);
         }
         jsonResponse(['success' => true, 'unlocked' => true]);

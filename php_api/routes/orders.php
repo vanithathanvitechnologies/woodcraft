@@ -253,6 +253,29 @@ function handleOrdersRoutes(string $method, array $segments): void {
     $authUserId = (int)$authUser['id'];
     $pdo = getDb();
 
+    // POST /api/orders/verify-price-code — Alias for verifying Price Unlock Code
+    if ($method === 'POST' && ($segments[0] ?? '') === 'verify-price-code') {
+        if (!in_array((string)($authUser['role'] ?? ''), ['admin', 'owner'], true)) {
+            jsonResponse(['success' => false, 'message' => 'Only Admin or Owner can unlock prices'], 403);
+        }
+        $body = getJsonBody();
+        $entered = trim((string)($body['code'] ?? ''));
+        if ($entered === '') {
+            jsonResponse(['success' => false, 'message' => 'Please enter the Price Unlock Code'], 400);
+        }
+        ensureMasterSettingsAndBranchesPhp($pdo);
+        $cur = $pdo->query('SELECT price_unlock_code FROM master_settings WHERE id = 1 LIMIT 1')->fetch();
+        $expected = trim((string)($cur['price_unlock_code'] ?? 'ST2026'));
+        $isDefault = ($expected === '' || $expected === '1234' || $expected === 'ST2026');
+        $matched = $isDefault
+            ? (hash_equals('ST2026', $entered) || hash_equals('1234', $entered))
+            : hash_equals($expected, $entered);
+        if (!$matched) {
+            jsonResponse(['success' => false, 'message' => 'Invalid Price Unlock Code'], 403);
+        }
+        jsonResponse(['success' => true, 'unlocked' => true]);
+    }
+
     // POST /api/orders/parse-job-sheet — Upload Job Sheet (PDF/Image/Text) and extract Customer + Multi-Job Order Details
     if ($method === 'POST' && ($segments[0] ?? '') === 'parse-job-sheet') {
         $masterSettings = getMasterSettingsPhp($pdo, false, false);
