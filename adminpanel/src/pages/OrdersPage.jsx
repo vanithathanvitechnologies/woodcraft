@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { apiRequest, mediaUrl } from '../api';
-import OrderPriceCalculator from '../components/OrderPriceCalculator';
 import { formatINR } from '../utils/pricingCalculator';
 
 const STAGES = [
@@ -27,7 +26,7 @@ export default function OrdersPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [selectedOrder, setSelectedOrder] = useState(null);
-  const [detailTab, setDetailTab] = useState('pricing'); // specs | pricing | schedule
+  const [detailTab, setDetailTab] = useState('specs'); // specs | schedule
   const [detailLoading, setDetailLoading] = useState(false);
   const [assignUserId, setAssignUserId] = useState('');
   const [assignPlace, setAssignPlace] = useState('');
@@ -42,6 +41,12 @@ export default function OrdersPage() {
   const [unlockError, setUnlockError] = useState('');
   const [unlockLoading, setUnlockLoading] = useState(false);
   const [pendingAfterUnlock, setPendingAfterUnlock] = useState(null);
+
+  // Single-Order Fix Price Modal (from Orders List)
+  const [priceModalOrder, setPriceModalOrder] = useState(null);
+  const [priceModalTotal, setPriceModalTotal] = useState('');
+  const [priceModalAdvance, setPriceModalAdvance] = useState('');
+  const [priceModalSaving, setPriceModalSaving] = useState(false);
 
   // Bulk Select & Bulk Price Update
   const [selectedIds, setSelectedIds] = useState([]);
@@ -198,6 +203,54 @@ export default function OrdersPage() {
       setSelectedIds([]);
     } else {
       setSelectedIds(orders.map((o) => o.id));
+    }
+  }
+
+  function openSinglePriceModal(order) {
+    requirePriceUnlock(() => {
+      setPriceModalOrder(order);
+      setPriceModalTotal(Number(order.total_cost) > 0 ? String(order.total_cost) : '');
+      setPriceModalAdvance(Number(order.advance_amount) > 0 ? String(order.advance_amount) : '');
+      setBulkSuccess('');
+      setError('');
+    });
+  }
+
+  async function submitSinglePrice(e) {
+    e.preventDefault();
+    if (!priceModalOrder) return;
+    if (priceModalTotal === '' || Number(priceModalTotal) < 0) {
+      setError('Please enter a valid Total Amount.');
+      return;
+    }
+    const totalVal = Math.max(0, Number(priceModalTotal) || 0);
+    const advVal = priceModalAdvance !== '' ? Math.max(0, Number(priceModalAdvance) || 0) : 0;
+    const pendingVal = Math.max(0, totalVal - advVal);
+
+    setPriceModalSaving(true);
+    setError('');
+    try {
+      await apiRequest('/orders/bulk-price', {
+        method: 'POST',
+        body: JSON.stringify({
+          items: [
+            {
+              order_id: priceModalOrder.id,
+              total_cost: totalVal,
+              advance_amount: advVal,
+            },
+          ],
+        }),
+      });
+      setBulkSuccess(
+        `Price fixed for ${priceModalOrder.job_id}: Total ${formatINR(totalVal)} • Advance ${formatINR(advVal)} • Pending ${formatINR(pendingVal)}`
+      );
+      setPriceModalOrder(null);
+      await loadOrders();
+    } catch (err) {
+      setError(err.message || 'Failed to save order price');
+    } finally {
+      setPriceModalSaving(false);
     }
   }
 
@@ -387,9 +440,7 @@ export default function OrdersPage() {
               ← Back to Orders
             </button>
             <h2 style={{ margin: 0, fontSize: 22, color: '#261b12' }}>
-              {selectedOrder
-                ? `Order ${selectedOrder.job_id} — ${detailTab === 'pricing' ? 'Price & Estimate Calculation' : 'Order Details'}`
-                : 'Loading order...'}
+              {selectedOrder ? `Order ${selectedOrder.job_id} — Order Details` : 'Loading order...'}
             </h2>
           </div>
           {selectedOrder && (
@@ -456,7 +507,7 @@ export default function OrdersPage() {
                 </div>
               </div>
 
-              {/* Clean 3-Tab Switcher inside Order Detail */}
+              {/* Clean 2-Tab Switcher inside Order Detail (Price setting hidden on View page) */}
               <div className="pricing-tabs">
                 <button
                   type="button"
@@ -467,58 +518,12 @@ export default function OrdersPage() {
                 </button>
                 <button
                   type="button"
-                  className={`pricing-tab ${detailTab === 'pricing' ? 'active' : ''}`}
-                  onClick={() => setDetailTab('pricing')}
-                >
-                  💰 Price &amp; Quotation Calculator (Auto from Order Details)
-                </button>
-                <button
-                  type="button"
                   className={`pricing-tab ${detailTab === 'schedule' ? 'active' : ''}`}
                   onClick={() => setDetailTab('schedule')}
                 >
                   📅 31-Step Process Schedule
                 </button>
               </div>
-
-              {/* TAB: PRICE & QUOTATION CALCULATOR (Protected by Price Unlock Code) */}
-              {detailTab === 'pricing' && (
-                !priceUnlocked ? (
-                  <div className="card" style={{ padding: 28, textAlign: 'center', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12 }}>
-                    <div style={{ fontSize: 34 }}>🔒</div>
-                    <h3 style={{ margin: 0, color: '#3b210e' }}>Price Details Locked</h3>
-                    <p style={{ margin: 0, color: '#6f6256', maxWidth: 460 }}>
-                      Enter the Price Unlock Code to inspect or calculate pricing, advance, and balance amounts for this order.
-                    </p>
-                    <button
-                      type="button"
-                      className="btn btn-primary"
-                      onClick={() => requirePriceUnlock(null)}
-                    >
-                      🔓 Enter Code to Unlock Price
-                    </button>
-                  </div>
-                ) : (
-                  <OrderPriceCalculator
-                    order={selectedOrder}
-                    onSaved={(est) => {
-                      if (est) {
-                        setSelectedOrder((prev) =>
-                          prev
-                            ? {
-                                ...prev,
-                                total_cost: est.final_agreed_price,
-                                advance_amount: est.advance_amount,
-                                balance_amount: est.balance_amount,
-                              }
-                            : prev
-                        );
-                      }
-                      loadOrders();
-                    }}
-                  />
-                )
-              )}
 
               {/* TAB: ORDER SPECS & PRODUCTION ASSIGNMENT */}
               {detailTab === 'specs' && (
@@ -568,7 +573,7 @@ export default function OrdersPage() {
                         {renderDeliveryBadge(selectedOrder.delivery_status, selectedOrder.delivered_qty, selectedOrder.quantity)}
                       </div>
                       <div>
-                        <strong>Total Agreed:</strong>{' '}
+                        <strong>Total Amount:</strong>{' '}
                         {priceUnlocked ? (
                           Number(selectedOrder.total_cost) > 0 ? formatINR(selectedOrder.total_cost) : 'Not Set'
                         ) : (
@@ -583,10 +588,18 @@ export default function OrdersPage() {
                         )}
                       </div>
                       <div>
-                        <strong>Advance / Balance:</strong>{' '}
+                        <strong>Advance Amount:</strong>{' '}
+                        {priceUnlocked
+                          ? (Number(selectedOrder.total_cost) > 0 || Number(selectedOrder.advance_amount) > 0
+                              ? formatINR(selectedOrder.advance_amount || 0)
+                              : '—')
+                          : '🔒 Locked'}
+                      </div>
+                      <div>
+                        <strong>Pending Amount:</strong>{' '}
                         {priceUnlocked
                           ? (Number(selectedOrder.total_cost) > 0
-                              ? `${formatINR(selectedOrder.advance_amount)} / ${formatINR(selectedOrder.balance_amount)}`
+                              ? formatINR(Math.max(0, Number(selectedOrder.total_cost || 0) - Number(selectedOrder.advance_amount || 0)))
                               : '—')
                           : '🔒 Locked'}
                       </div>
@@ -1011,14 +1024,14 @@ export default function OrdersPage() {
       <div className="page-header">
         <div>
           <h2>Orders &amp; Live Production List</h2>
-          <p>All custom door &amp; woodwork orders with protected pricing, bulk price update, delivery tracking &amp; workshop assignment</p>
+          <p>All custom door &amp; woodwork orders — enter Price Code to view Total, Advance &amp; Pending amounts and fix prices from the list</p>
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <button
             className={`btn ${priceUnlocked ? 'btn-primary' : 'btn-outline'}`}
             onClick={() => (priceUnlocked ? setPriceUnlocked(false) : requirePriceUnlock(null))}
           >
-            {priceUnlocked ? '🔓 Price Unlocked (Click to Lock)' : '🔒 Unlock Price View'}
+            {priceUnlocked ? '🔓 Price Unlocked (Click to Lock)' : '🔒 Enter Price Code'}
           </button>
           <button className="btn btn-outline" onClick={loadOrders}>Refresh Orders</button>
         </div>
@@ -1106,17 +1119,37 @@ export default function OrdersPage() {
                 <th>Job ID</th>
                 <th>Customer</th>
                 <th>Woodwork Specs</th>
-                <th>
-                  Price / Balance{' '}
-                  <button
-                    type="button"
-                    className="btn btn-outline btn-sm"
-                    style={{ padding: '1px 6px', fontSize: 10.5, marginLeft: 4 }}
-                    onClick={() => (priceUnlocked ? setPriceUnlocked(false) : requirePriceUnlock(null))}
-                  >
-                    {priceUnlocked ? '🔓' : '🔒'}
-                  </button>
-                </th>
+                {priceUnlocked ? (
+                  <>
+                    <th>
+                      Total Amount{' '}
+                      <button
+                        type="button"
+                        className="btn btn-outline btn-sm"
+                        style={{ padding: '1px 6px', fontSize: 10.5, marginLeft: 4 }}
+                        title="Lock Price View"
+                        onClick={() => setPriceUnlocked(false)}
+                      >
+                        🔓
+                      </button>
+                    </th>
+                    <th>Advance Amount</th>
+                    <th>Pending Amount</th>
+                  </>
+                ) : (
+                  <th>
+                    Price Details{' '}
+                    <button
+                      type="button"
+                      className="btn btn-outline btn-sm"
+                      style={{ padding: '1px 6px', fontSize: 10.5, marginLeft: 4 }}
+                      title="Enter Price Code to view amounts"
+                      onClick={() => requirePriceUnlock(null)}
+                    >
+                      🔒
+                    </button>
+                  </th>
+                )}
                 <th>Delivery Status</th>
                 <th>Production / Place</th>
                 <th>Order / Delivery Date</th>
@@ -1126,13 +1159,16 @@ export default function OrdersPage() {
             </thead>
             <tbody>
               {loading ? (
-                <tr><td colSpan={11}>Loading orders...</td></tr>
+                <tr><td colSpan={priceUnlocked ? 13 : 11}>Loading orders...</td></tr>
               ) : orders.length === 0 ? (
-                <tr><td colSpan={11}>No orders found.</td></tr>
+                <tr><td colSpan={priceUnlocked ? 13 : 11}>No orders found.</td></tr>
               ) : (
                 orders.map((o) => {
                   const isReached = Boolean(o.is_delivery_reached || o.is_delayed);
-                  const hasPrice = Number(o.total_cost) > 0;
+                  const totalAmt = Number(o.total_cost || 0);
+                  const advanceAmt = Number(o.advance_amount || 0);
+                  const pendingAmt = Math.max(0, totalAmt - advanceAmt);
+                  const hasPrice = totalAmt > 0;
                   const isChecked = selectedIds.includes(o.id);
                   return (
                     <tr key={o.id} style={isChecked ? { background: '#fffaf0' } : undefined}>
@@ -1187,8 +1223,8 @@ export default function OrdersPage() {
                           {o.wood_species} • {o.width_inches}&quot;×{o.height_inches}&quot; • {o.leaf_type}
                         </div>
                       </td>
-                      <td>
-                        {!priceUnlocked ? (
+                      {!priceUnlocked ? (
+                        <td>
                           <button
                             type="button"
                             className="btn btn-outline btn-sm"
@@ -1197,19 +1233,26 @@ export default function OrdersPage() {
                           >
                             🔒 Enter Code
                           </button>
-                        ) : hasPrice ? (
-                          <div>
-                            <div style={{ fontWeight: 800, color: '#3b210e', fontFamily: 'Consolas, monospace' }}>
-                              {formatINR(o.total_cost)}
-                            </div>
-                            <div style={{ fontSize: 11.5, color: Number(o.balance_amount) > 0 ? '#b26a00' : '#1f7a4c' }}>
-                              Bal: {formatINR(o.balance_amount)}
-                            </div>
-                          </div>
-                        ) : (
-                          <span className="badge badge-warning">Not Priced</span>
-                        )}
-                      </td>
+                        </td>
+                      ) : (
+                        <>
+                          <td style={{ fontFamily: 'Consolas, monospace', fontWeight: 800, color: '#3b210e' }}>
+                            {hasPrice ? formatINR(totalAmt) : <span className="badge badge-warning">Not Priced</span>}
+                          </td>
+                          <td style={{ fontFamily: 'Consolas, monospace', fontWeight: 700, color: '#1f7a4c' }}>
+                            {hasPrice || advanceAmt > 0 ? formatINR(advanceAmt) : '—'}
+                          </td>
+                          <td
+                            style={{
+                              fontFamily: 'Consolas, monospace',
+                              fontWeight: 800,
+                              color: pendingAmt > 0 ? '#b26a00' : '#1f7a4c',
+                            }}
+                          >
+                            {hasPrice ? formatINR(pendingAmt) : '—'}
+                          </td>
+                        </>
+                      )}
                       <td>
                         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 4 }}>
                           {renderDeliveryBadge(o.delivery_status, o.delivered_qty, o.quantity)}
@@ -1252,16 +1295,16 @@ export default function OrdersPage() {
                         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                           <button
                             className="btn btn-primary btn-sm"
-                            onClick={() => requirePriceUnlock(() => openOrderDetail(o.id, 'pricing'))}
-                            title="Unlock & calculate price"
+                            onClick={() => openSinglePriceModal(o)}
+                            title="Fix Total & Advance Amount for this order"
                           >
-                            {priceUnlocked ? '💰 Price' : '🔒 Price'}
+                            {priceUnlocked ? '💰 Fix Price' : '🔒 Fix Price'}
                           </button>
                           <button
                             className="btn btn-outline btn-sm"
                             onClick={() => openOrderDetail(o.id, 'specs')}
                           >
-                            Inspect
+                            View
                           </button>
                         </div>
                       </td>
@@ -1273,6 +1316,119 @@ export default function OrdersPage() {
           </table>
         </div>
       </div>
+
+      {/* SINGLE ORDER FIX PRICE MODAL (Right from Orders List) */}
+      {priceModalOrder && (
+        <div className="modal-backdrop" style={{ zIndex: 1150 }} onClick={() => setPriceModalOrder(null)}>
+          <div className="modal" style={{ maxWidth: 460 }} onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <h3>💰 Fix Order Price — {priceModalOrder.job_id}</h3>
+              <button className="btn btn-outline btn-sm" onClick={() => setPriceModalOrder(null)}>
+                Close
+              </button>
+            </div>
+            <form onSubmit={submitSinglePrice} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+              <div
+                style={{
+                  padding: '10px 12px',
+                  borderRadius: 10,
+                  background: '#faf6f0',
+                  border: '1px solid #e6dfd5',
+                  fontSize: 13,
+                  color: '#3b210e',
+                }}
+              >
+                <div><strong>{priceModalOrder.customer_name}</strong> ({priceModalOrder.customer_mobile})</div>
+                <div style={{ fontSize: 12, color: '#6f6256', marginTop: 2 }}>
+                  {priceModalOrder.woodwork_category} • {priceModalOrder.wood_species} • Qty {priceModalOrder.quantity}
+                </div>
+              </div>
+
+              <div className="form-field">
+                <label>Total Amount (₹) *</label>
+                <input
+                  type="number"
+                  min={0}
+                  step="any"
+                  required
+                  autoFocus
+                  className="input"
+                  placeholder="Enter Total Order Amount"
+                  value={priceModalTotal}
+                  onChange={(e) => setPriceModalTotal(e.target.value)}
+                />
+              </div>
+
+              <div className="form-field">
+                <label>Advance Amount (₹)</label>
+                <input
+                  type="number"
+                  min={0}
+                  step="any"
+                  className="input"
+                  placeholder="Enter Advance Paid (0 if none)"
+                  value={priceModalAdvance}
+                  onChange={(e) => setPriceModalAdvance(e.target.value)}
+                />
+              </div>
+
+              {(() => {
+                const tot = Math.max(0, Number(priceModalTotal) || 0);
+                const adv = Math.max(0, Number(priceModalAdvance) || 0);
+                const pend = Math.max(0, tot - adv);
+                return (
+                  <div
+                    style={{
+                      display: 'grid',
+                      gridTemplateColumns: '1fr 1fr 1fr',
+                      gap: 8,
+                      padding: 12,
+                      borderRadius: 10,
+                      background: '#f5f9f6',
+                      border: '1px solid #d5e5da',
+                      textAlign: 'center',
+                    }}
+                  >
+                    <div>
+                      <div style={{ fontSize: 11, color: '#6f6256' }}>Total Amount</div>
+                      <div style={{ fontWeight: 800, color: '#3b210e', fontFamily: 'Consolas, monospace' }}>
+                        {formatINR(tot)}
+                      </div>
+                    </div>
+                    <div>
+                      <div style={{ fontSize: 11, color: '#6f6256' }}>Advance Amount</div>
+                      <div style={{ fontWeight: 800, color: '#1f7a4c', fontFamily: 'Consolas, monospace' }}>
+                        {formatINR(adv)}
+                      </div>
+                    </div>
+                    <div>
+                      <div style={{ fontSize: 11, color: '#6f6256' }}>Pending Amount</div>
+                      <div
+                        style={{
+                          fontWeight: 800,
+                          color: pend > 0 ? '#b26a00' : '#1f7a4c',
+                          fontFamily: 'Consolas, monospace',
+                        }}
+                      >
+                        {formatINR(pend)}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
+
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+                <button type="button" className="btn btn-outline" onClick={() => setPriceModalOrder(null)}>
+                  Cancel
+                </button>
+                <button type="submit" className="btn btn-success" disabled={priceModalSaving}>
+                  {priceModalSaving ? 'Saving...' : 'Save Order Price'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* BULK PRICE UPDATE MODAL */}
       {showBulkModal && (
@@ -1305,7 +1461,7 @@ export default function OrdersPage() {
               {bulkMode === 'uniform' ? (
                 <div className="form-grid">
                   <div className="form-field">
-                    <label>Total Cost (₹) for all {selectedIds.length} selected orders</label>
+                    <label>Total Amount (₹) for all {selectedIds.length} selected orders</label>
                     <input
                       type="number"
                       min={0}
@@ -1316,7 +1472,7 @@ export default function OrdersPage() {
                     />
                   </div>
                   <div className="form-field">
-                    <label>Advance Paid (₹) for all selected orders</label>
+                    <label>Advance Amount (₹) for all selected orders</label>
                     <input
                       type="number"
                       min={0}
@@ -1326,6 +1482,26 @@ export default function OrdersPage() {
                       onChange={(e) => setBulkAdvance(e.target.value)}
                     />
                   </div>
+                  {(bulkTotal !== '' || bulkAdvance !== '') && (
+                    <div className="form-field" style={{ gridColumn: '1 / -1' }}>
+                      <div
+                        style={{
+                          padding: '10px 12px',
+                          borderRadius: 8,
+                          background: '#f5f9f6',
+                          border: '1px solid #d5e5da',
+                          fontSize: 13,
+                          fontWeight: 700,
+                          color: '#3b210e',
+                        }}
+                      >
+                        Calculated Pending Amount:{' '}
+                        <span style={{ color: '#b26a00', fontFamily: 'Consolas, monospace' }}>
+                          {formatINR(Math.max(0, (Number(bulkTotal) || 0) - (Number(bulkAdvance) || 0)))}
+                        </span>
+                      </div>
+                    </div>
+                  )}
                 </div>
               ) : (
                 <div className="table-wrap" style={{ maxHeight: 340, overflowY: 'auto' }}>
@@ -1334,9 +1510,9 @@ export default function OrdersPage() {
                       <tr>
                         <th>Job ID</th>
                         <th>Customer / Specs</th>
-                        <th>Total Cost (₹)</th>
-                        <th>Advance Paid (₹)</th>
-                        <th>Balance (₹)</th>
+                        <th>Total Amount (₹)</th>
+                        <th>Advance Amount (₹)</th>
+                        <th>Pending Amount (₹)</th>
                       </tr>
                     </thead>
                     <tbody>
