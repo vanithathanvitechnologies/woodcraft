@@ -305,8 +305,9 @@ function handleOrdersRoutes(string $method, array $segments): void {
 
         // 1. Try Gemini Vision / Multimodal AI first if API key is configured & file was uploaded
         $geminiKey = getEffectiveGeminiApiKeyPhp($pdo);
+        $geminiErr = null;
         if ($savedAbsPath !== '' && $geminiKey !== '' && in_array($ext, ['pdf', 'jpg', 'jpeg', 'png', 'webp'], true)) {
-            $geminiRes = tryParseJobSheetWithGeminiPhp($savedAbsPath, $mimeType, $geminiKey, $masterSettings, $clientExtractedText);
+            $geminiRes = tryParseJobSheetWithGeminiPhp($savedAbsPath, $mimeType, $geminiKey, $masterSettings, $clientExtractedText, $geminiErr);
             if ($geminiRes !== null) {
                 $extracted = $geminiRes;
                 $methodUsed = 'gemini_vision';
@@ -342,11 +343,13 @@ function handleOrdersRoutes(string $method, array $segments): void {
         }
 
         $note = match ($methodUsed) {
-            'gemini_vision' => 'Extracted customer & job details automatically using Gemini Vision OCR.',
+            'gemini_vision' => 'Extracted customer & all jobs automatically using Gemini Vision OCR.',
             'tesseract_ocr' => 'Extracted customer & job details from Job Sheet image using OCR.',
             'pdf_text_parser' => 'Extracted customer & job details from Job Sheet PDF.',
             'text_parser' => 'Extracted customer & job details from Job Sheet text.',
-            default => 'Job Sheet attached! Automatic text was not readable from this scanned/handwritten image (configure Gemini API Key in Admin Master Settings for AI image OCR, or verify/fill fields below).',
+            default => $geminiErr !== null
+                ? "Job Sheet attached, but AI OCR failed ($geminiErr). Please verify Gemini API Key or fill rows below."
+                : 'Job Sheet attached! AI Image OCR is not enabled yet — add your Gemini API Key in cPanel php_api/config.php (or Admin Panel → Master Settings → AI OCR) to auto-read handwritten Tamil/English job sheets.',
         };
 
         jsonResponse([

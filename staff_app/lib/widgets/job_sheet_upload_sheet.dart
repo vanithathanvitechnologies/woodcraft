@@ -7,6 +7,7 @@ import 'package:syncfusion_flutter_pdf/pdf.dart';
 import '../core/app_theme.dart';
 import '../core/constants.dart';
 import '../services/api_service.dart';
+import 'ui_kit.dart';
 
 class JobSheetParseResult {
   JobSheetParseResult({
@@ -664,11 +665,19 @@ class _JobSheetUploadSheetState extends State<_JobSheetUploadSheet> {
                         children: [
                           Row(
                             children: [
-                              const Icon(Icons.check_circle_rounded, color: AppTheme.success, size: 18),
+                              Icon(
+                                _method == 'attachment_only'
+                                    ? Icons.warning_amber_rounded
+                                    : Icons.check_circle_rounded,
+                                color: _method == 'attachment_only' ? AppTheme.warning : AppTheme.success,
+                                size: 19,
+                              ),
                               const SizedBox(width: 6),
                               Expanded(
                                 child: Text(
-                                  'Parsed ${_selectedFileName ?? 'Job Sheet'} (${_method.toUpperCase()})',
+                                  _method == 'attachment_only'
+                                      ? 'Attached ${_selectedFileName ?? 'Job Sheet'} (AI OCR Not Configured)'
+                                      : 'Parsed ${_selectedFileName ?? 'Job Sheet'} (${_method.toUpperCase()})',
                                   style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
                                 ),
                               ),
@@ -686,8 +695,84 @@ class _JobSheetUploadSheetState extends State<_JobSheetUploadSheet> {
                             ],
                           ),
                           if (_confidenceNote.isNotEmpty) ...[
-                            const SizedBox(height: 4),
-                            Text(_confidenceNote, style: const TextStyle(fontSize: 11, color: AppTheme.textMuted)),
+                            const SizedBox(height: 6),
+                            Container(
+                              width: double.infinity,
+                              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7),
+                              decoration: BoxDecoration(
+                                color: _method == 'attachment_only'
+                                    ? const Color(0xFFFEF3C7)
+                                    : const Color(0xFFF0FDF4),
+                                borderRadius: BorderRadius.circular(9),
+                                border: Border.all(
+                                  color: _method == 'attachment_only'
+                                      ? const Color(0xFFFDE68A)
+                                      : const Color(0xFFBBF7D0),
+                                ),
+                              ),
+                              child: Text(
+                                _confidenceNote,
+                                style: TextStyle(
+                                  fontSize: 11.2,
+                                  fontWeight: FontWeight.w600,
+                                  color: _method == 'attachment_only'
+                                      ? const Color(0xFF92400E)
+                                      : const Color(0xFF166534),
+                                ),
+                              ),
+                            ),
+                          ],
+                          if ((_jobSheetUrl ?? '').isNotEmpty &&
+                              !_jobSheetUrl!.toLowerCase().endsWith('.pdf')) ...[
+                            const SizedBox(height: 8),
+                            InkWell(
+                              borderRadius: BorderRadius.circular(10),
+                              onTap: () => UiKit.showFullImagePopup(
+                                context,
+                                imageUrl: ApiService.instance.mediaUrl(_jobSheetUrl!),
+                                title: _selectedFileName ?? 'Uploaded Job Sheet',
+                              ),
+                              child: Container(
+                                padding: const EdgeInsets.all(7),
+                                decoration: BoxDecoration(
+                                  color: Colors.white,
+                                  borderRadius: BorderRadius.circular(10),
+                                  border: Border.all(color: AppTheme.border),
+                                ),
+                                child: Row(
+                                  children: [
+                                    ClipRRect(
+                                      borderRadius: BorderRadius.circular(6),
+                                      child: Image.network(
+                                        ApiService.instance.mediaUrl(_jobSheetUrl!),
+                                        width: 44,
+                                        height: 54,
+                                        fit: BoxFit.cover,
+                                        errorBuilder: (_, __, ___) =>
+                                            const Icon(Icons.image_outlined, size: 28, color: AppTheme.textMuted),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 10),
+                                    const Expanded(
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            'Uploaded Job Sheet Attached',
+                                            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: AppTheme.textDark),
+                                          ),
+                                          Text(
+                                            'Tap to zoom & view original handwritten sheet',
+                                            style: TextStyle(fontSize: 11, color: AppTheme.textMuted),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    const Icon(Icons.zoom_in_rounded, color: AppTheme.info, size: 20),
+                                  ],
+                                ),
+                              ),
+                            ),
                           ],
                           const SizedBox(height: 10),
                           // Editable Customer & Order Details right in sheet!

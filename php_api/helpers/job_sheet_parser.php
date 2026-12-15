@@ -502,11 +502,12 @@ function parseJobSheetTextHeuristicPhp(string $rawText, array $masterSettings): 
 
     // 1. Customer Name (English + Tamil பெயர்)
     $custName = '';
-    if (preg_match('/(?:customer\s*name|client\s*name|party\s*name|name|பெயர்)\s*[:\-]\s*([^\n]+)/iu', $text, $m)) {
+    if (preg_match('/(?:customer\s*name|client\s*name|party\s*name|customer|name|பெயர்)\s*[:\-]\s*([^\n]+)/iu', $text, $m)) {
         $cand = trim($m[1]);
         if ($cand !== '' && $cand !== '-' && stripos($cand, 'protected') === false) {
-            $custName = preg_replace('/\s+(?:mobile|phone|ph|ஊர்|செல்)\s*[:\-].*$/iu', '', $cand);
-            $custName = trim((string)$custName);
+            $cand = preg_replace('/\s+(?:mobile|phone|ph|ஊர்|செல்)\s*[:\-].*$/iu', '', $cand);
+            $cand = preg_replace('/\s*\+?91?[\s\-]*[6-9]\d{9}\b.*$/', '', (string)$cand);
+            $custName = trim((string)$cand);
         }
     }
 
@@ -711,13 +712,16 @@ function tryParseJobSheetWithGeminiPhp(
     string $mimeType,
     string $apiKey,
     array $masterSettings,
-    string $hintText = ''
+    string $hintText = '',
+    ?string &$errorOut = null
 ): ?array {
     if ($apiKey === '' || !function_exists('curl_init') || !is_file($filePath)) {
+        $errorOut = $apiKey === '' ? 'Gemini API Key is not configured.' : 'Server cURL or file missing.';
         return null;
     }
     $bytes = @file_get_contents($filePath);
     if (!$bytes || strlen($bytes) > 18 * 1024 * 1024) {
+        $errorOut = 'Uploaded image is empty or exceeds 18 MB limit.';
         return null;
     }
 
@@ -805,6 +809,7 @@ function tryParseJobSheetWithGeminiPhp(
 
     $resp = null;
     $httpCode = 0;
+    $lastErr = '';
     foreach (['gemini-2.5-flash', 'gemini-2.0-flash'] as $modelName) {
         $url = 'https://generativelanguage.googleapis.com/v1beta/models/' . $modelName . ':generateContent?key=' . rawurlencode($apiKey);
         $ch = curl_init($url);
@@ -817,14 +822,19 @@ function tryParseJobSheetWithGeminiPhp(
             CURLOPT_CONNECTTIMEOUT => 12,
         ]);
         $resp = curl_exec($ch);
+        $curlErr = curl_error($ch);
         $httpCode = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
         curl_close($ch);
         if ($httpCode === 200 && $resp) {
             break;
         }
+        $errJson = $resp ? json_decode((string)$resp, true) : null;
+        $apiMsg = is_array($errJson) ? (string)($errJson['error']['message'] ?? '') : '';
+        $lastErr = $apiMsg !== '' ? "Gemini HTTP $httpCode ($modelName): $apiMsg" : "Gemini HTTP $httpCode ($modelName) $curlErr";
     }
 
     if ($httpCode !== 200 || !$resp) {
+        $errorOut = trim($lastErr) !== '' ? $lastErr : 'Gemini Vision request failed.';
         return null;
     }
 
@@ -836,12 +846,16 @@ function tryParseJobSheetWithGeminiPhp(
         }
     }
     $textOut = trim($textOut);
-    if ($textOut === '') return null;
+    if ($textOut === '') {
+        $errorOut = 'Gemini Vision returned an empty response.';
+        return null;
+    }
     if (preg_match('/```(?:json)?\s*(\{.*\})\s*```/s', $textOut, $jm)) {
         $textOut = $jm[1];
     }
     $parsed = json_decode($textOut, true);
     if (!is_array($parsed) || empty($parsed['jobs']) || !is_array($parsed['jobs'])) {
+        $errorOut = 'Gemini Vision could not parse jobs JSON from this image.';
         return null;
     }
 
