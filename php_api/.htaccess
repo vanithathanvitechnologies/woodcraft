@@ -1,3 +1,14 @@
+# Block direct web access to private credentials & SQL files
+<FilesMatch "(^firebase_service_account\.json$|firebase-adminsdk.*\.json$|\.sql$|\.env$)">
+  <IfModule mod_authz_core.c>
+    Require all denied
+  </IfModule>
+  <IfModule !mod_authz_core.c>
+    Order allow,deny
+    Deny from all
+  </IfModule>
+</FilesMatch>
+
 <IfModule mod_headers.c>
   <FilesMatch "\.(png|jpg|jpeg|webp|gif|svg)$">
     Header set Access-Control-Allow-Origin "*"
