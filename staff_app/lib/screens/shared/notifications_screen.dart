@@ -57,6 +57,12 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     if (raw.startsWith('process_red_alert')) return 'process_red_alert';
     if (raw.startsWith('process_due')) return 'process_due';
     if (raw.startsWith('custom_reminder')) return 'custom_reminder';
+    if (raw.startsWith('stage_update')) return 'stage_update';
+    if (raw.startsWith('process_done')) return 'process_done';
+    if (raw.startsWith('process_reverted')) return 'process_reverted';
+    if (raw.startsWith('delivery_update')) return 'delivery_update';
+    if (raw.startsWith('blocker:')) return 'order_blocker';
+    if (raw.startsWith('progress_photo')) return 'progress_photo';
     return raw;
   }
 
@@ -122,12 +128,20 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     switch (type) {
       case 'process_red_alert':
       case 'delivery_reached':
+      case 'order_blocker':
+      case 'process_reverted':
         return AppTheme.danger;
       case 'process_due':
       case 'pre_delivery_2d':
         return AppTheme.warning;
+      case 'process_done':
+      case 'delivery_update':
+        return AppTheme.success;
       case 'custom_reminder':
       case 'order_assigned':
+      case 'order_created':
+      case 'stage_update':
+      case 'progress_photo':
         return AppTheme.info;
       default:
         return AppTheme.woodPrimary;
@@ -137,6 +151,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   IconData _typeIcon(String type) {
     switch (type) {
       case 'process_red_alert':
+      case 'order_blocker':
         return Icons.notification_important_rounded;
       case 'delivery_reached':
         return Icons.warning_amber_rounded;
@@ -148,6 +163,18 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         return Icons.notifications_active_rounded;
       case 'order_assigned':
         return Icons.assignment_turned_in_rounded;
+      case 'order_created':
+        return Icons.add_shopping_cart_rounded;
+      case 'stage_update':
+        return Icons.trending_up_rounded;
+      case 'process_done':
+        return Icons.check_circle_rounded;
+      case 'process_reverted':
+        return Icons.undo_rounded;
+      case 'delivery_update':
+        return Icons.local_shipping_rounded;
+      case 'progress_photo':
+        return Icons.photo_camera_rounded;
       default:
         return Icons.notifications_rounded;
     }
@@ -167,6 +194,20 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         return '2-Day Alert';
       case 'order_assigned':
         return 'Assigned Job';
+      case 'order_created':
+        return 'New Order';
+      case 'stage_update':
+        return 'Stage Updated';
+      case 'process_done':
+        return 'Process Completed';
+      case 'process_reverted':
+        return 'Process Reverted';
+      case 'order_blocker':
+        return 'Workshop Blocker';
+      case 'delivery_update':
+        return 'Delivery Update';
+      case 'progress_photo':
+        return 'Progress Photo';
       default:
         return 'Alert';
     }

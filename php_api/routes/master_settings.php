@@ -1,6 +1,7 @@
 <?php
 
 require_once __DIR__ . '/categories.php';
+require_once __DIR__ . '/../helpers/firebase_fcm.php';
 
 function getDefaultSelectMastersPhp(): array {
     return [
@@ -541,6 +542,15 @@ function getMasterSettingsPhp(PDO $pdo, bool $includeInactiveBranches = false, b
         $storedCode = trim((string)($row['price_unlock_code'] ?? '1234'));
         $result['has_price_unlock_code'] = true;
         $result['is_price_code_default'] = ($storedCode === '' || $storedCode === '1234');
+
+        $fcmCfg = loadFirebaseConfigPhp($pdo, true);
+        $fcmSa = $fcmCfg['service_account'] ?? null;
+        $result['firebase_configured'] = !empty($fcmCfg['configured']);
+        $result['firebase_source'] = (string)($fcmCfg['source'] ?? 'none');
+        $result['firebase_project_id'] = is_array($fcmSa) ? (string)$fcmSa['project_id'] : trim((string)($row['firebase_project_id'] ?? ''));
+        $result['firebase_client_email'] = is_array($fcmSa) ? (string)$fcmSa['client_email'] : '';
+        $result['fcm_enabled'] = !empty($fcmCfg['enabled']);
+        $result['fcm_devices'] = getFcmDeviceStatsPhp($pdo);
     }
 
     return $result;
@@ -790,6 +800,27 @@ function handleMasterSettingsRoutes(string $method, array $segments): void {
             }
             $extraSql .= ', price_unlock_code = ?';
             $params[] = substr($newCode, 0, 80);
+        }
+        if (array_key_exists('fcm_enabled', $body)) {
+            $extraSql .= ', fcm_enabled = ?';
+            $params[] = !empty($body['fcm_enabled']) ? 1 : 0;
+        }
+        if (!empty($body['clear_firebase_config'])) {
+            $extraSql .= ', firebase_service_account_json = NULL, firebase_project_id = NULL';
+        } elseif (array_key_exists('firebase_service_account_json', $body)) {
+            $rawSa = trim((string)$body['firebase_service_account_json']);
+            if ($rawSa !== '') {
+                $parsedSa = parseFirebaseServiceAccountPhp($rawSa);
+                if ($parsedSa === null) {
+                    jsonResponse([
+                        'success' => false,
+                        'message' => 'Invalid Firebase Service Account JSON. Must include project_id, client_email, and private_key from Firebase Console → Service Accounts.',
+                    ], 400);
+                }
+                $extraSql .= ', firebase_service_account_json = ?, firebase_project_id = ?';
+                $params[] = $rawSa;
+                $params[] = substr($parsedSa['project_id'], 0, 120);
+            }
         }
         $params[] = (int)$authUser['id'];
 

@@ -115,3 +115,30 @@ ALTER TABLE order_process_steps
 -- Update unique index from (order_id, s_no) to (order_id, job_item_id, s_no)
 ALTER TABLE order_process_steps DROP INDEX uniq_order_sno;
 ALTER TABLE order_process_steps ADD UNIQUE KEY uniq_order_job_sno (order_id, job_item_id, s_no);
+
+-- 5. Firebase Cloud Messaging (FCM v1) Device Tokens & Notification Status Tracking
+CREATE TABLE IF NOT EXISTS fcm_device_tokens (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  recipient_type ENUM('staff', 'customer') NOT NULL DEFAULT 'staff',
+  user_id INT NULL,
+  customer_id INT NULL,
+  role VARCHAR(30) NULL,
+  app_id VARCHAR(60) NOT NULL DEFAULT 'staff_app',
+  platform VARCHAR(30) NOT NULL DEFAULT 'android',
+  device_name VARCHAR(120) NULL,
+  fcm_token VARCHAR(512) NOT NULL UNIQUE,
+  is_active TINYINT(1) NOT NULL DEFAULT 1,
+  last_seen_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_fcm_staff (recipient_type, user_id, is_active),
+  INDEX idx_fcm_customer (recipient_type, customer_id, is_active)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+ALTER TABLE notifications
+  ADD COLUMN fcm_sent_at DATETIME NULL AFTER is_read,
+  ADD COLUMN fcm_status VARCHAR(40) NULL AFTER fcm_sent_at;
+
+ALTER TABLE master_settings
+  ADD COLUMN firebase_service_account_json LONGTEXT NULL AFTER price_unlock_code,
+  ADD COLUMN firebase_project_id VARCHAR(120) NULL AFTER firebase_service_account_json,
+  ADD COLUMN fcm_enabled TINYINT(1) NOT NULL DEFAULT 1 AFTER firebase_project_id;

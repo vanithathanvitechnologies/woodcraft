@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/process_steps.php';
+require_once __DIR__ . '/firebase_fcm.php';
 
 function resolveProductionRecipientsPhp(array $orderRow, array $prodUsers, array $activeProdSet): array {
     if (empty($orderRow['is_dispatched'])) {
@@ -21,6 +22,95 @@ function resolveSalesRecipientPhp(array $orderRow, array $activeSalesSet): array
     return [];
 }
 
+function getBaseNotificationTypePhp(string $type): string {
+    if (strpos($type, 'process_red_alert:') === 0) return 'process_red_alert';
+    if (strpos($type, 'process_due:') === 0) return 'process_due';
+    if (strpos($type, 'custom_reminder:') === 0) return 'custom_reminder';
+    if (strpos($type, 'stage_update:') === 0) return 'stage_update';
+    if (strpos($type, 'process_done:') === 0) return 'process_done';
+    if (strpos($type, 'process_reverted:') === 0) return 'process_reverted';
+    if (strpos($type, 'delivery_update:') === 0) return 'delivery_update';
+    if (strpos($type, 'blocker:') === 0) return 'order_blocker';
+    if (strpos($type, 'progress_photo:') === 0) return 'progress_photo';
+    return $type;
+}
+
+/**
+ * Inserts a staff notification row (deduplicated by unique key) and, when newly inserted,
+ * immediately dispatches a Firebase Cloud Messaging (FCM v1) push notification to all
+ * active registered devices of that user.
+ */
+function insertAndPushStaffNotificationPhp(
+    PDO $pdo,
+    int $userId,
+    int $orderId,
+    ?int $processSno,
+    string $type,
+    string $title,
+    string $message,
+    ?string $notifyForDate = null,
+    array $extraData = [],
+    bool $isUrgent = false
+): array {
+    if ($userId <= 0 || $orderId <= 0) {
+        return ['inserted' => false, 'fcm_sent' => 0];
+    }
+
+    $ins = $pdo->prepare(
+        'INSERT IGNORE INTO notifications (user_id, order_id, process_s_no, type, title, message, notify_for_date)
+         VALUES (?, ?, ?, ?, ?, ?, ?)'
+    );
+    $ins->execute([$userId, $orderId, $processSno, substr($type, 0, 50), mb_substr($title, 0, 180), $message, $notifyForDate]);
+
+    if ($ins->rowCount() <= 0) {
+        return ['inserted' => false, 'fcm_sent' => 0];
+    }
+
+    $notifId = (int)$pdo->lastInsertId();
+    $baseType = getBaseNotificationTypePhp($type);
+    $payloadData = array_merge([
+        'notification_id' => $notifId,
+        'order_id' => $orderId,
+        'type' => $type,
+        'base_type' => $baseType,
+        'process_s_no' => $processSno !== null ? (string)$processSno : '',
+    ], $extraData);
+
+    $fcmRes = sendFcmToStaffUserPhp($pdo, $userId, $title, $message, $payloadData, $isUrgent);
+
+    if ($notifId > 0) {
+        try {
+            $status = (string)($fcmRes['status'] ?? 'unknown');
+            $sentAt = ($status === 'sent') ? date('Y-m-d H:i:s') : null;
+            $pdo->prepare('UPDATE notifications SET fcm_sent_at = ?, fcm_status = ? WHERE id = ?')
+                ->execute([$sentAt, substr($status, 0, 40), $notifId]);
+        } catch (Throwable $e) {
+            // Ignore status write error
+        }
+    }
+
+    return [
+        'inserted' => true,
+        'notification_id' => $notifId,
+        'fcm_sent' => (int)($fcmRes['sent'] ?? 0),
+        'fcm_status' => (string)($fcmRes['status'] ?? ''),
+    ];
+}
+
+function fetchOrderForNotificationPhp(PDO $pdo, int $orderId): ?array {
+    $stmt = $pdo->prepare(
+        'SELECT o.*, c.name AS customer_name, c.mobile AS customer_mobile,
+                pu.name AS assigned_production_user_name
+         FROM orders o
+         JOIN customers c ON c.id = o.customer_id
+         LEFT JOIN users pu ON pu.id = o.assigned_production_user_id
+         WHERE o.id = ? LIMIT 1'
+    );
+    $stmt->execute([$orderId]);
+    $row = $stmt->fetch();
+    return $row ?: null;
+}
+
 function getOrderScheduledNotificationsPhp(PDO $pdo, int $orderId): array {
     ensureAppSchemaPhp($pdo);
     $stmt = $pdo->prepare(
@@ -34,12 +124,14 @@ function getOrderScheduledNotificationsPhp(PDO $pdo, int $orderId): array {
     return $stmt->fetchAll();
 }
 
-function syncProcessAndScheduledNotificationsPhp(PDO $pdo): void {
+function syncProcessAndScheduledNotificationsPhp(PDO $pdo): array {
     ensureAppSchemaPhp($pdo);
     backfillProcessPlannedDatesIsoPhp($pdo);
 
     $today = date('Y-m-d');
     $currentHour = (int)date('H');
+    $newCount = 0;
+    $fcmSentCount = 0;
 
     // 1. Auto-mark unread process notifications as read once that process step is marked Done
     try {
@@ -68,11 +160,6 @@ function syncProcessAndScheduledNotificationsPhp(PDO $pdo): void {
     $prodUsers = $pdo->query("SELECT id FROM users WHERE role = 'production' AND is_active = 1")->fetchAll(PDO::FETCH_COLUMN);
     $activeSalesSet = array_flip(array_map('intval', $salesUsers));
     $activeProdSet = array_flip(array_map('intval', $prodUsers));
-
-    $ins = $pdo->prepare(
-        'INSERT IGNORE INTO notifications (user_id, order_id, process_s_no, type, title, message, notify_for_date)
-         VALUES (?, ?, ?, ?, ?, ?, ?)'
-    );
 
     // 2. Scheduled Process Date Notifications (Sales enabled notification for process date -> Production Team & Owner App)
     $procDueStmt = $pdo->prepare(
@@ -108,12 +195,15 @@ function syncProcessAndScheduledNotificationsPhp(PDO $pdo): void {
         $assignedSuffix = $assignedName !== '' ? " • Assigned: $assignedName" : '';
         $noteSuffix = $customNote !== '' ? " • Note: $customNote" : '';
         $type = "process_due:$sNo";
+        $extra = ['job_id' => (string)$row['job_id']];
 
         if (!empty($row['notify_owner'])) {
             $ownerTitle = "Process Scheduled ($plannedDisplay): {$sNo}. {$row['process_name']} ({$row['job_id']})";
             $ownerMsg = "{$row['customer_name']} • {$row['woodwork_category']} ({$row['wood_species']}) — Process \"{$row['process_name']}\" is scheduled for $plannedDisplay (complete before 9:00 PM).{$noteSuffix}{$assignedSuffix}{$placeSuffix}";
             foreach ($owners as $ownerId) {
-                $ins->execute([(int)$ownerId, $orderId, $sNo, $type, $ownerTitle, $ownerMsg, $plannedIso]);
+                $r = insertAndPushStaffNotificationPhp($pdo, (int)$ownerId, $orderId, $sNo, $type, $ownerTitle, $ownerMsg, $plannedIso, $extra, false);
+                if ($r['inserted']) $newCount++;
+                $fcmSentCount += $r['fcm_sent'];
             }
         }
 
@@ -122,7 +212,9 @@ function syncProcessAndScheduledNotificationsPhp(PDO $pdo): void {
             // STRICT PRIVACY: Never include customer name, mobile, address, or pricing for production team
             $prodMsg = "{$row['woodwork_category']} ({$row['wood_species']}) — Process \"{$row['process_name']}\" is due on $plannedDisplay. Please complete & mark Done before 9:00 PM.{$noteSuffix}{$placeSuffix}";
             foreach (resolveProductionRecipientsPhp($row, $prodUsers, $activeProdSet) as $pid) {
-                $ins->execute([$pid, $orderId, $sNo, $type, $prodTitle, $prodMsg, $plannedIso]);
+                $r = insertAndPushStaffNotificationPhp($pdo, $pid, $orderId, $sNo, $type, $prodTitle, $prodMsg, $plannedIso, $extra, false);
+                if ($r['inserted']) $newCount++;
+                $fcmSentCount += $r['fcm_sent'];
             }
         }
     }
@@ -153,6 +245,7 @@ function syncProcessAndScheduledNotificationsPhp(PDO $pdo): void {
             $sNo = !empty($cn['process_s_no']) ? (int)$cn['process_s_no'] : null;
             $notifyDate = (string)$cn['notify_date'];
             $type = "custom_reminder:$schedId";
+            $extra = ['job_id' => (string)$cn['job_id']];
 
             $place = trim((string)($cn['production_place'] ?? ''));
             $assignedName = trim((string)($cn['assigned_production_user_name'] ?? ''));
@@ -167,7 +260,9 @@ function syncProcessAndScheduledNotificationsPhp(PDO $pdo): void {
             if (!empty($cn['send_to_owner'])) {
                 $ownerMsg = "{$cn['customer_name']} • {$procPrefix}{$rawBody}{$assignedSuffix}{$placeSuffix}";
                 foreach ($owners as $ownerId) {
-                    $ins->execute([(int)$ownerId, $orderId, $sNo, $type, $title, $ownerMsg, $notifyDate]);
+                    $r = insertAndPushStaffNotificationPhp($pdo, (int)$ownerId, $orderId, $sNo, $type, $title, $ownerMsg, $notifyDate, $extra, false);
+                    if ($r['inserted']) $newCount++;
+                    $fcmSentCount += $r['fcm_sent'];
                 }
             }
 
@@ -175,7 +270,9 @@ function syncProcessAndScheduledNotificationsPhp(PDO $pdo): void {
                 // STRICT PRIVACY: No customer info for production
                 $prodMsg = "{$cn['woodwork_category']} ({$cn['wood_species']}) • {$procPrefix}{$rawBody}{$placeSuffix}";
                 foreach (resolveProductionRecipientsPhp($cn, $prodUsers, $activeProdSet) as $pid) {
-                    $ins->execute([$pid, $orderId, $sNo, $type, $title, $prodMsg, $notifyDate]);
+                    $r = insertAndPushStaffNotificationPhp($pdo, $pid, $orderId, $sNo, $type, $title, $prodMsg, $notifyDate, $extra, false);
+                    if ($r['inserted']) $newCount++;
+                    $fcmSentCount += $r['fcm_sent'];
                 }
             }
 
@@ -186,7 +283,6 @@ function syncProcessAndScheduledNotificationsPhp(PDO $pdo): void {
     }
 
     // 4. 9:00 PM RED ALERT Notifications: Any process with a set date not marked Done by 9:00 PM IST
-    // Fires at >= 21:00 on the planned date, and continues every day until Production marks the process Done!
     if ($currentHour >= PROCESS_DEADLINE_HOUR) {
         $redSql = "SELECT s.order_id, s.s_no, s.process_name, s.planning_date, s.planned_date_iso,
                           o.job_id, o.woodwork_category, o.wood_species, o.production_place,
@@ -245,22 +341,31 @@ function syncProcessAndScheduledNotificationsPhp(PDO $pdo): void {
         $staffMsg = "{$row['customer_name']} • {$row['woodwork_category']} ({$row['wood_species']}) — $delayPhrase. Red Alert remains active until marked Done.{$assignedSuffix}{$placeSuffix}";
         // Privacy-safe message for production team
         $prodMsg = "{$row['woodwork_category']} ({$row['wood_species']}) — $delayPhrase. Mark process Done in Production App to clear Red Alert.{$placeSuffix}";
+        $extra = ['job_id' => (string)$row['job_id']];
 
-        // Send Red Alert notification to Production Team
+        // Urgent Red Alert Firebase push to Production Team
         foreach (resolveProductionRecipientsPhp($row, $prodUsers, $activeProdSet) as $pid) {
-            $ins->execute([$pid, $orderId, $sNo, $type, $title, $prodMsg, $today]);
+            $r = insertAndPushStaffNotificationPhp($pdo, $pid, $orderId, $sNo, $type, $title, $prodMsg, $today, $extra, true);
+            if ($r['inserted']) $newCount++;
+            $fcmSentCount += $r['fcm_sent'];
         }
 
-        // Send Red Alert notification ONLY to the Sales user who created this order
+        // Urgent Red Alert Firebase push ONLY to the Sales user who created this order
         foreach (resolveSalesRecipientPhp($row, $activeSalesSet) as $sid) {
-            $ins->execute([$sid, $orderId, $sNo, $type, $title, $staffMsg, $today]);
+            $r = insertAndPushStaffNotificationPhp($pdo, $sid, $orderId, $sNo, $type, $title, $staffMsg, $today, $extra, true);
+            if ($r['inserted']) $newCount++;
+            $fcmSentCount += $r['fcm_sent'];
         }
 
-        // Send Red Alert notification to Owner & Admin
+        // Urgent Red Alert Firebase push to Owner & Admin
         foreach ($owners as $ownerId) {
-            $ins->execute([(int)$ownerId, $orderId, $sNo, $type, $title, $staffMsg, $today]);
+            $r = insertAndPushStaffNotificationPhp($pdo, (int)$ownerId, $orderId, $sNo, $type, $title, $staffMsg, $today, $extra, true);
+            if ($r['inserted']) $newCount++;
+            $fcmSentCount += $r['fcm_sent'];
         }
     }
+
+    return ['new_notifications' => $newCount, 'fcm_sent' => $fcmSentCount];
 }
 
 function getActiveProcessAlertsForUserPhp(PDO $pdo, array $authUser): array {
@@ -328,11 +433,13 @@ function getActiveProcessAlertsForUserPhp(PDO $pdo, array $authUser): array {
     ];
 }
 
-function syncDeliveryNotificationsPhp(PDO $pdo): void {
+function syncDeliveryNotificationsPhp(PDO $pdo): array {
     ensureAppSchemaPhp($pdo);
 
     // Sync Process Date reminders, Custom Scheduled Notifications, and 9:00 PM Red Alerts
-    syncProcessAndScheduledNotificationsPhp($pdo);
+    $procSummary = syncProcessAndScheduledNotificationsPhp($pdo);
+    $newCount = (int)($procSummary['new_notifications'] ?? 0);
+    $fcmSentCount = (int)($procSummary['fcm_sent'] ?? 0);
 
     // Mark pre-delivery / due-reached notifications read once order reaches Stage 8 (Completed)
     $pdo->exec(
@@ -359,7 +466,7 @@ function syncDeliveryNotificationsPhp(PDO $pdo): void {
     );
     $dueOrders = $ordersStmt->fetchAll();
     if (!$dueOrders) {
-        return;
+        return ['new_notifications' => $newCount, 'fcm_sent' => $fcmSentCount];
     }
 
     $owners = $pdo->query("SELECT id FROM users WHERE role IN ('owner', 'admin') AND is_active = 1")->fetchAll(PDO::FETCH_COLUMN);
@@ -367,11 +474,6 @@ function syncDeliveryNotificationsPhp(PDO $pdo): void {
     $prodUsers = $pdo->query("SELECT id FROM users WHERE role = 'production' AND is_active = 1")->fetchAll(PDO::FETCH_COLUMN);
     $activeSalesSet = array_flip(array_map('intval', $salesUsers));
     $activeProdSet = array_flip(array_map('intval', $prodUsers));
-
-    $ins = $pdo->prepare(
-        'INSERT IGNORE INTO notifications (user_id, order_id, type, title, message, notify_for_date)
-         VALUES (?, ?, ?, ?, ?, ?)'
-    );
 
     foreach ($dueOrders as $o) {
         $orderId = (int)$o['id'];
@@ -382,6 +484,8 @@ function syncDeliveryNotificationsPhp(PDO $pdo): void {
 
         $placeSuffix = $place !== '' ? " • Place: $place" : '';
         $assignedSuffix = $assignedName !== '' ? " • Assigned: $assignedName" : '';
+        $extra = ['job_id' => (string)$o['job_id']];
+        $isUrgent = ($daysLeft <= 0);
 
         if ($daysLeft > 0) {
             $type = 'pre_delivery_2d';
@@ -400,17 +504,25 @@ function syncDeliveryNotificationsPhp(PDO $pdo): void {
         }
 
         foreach ($owners as $ownerId) {
-            $ins->execute([(int)$ownerId, $orderId, $type, $ownerTitle, $ownerMsg, $deliveryDate]);
+            $r = insertAndPushStaffNotificationPhp($pdo, (int)$ownerId, $orderId, null, $type, $ownerTitle, $ownerMsg, $deliveryDate, $extra, $isUrgent);
+            if ($r['inserted']) $newCount++;
+            $fcmSentCount += $r['fcm_sent'];
         }
 
         foreach (resolveSalesRecipientPhp($o, $activeSalesSet) as $sid) {
-            $ins->execute([$sid, $orderId, $type, $ownerTitle, $ownerMsg, $deliveryDate]);
+            $r = insertAndPushStaffNotificationPhp($pdo, $sid, $orderId, null, $type, $ownerTitle, $ownerMsg, $deliveryDate, $extra, $isUrgent);
+            if ($r['inserted']) $newCount++;
+            $fcmSentCount += $r['fcm_sent'];
         }
 
         foreach (resolveProductionRecipientsPhp($o, $prodUsers, $activeProdSet) as $pid) {
-            $ins->execute([$pid, $orderId, $type, $prodTitle, $prodMsg, $deliveryDate]);
+            $r = insertAndPushStaffNotificationPhp($pdo, $pid, $orderId, null, $type, $prodTitle, $prodMsg, $deliveryDate, $extra, $isUrgent);
+            if ($r['inserted']) $newCount++;
+            $fcmSentCount += $r['fcm_sent'];
         }
     }
+
+    return ['new_notifications' => $newCount, 'fcm_sent' => $fcmSentCount];
 }
 
 function notifyOrderAssignedPhp(PDO $pdo, array $order): void {
@@ -421,11 +533,280 @@ function notifyOrderAssignedPhp(PDO $pdo, array $order): void {
     $place = trim((string)($order['production_place'] ?? ''));
     $placeSuffix = $place !== '' ? " • Place: $place" : '';
     $title = "New Job Assigned: {$order['job_id']}";
+    // STRICT PRIVACY: Never include customer details for production team
     $msg = "{$order['woodwork_category']} ({$order['wood_species']}) • Target Delivery: {$order['expected_delivery_date']}{$placeSuffix}";
 
-    $ins = $pdo->prepare(
-        'INSERT IGNORE INTO notifications (user_id, order_id, type, title, message, notify_for_date)
-         VALUES (?, ?, ?, ?, ?, ?)'
+    insertAndPushStaffNotificationPhp(
+        $pdo,
+        $prodId,
+        (int)$order['id'],
+        null,
+        'order_assigned',
+        $title,
+        $msg,
+        (string)($order['expected_delivery_date'] ?? date('Y-m-d')),
+        ['job_id' => (string)($order['job_id'] ?? '')],
+        false
     );
-    $ins->execute([$prodId, (int)$order['id'], 'order_assigned', $title, $msg, (string)$order['expected_delivery_date']]);
+}
+
+/**
+ * Push Firebase notification when a new order is placed:
+ *  - Owner & Admin get a new order alert
+ *  - Customer gets an Order Confirmed push in Customer App
+ */
+function notifyOrderCreatedPhp(PDO $pdo, array $order): void {
+    ensureAppSchemaPhp($pdo);
+    $orderId = (int)($order['id'] ?? 0);
+    if ($orderId <= 0) return;
+
+    $jobId = (string)($order['job_id'] ?? ('Order #' . $orderId));
+    $custName = trim((string)($order['customer_name'] ?? 'Customer'));
+    $cat = trim((string)($order['woodwork_category'] ?? 'Woodwork'));
+    $wood = trim((string)($order['wood_species'] ?? ''));
+    $qty = (int)($order['quantity'] ?? 1);
+    $jobCount = (int)($order['job_count'] ?? 1);
+    $delDate = (string)($order['expected_delivery_date'] ?? '');
+    $place = trim((string)($order['production_place'] ?? ''));
+    $assignedName = trim((string)($order['assigned_production_user_name'] ?? ''));
+
+    $jobsPhrase = $jobCount > 1 ? "$jobCount Jobs ($qty Nos)" : "Qty $qty";
+    $ownerTitle = "New Order Placed: $jobId";
+    $ownerMsg = "$custName • $cat" . ($wood !== '' ? " ($wood)" : '') . " • $jobsPhrase"
+        . ($delDate !== '' ? " • Delivery: $delDate" : '')
+        . ($assignedName !== '' ? " • Assigned: $assignedName" : '')
+        . ($place !== '' ? " • Place: $place" : '');
+
+    $owners = $pdo->query("SELECT id FROM users WHERE role IN ('owner', 'admin') AND is_active = 1")->fetchAll(PDO::FETCH_COLUMN);
+    foreach ($owners as $ownerId) {
+        insertAndPushStaffNotificationPhp(
+            $pdo,
+            (int)$ownerId,
+            $orderId,
+            null,
+            'order_created',
+            $ownerTitle,
+            $ownerMsg,
+            date('Y-m-d'),
+            ['job_id' => $jobId],
+            false
+        );
+    }
+
+    // Push to Customer App
+    $customerId = (int)($order['customer_id'] ?? 0);
+    if ($customerId > 0) {
+        $custTitle = "Order Confirmed: $jobId";
+        $custMsg = "Thank you, $custName! Your Suresh Timbers order ($cat • $jobsPhrase) has been received."
+            . ($delDate !== '' ? " Expected delivery: $delDate." : '');
+        sendFcmToCustomerPhp($pdo, $customerId, $custTitle, $custMsg, [
+            'order_id' => $orderId,
+            'job_id' => $jobId,
+            'type' => 'order_created',
+            'base_type' => 'order_created',
+        ], false);
+    }
+}
+
+/**
+ * Push Firebase notification when Production updates the 8-stage progress:
+ *  - Owner & Admin + Order's Sales creator + Customer App
+ */
+function notifyProductionStageUpdatePhp(PDO $pdo, int $orderId, int $stageNum, string $stageName, string $notes = '', string $actorName = ''): void {
+    ensureAppSchemaPhp($pdo);
+    $order = fetchOrderForNotificationPhp($pdo, $orderId);
+    if (!$order) return;
+
+    $jobId = (string)$order['job_id'];
+    $custName = (string)$order['customer_name'];
+    $cat = (string)$order['woodwork_category'];
+    $type = "stage_update:$stageNum";
+    $today = date('Y-m-d');
+    $noteSuffix = trim($notes) !== '' ? " • $notes" : '';
+    $actorSuffix = trim($actorName) !== '' ? " (by $actorName)" : '';
+
+    $title = "Stage $stageNum/8: $stageName ($jobId)";
+    $staffMsg = "$custName • $cat moved to Stage $stageNum/8 ($stageName)$actorSuffix$noteSuffix";
+
+    $owners = $pdo->query("SELECT id FROM users WHERE role IN ('owner', 'admin') AND is_active = 1")->fetchAll(PDO::FETCH_COLUMN);
+    foreach ($owners as $ownerId) {
+        insertAndPushStaffNotificationPhp($pdo, (int)$ownerId, $orderId, null, $type, $title, $staffMsg, $today, ['job_id' => $jobId, 'stage_number' => $stageNum], false);
+    }
+
+    $salesId = (int)($order['sales_user_id'] ?? 0);
+    if ($salesId > 0) {
+        insertAndPushStaffNotificationPhp($pdo, $salesId, $orderId, null, $type, $title, $staffMsg, $today, ['job_id' => $jobId, 'stage_number' => $stageNum], false);
+    }
+
+    $customerId = (int)($order['customer_id'] ?? 0);
+    if ($customerId > 0) {
+        $custTitle = $stageNum >= 8
+            ? "Order Ready for Delivery: $jobId"
+            : "Order Progress ($stageNum/8): $stageName";
+        $custMsg = "Your order $jobId ($cat) is now at: $stageName." . (trim($notes) !== '' ? " $notes" : '');
+        sendFcmToCustomerPhp($pdo, $customerId, $custTitle, $custMsg, [
+            'order_id' => $orderId,
+            'job_id' => $jobId,
+            'type' => $type,
+            'base_type' => 'stage_update',
+            'stage_number' => $stageNum,
+        ], false);
+    }
+}
+
+/**
+ * Push urgent Firebase alert when Workshop raises or resolves a Blocker / Hold.
+ */
+function notifyProductionBlockerPhp(PDO $pdo, int $orderId, bool $resolved, string $note, string $actorName = ''): void {
+    ensureAppSchemaPhp($pdo);
+    $order = fetchOrderForNotificationPhp($pdo, $orderId);
+    if (!$order) return;
+
+    $jobId = (string)$order['job_id'];
+    $custName = (string)$order['customer_name'];
+    $cat = (string)$order['woodwork_category'];
+    $type = ($resolved ? 'blocker:res:' : 'blocker:new:') . substr((string)time(), -6);
+    $today = date('Y-m-d');
+    $actorSuffix = trim($actorName) !== '' ? " (by $actorName)" : '';
+
+    $title = $resolved
+        ? "Workshop Hold Resolved: $jobId"
+        : "WORKSHOP HOLD / BLOCKER: $jobId";
+    $msg = $resolved
+        ? "$custName • $cat — Workshop blocker has been resolved$actorSuffix."
+        : "$custName • $cat — Blocker reported$actorSuffix: $note";
+
+    $owners = $pdo->query("SELECT id FROM users WHERE role IN ('owner', 'admin') AND is_active = 1")->fetchAll(PDO::FETCH_COLUMN);
+    foreach ($owners as $ownerId) {
+        insertAndPushStaffNotificationPhp($pdo, (int)$ownerId, $orderId, null, $type, $title, $msg, $today, ['job_id' => $jobId], !$resolved);
+    }
+
+    $salesId = (int)($order['sales_user_id'] ?? 0);
+    if ($salesId > 0) {
+        insertAndPushStaffNotificationPhp($pdo, $salesId, $orderId, null, $type, $title, $msg, $today, ['job_id' => $jobId], !$resolved);
+    }
+}
+
+/**
+ * Push Firebase notification when a 31-step workshop process is marked Done or Reverted to Pending.
+ */
+function notifyProcessStepActionPhp(PDO $pdo, int $orderId, int $sNo, bool $isReverted, bool $isDone, string $reason = '', string $actorName = ''): void {
+    if (!$isReverted && !$isDone) return;
+    ensureAppSchemaPhp($pdo);
+    $order = fetchOrderForNotificationPhp($pdo, $orderId);
+    if (!$order) return;
+
+    $jobId = (string)$order['job_id'];
+    $procName = TRACKABLE_PROCESS_STEPS[$sNo] ?? "Process #$sNo";
+    $custName = (string)$order['customer_name'];
+    $cat = (string)$order['woodwork_category'];
+    $today = date('Y-m-d');
+    $actorSuffix = trim($actorName) !== '' ? " by $actorName" : '';
+
+    if ($isReverted) {
+        $type = "process_reverted:$sNo:" . substr((string)time(), -4);
+        $title = "Process Reverted: #$sNo $procName ($jobId)";
+        $staffMsg = "$custName • $cat — #$sNo $procName reverted to Pending$actorSuffix" . (trim($reason) !== '' ? " (Reason: $reason)" : '');
+        $prodMsg = "$cat — #$sNo $procName reverted to Pending$actorSuffix" . (trim($reason) !== '' ? " (Reason: $reason)" : '');
+    } else {
+        $type = "process_done:$sNo";
+        $title = "Process Done: #$sNo $procName ($jobId)";
+        $staffMsg = "$custName • $cat — #$sNo $procName completed$actorSuffix.";
+        $prodMsg = '';
+    }
+
+    $owners = $pdo->query("SELECT id FROM users WHERE role IN ('owner', 'admin') AND is_active = 1")->fetchAll(PDO::FETCH_COLUMN);
+    foreach ($owners as $ownerId) {
+        insertAndPushStaffNotificationPhp($pdo, (int)$ownerId, $orderId, $sNo, $type, $title, $staffMsg, $today, ['job_id' => $jobId], $isReverted);
+    }
+
+    $salesId = (int)($order['sales_user_id'] ?? 0);
+    if ($salesId > 0) {
+        insertAndPushStaffNotificationPhp($pdo, $salesId, $orderId, $sNo, $type, $title, $staffMsg, $today, ['job_id' => $jobId], $isReverted);
+    }
+
+    if ($isReverted && !empty($order['assigned_production_user_id'])) {
+        insertAndPushStaffNotificationPhp($pdo, (int)$order['assigned_production_user_id'], $orderId, $sNo, $type, $title, $prodMsg, $today, ['job_id' => $jobId], true);
+    }
+}
+
+/**
+ * Push Firebase notification when Half Delivery / Full Delivery status is updated:
+ *  - Owner, Admin, Sales creator, AND Customer App!
+ */
+function notifyDeliveryStatusUpdatedPhp(PDO $pdo, array $order, string $status, int $deliveredQty, string $notes = ''): void {
+    ensureAppSchemaPhp($pdo);
+    $orderId = (int)($order['id'] ?? 0);
+    if ($orderId <= 0) return;
+
+    $jobId = (string)($order['job_id'] ?? '');
+    $custName = (string)($order['customer_name'] ?? 'Customer');
+    $cat = (string)($order['woodwork_category'] ?? 'Woodwork');
+    $totalQty = max(1, (int)($order['quantity'] ?? 1));
+    $label = $status === 'full_delivery'
+        ? 'Full Delivery Completed'
+        : ($status === 'half_delivery' ? 'Half Delivery Dispatched' : 'Delivery Status Pending');
+    $qtyInfo = $deliveredQty > 0 ? " ($deliveredQty/$totalQty items)" : '';
+    $noteSuffix = trim($notes) !== '' ? " • $notes" : '';
+    $type = "delivery_update:$status";
+    $today = date('Y-m-d');
+
+    $title = "$label: $jobId";
+    $staffMsg = "$custName • $cat — $label$qtyInfo$noteSuffix";
+
+    $owners = $pdo->query("SELECT id FROM users WHERE role IN ('owner', 'admin') AND is_active = 1")->fetchAll(PDO::FETCH_COLUMN);
+    foreach ($owners as $ownerId) {
+        insertAndPushStaffNotificationPhp($pdo, (int)$ownerId, $orderId, null, $type, $title, $staffMsg, $today, ['job_id' => $jobId, 'delivery_status' => $status], false);
+    }
+
+    $salesId = (int)($order['sales_user_id'] ?? 0);
+    if ($salesId > 0) {
+        insertAndPushStaffNotificationPhp($pdo, $salesId, $orderId, null, $type, $title, $staffMsg, $today, ['job_id' => $jobId, 'delivery_status' => $status], false);
+    }
+
+    $customerId = (int)($order['customer_id'] ?? 0);
+    if ($customerId > 0 && $status !== 'pending') {
+        $custMsg = "Your Suresh Timbers order $jobId ($cat): $label$qtyInfo.$noteSuffix";
+        sendFcmToCustomerPhp($pdo, $customerId, $title, $custMsg, [
+            'order_id' => $orderId,
+            'job_id' => $jobId,
+            'type' => $type,
+            'base_type' => 'delivery_update',
+            'delivery_status' => $status,
+        ], false);
+    }
+}
+
+/**
+ * Push Firebase notification when workshop uploads a new progress photo.
+ */
+function notifyProgressPhotoUploadedPhp(PDO $pdo, int $orderId, string $stageName, string $caption = ''): void {
+    ensureAppSchemaPhp($pdo);
+    $order = fetchOrderForNotificationPhp($pdo, $orderId);
+    if (!$order) return;
+
+    $jobId = (string)$order['job_id'];
+    $custName = (string)$order['customer_name'];
+    $cat = (string)$order['woodwork_category'];
+    $type = 'progress_photo:' . substr((string)time(), -6);
+    $today = date('Y-m-d');
+    $capText = trim($caption) !== '' ? $caption : "New workshop progress photo at $stageName";
+
+    $title = "New Progress Photo: $jobId";
+    $staffMsg = "$custName • $cat ($stageName) — $capText";
+
+    $owners = $pdo->query("SELECT id FROM users WHERE role IN ('owner', 'admin') AND is_active = 1")->fetchAll(PDO::FETCH_COLUMN);
+    foreach ($owners as $ownerId) {
+        insertAndPushStaffNotificationPhp($pdo, (int)$ownerId, $orderId, null, $type, $title, $staffMsg, $today, ['job_id' => $jobId], false);
+    }
+
+    $customerId = (int)($order['customer_id'] ?? 0);
+    if ($customerId > 0) {
+        sendFcmToCustomerPhp($pdo, $customerId, "Workshop Photo Added: $jobId", "New photo uploaded for your $cat at $stageName. Open app to view!", [
+            'order_id' => $orderId,
+            'job_id' => $jobId,
+            'type' => 'progress_photo',
+            'base_type' => 'progress_photo',
+        ], false);
+    }
 }

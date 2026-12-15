@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../services/customer_api_service.dart';
+import '../services/firebase_push_service.dart';
 import '../widgets/suresh_timbers_showcase.dart';
 import 'mobile_login_screen.dart';
 import 'order_track_screen.dart';
@@ -29,6 +30,18 @@ class _CustomerDashboardScreenState extends State<CustomerDashboardScreen> {
   void initState() {
     super.initState();
     _load();
+    CustomerFirebasePushService.instance.incomingPushCounter.addListener(_onIncomingPush);
+    CustomerFirebasePushService.instance.syncTokenWithServer();
+  }
+
+  void _onIncomingPush() {
+    _load();
+  }
+
+  @override
+  void dispose() {
+    CustomerFirebasePushService.instance.incomingPushCounter.removeListener(_onIncomingPush);
+    super.dispose();
   }
 
   Future<void> _load() async {

@@ -18,3 +18,9 @@ define('AUTO_VERIFY_OTP', true);
 // Leave empty ('') to use the built-in photorealistic PHP catalog photo compositor
 define('GEMINI_API_KEY', '');
 define('GEMINI_IMAGE_MODEL', 'gemini-2.5-flash-image');
+
+// Optional: Firebase Cloud Messaging (FCM HTTP v1) Service Account
+// You can either upload firebase_service_account.json into php_api/, OR paste it in Admin Panel -> Master Settings
+define('FIREBASE_SERVICE_ACCOUNT_PATH', __DIR__ . '/firebase_service_account.json');
+define('FIREBASE_SERVICE_ACCOUNT_JSON', '');
+define('FCM_CRON_SECRET', 'woodcraft_fcm_cron_2026');

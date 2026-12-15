@@ -100,13 +100,21 @@ export default function MasterSettingsPage({ initialTab = 'branches' }) {
   const [editingOptionsFieldKey, setEditingOptionsFieldKey] = useState(null);
   const [optionsModalText, setOptionsModalText] = useState('');
 
-  // Gemini AI OCR & Price Unlock Code state
+  // Gemini AI OCR, Price Unlock Code & Firebase FCM v1 state
   const [hasGeminiKey, setHasGeminiKey] = useState(false);
   const [geminiKeySource, setGeminiKeySource] = useState('none');
   const [geminiKeyMasked, setGeminiKeyMasked] = useState('');
   const [geminiApiKeyInput, setGeminiApiKeyInput] = useState('');
   const [isPriceCodeDefault, setIsPriceCodeDefault] = useState(true);
   const [priceUnlockCodeInput, setPriceUnlockCodeInput] = useState('');
+  const [firebaseConfigured, setFirebaseConfigured] = useState(false);
+  const [firebaseSource, setFirebaseSource] = useState('none');
+  const [firebaseProjectId, setFirebaseProjectId] = useState('');
+  const [firebaseClientEmail, setFirebaseClientEmail] = useState('');
+  const [fcmEnabled, setFcmEnabled] = useState(true);
+  const [fcmDevices, setFcmDevices] = useState({ staff_devices: 0, customer_devices: 0, total_devices: 0 });
+  const [firebaseJsonInput, setFirebaseJsonInput] = useState('');
+  const [fcmTesting, setFcmTesting] = useState(false);
 
   async function loadAll() {
     setLoading(true);
@@ -122,6 +130,12 @@ export default function MasterSettingsPage({ initialTab = 'branches' }) {
       setGeminiKeySource(s.gemini_key_source || 'none');
       setGeminiKeyMasked(s.gemini_api_key_masked || '');
       setIsPriceCodeDefault(s.is_price_code_default !== false);
+      setFirebaseConfigured(Boolean(s.firebase_configured));
+      setFirebaseSource(s.firebase_source || 'none');
+      setFirebaseProjectId(s.firebase_project_id || '');
+      setFirebaseClientEmail(s.firebase_client_email || '');
+      setFcmEnabled(s.fcm_enabled !== false);
+      setFcmDevices(s.fcm_devices || { staff_devices: 0, customer_devices: 0, total_devices: 0 });
     } catch (err) {
       // Live server might not yet have updated php_api uploaded — load existing live categories & meta as fallback
       try {
@@ -480,6 +494,12 @@ export default function MasterSettingsPage({ initialTab = 'branches' }) {
       setGeminiKeySource(s.gemini_key_source || 'none');
       setGeminiKeyMasked(s.gemini_api_key_masked || '');
       setIsPriceCodeDefault(s.is_price_code_default !== false);
+      setFirebaseConfigured(Boolean(s.firebase_configured));
+      setFirebaseSource(s.firebase_source || 'none');
+      setFirebaseProjectId(s.firebase_project_id || '');
+      setFirebaseClientEmail(s.firebase_client_email || '');
+      setFcmEnabled(s.fcm_enabled !== false);
+      setFcmDevices(s.fcm_devices || { staff_devices: 0, customer_devices: 0, total_devices: 0 });
       if (includeGeminiKey) setGeminiApiKeyInput('');
       if (priceUnlockCodeInput.trim()) setPriceUnlockCodeInput('');
       setSuccessMsg('Master Settings saved! Sales App Order Form labels, select box values & security code updated.');
@@ -487,6 +507,73 @@ export default function MasterSettingsPage({ initialTab = 'branches' }) {
       setError(err.message || 'Failed to save master settings');
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function saveFirebaseSettings({ clear = false, nextEnabled = fcmEnabled } = {}) {
+    setSaving(true);
+    setError('');
+    setSuccessMsg('');
+    try {
+      const payload = { fcm_enabled: Boolean(nextEnabled) };
+      if (clear) {
+        payload.clear_firebase_config = true;
+      } else if (firebaseJsonInput.trim()) {
+        payload.firebase_service_account_json = firebaseJsonInput.trim();
+      }
+      const res = await apiRequest('/master-settings', {
+        method: 'PUT',
+        body: JSON.stringify(payload),
+      });
+      const s = res?.settings || {};
+      setFirebaseConfigured(Boolean(s.firebase_configured));
+      setFirebaseSource(s.firebase_source || 'none');
+      setFirebaseProjectId(s.firebase_project_id || '');
+      setFirebaseClientEmail(s.firebase_client_email || '');
+      setFcmEnabled(s.fcm_enabled !== false);
+      setFcmDevices(s.fcm_devices || { staff_devices: 0, customer_devices: 0, total_devices: 0 });
+      setFirebaseJsonInput('');
+      setSuccessMsg(
+        clear
+          ? 'Saved Firebase service account cleared from database.'
+          : 'Firebase Cloud Messaging (FCM v1) settings saved! All notifications now deliver as Firebase Push.'
+      );
+    } catch (err) {
+      setError(err.message || 'Failed to save Firebase settings');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  function handleFirebaseJsonFile(e) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      setFirebaseJsonInput(String(reader.result || ''));
+      setError('');
+    };
+    reader.readAsText(file);
+  }
+
+  async function sendTestFirebasePush() {
+    setFcmTesting(true);
+    setError('');
+    setSuccessMsg('');
+    try {
+      const res = await apiRequest('/notifications/test-push', {
+        method: 'POST',
+        body: JSON.stringify({
+          title: 'WoodCraft Firebase Test',
+          message: 'Firebase Cloud Messaging is connected and delivering live WoodCraft alerts!',
+        }),
+      });
+      if (res?.devices) setFcmDevices(res.devices);
+      setSuccessMsg(res?.message || 'Test Firebase notification sent!');
+    } catch (err) {
+      setError(err.message || 'Test Firebase push failed');
+    } finally {
+      setFcmTesting(false);
     }
   }
 
@@ -582,7 +669,7 @@ export default function MasterSettingsPage({ initialTab = 'branches' }) {
           className={`pricing-tab ${activeTab === 'ocr' ? 'active' : ''}`}
           onClick={() => setActiveTab('ocr')}
         >
-          4. 🔒 Price Lock Code &amp; AI OCR
+          4. 🔥 Firebase Push, Price Code &amp; AI OCR
         </button>
       </div>
 
@@ -1002,9 +1089,113 @@ export default function MasterSettingsPage({ initialTab = 'branches' }) {
             </div>
           )}
 
-          {/* TAB 4: PRICE UNLOCK CODE & JOB SHEET UPLOAD / AI OCR */}
+          {/* TAB 4: FIREBASE PUSH, PRICE UNLOCK CODE & JOB SHEET UPLOAD / AI OCR */}
           {activeTab === 'ocr' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+              <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, flexWrap: 'wrap' }}>
+                  <div>
+                    <h3 style={{ margin: 0, color: 'var(--wood-dark)' }}>🔥 Firebase Push Notifications (FCM HTTP v1)</h3>
+                    <p style={{ marginTop: 4, fontSize: 13.5, color: 'var(--muted)' }}>
+                      Sends real-time Firebase Push Notifications to Owner, Sales, Production &amp; Customer apps for new orders,
+                      assigned jobs, stage updates, 9:00 PM Red Alerts, 2-day pre-delivery reminders, blockers &amp; delivery updates.
+                    </p>
+                  </div>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', fontWeight: 700, fontSize: 13.5 }}>
+                    <input
+                      type="checkbox"
+                      checked={fcmEnabled}
+                      onChange={(e) => {
+                        const nextVal = e.target.checked;
+                        setFcmEnabled(nextVal);
+                        saveFirebaseSettings({ nextEnabled: nextVal });
+                      }}
+                    />
+                    Firebase Push Enabled
+                  </label>
+                </div>
+
+                <div
+                  style={{
+                    padding: 12,
+                    borderRadius: 10,
+                    background: firebaseConfigured ? '#eaf7ef' : '#fff8e6',
+                    border: `1px solid ${firebaseConfigured ? '#a5d6b8' : '#ebd29b'}`,
+                    fontSize: 13.2,
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 4,
+                  }}
+                >
+                  <div>
+                    <strong>FCM Status:</strong>{' '}
+                    {firebaseConfigured
+                      ? `Connected • Project "${firebaseProjectId}" (source: ${firebaseSource})`
+                      : 'Not configured yet — upload or paste your Firebase Service Account JSON below (from Firebase Console → Project Settings → Service Accounts → Generate new private key).'}
+                  </div>
+                  {firebaseClientEmail && (
+                    <div style={{ fontSize: 12, color: '#475569' }}>
+                      Service Account: <code>{firebaseClientEmail}</code>
+                    </div>
+                  )}
+                  <div style={{ fontSize: 12.2, color: '#334155', marginTop: 2 }}>
+                    Registered Mobile Devices: <strong>{fcmDevices.staff_devices || 0}</strong> Staff App •{' '}
+                    <strong>{fcmDevices.customer_devices || 0}</strong> Customer App
+                  </div>
+                </div>
+
+                <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+                  <label className="btn btn-outline btn-sm" style={{ cursor: 'pointer', margin: 0 }}>
+                    📂 Load Service Account .json File
+                    <input type="file" accept=".json,application/json" style={{ display: 'none' }} onChange={handleFirebaseJsonFile} />
+                  </label>
+                  <span style={{ fontSize: 12, color: 'var(--muted)' }}>
+                    Or paste the full JSON content below (stored securely on server; private key is never sent back to browsers).
+                  </span>
+                </div>
+
+                <div className="form-field">
+                  <label>Firebase Admin Service Account JSON</label>
+                  <textarea
+                    className="textarea"
+                    rows={4}
+                    placeholder={'{\n  "type": "service_account",\n  "project_id": "your-firebase-project",\n  "client_email": "firebase-adminsdk-...@your-firebase-project.iam.gserviceaccount.com",\n  "private_key": "-----BEGIN PRIVATE KEY-----\\n...\\n-----END PRIVATE KEY-----\\n"\n}'}
+                    value={firebaseJsonInput}
+                    onChange={(e) => setFirebaseJsonInput(e.target.value)}
+                    style={{ fontFamily: 'Consolas, monospace', fontSize: 12 }}
+                  />
+                </div>
+
+                <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    disabled={saving || (!firebaseJsonInput.trim() && !firebaseConfigured)}
+                    onClick={() => saveFirebaseSettings({ clear: false })}
+                  >
+                    {saving ? 'Saving...' : '🔥 Save Firebase Config'}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-success"
+                    disabled={fcmTesting || !firebaseConfigured}
+                    onClick={sendTestFirebasePush}
+                  >
+                    {fcmTesting ? 'Sending Test Push...' : '🔔 Send Test Firebase Push'}
+                  </button>
+                  {firebaseConfigured && firebaseSource === 'database' && (
+                    <button
+                      type="button"
+                      className="btn btn-outline"
+                      disabled={saving}
+                      onClick={() => saveFirebaseSettings({ clear: true })}
+                    >
+                      Clear Saved Firebase JSON
+                    </button>
+                  )}
+                </div>
+              </div>
+
               <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
                 <div>
                   <h3 style={{ margin: 0, color: 'var(--wood-dark)' }}>🔒 Order Price Visibility Lock Code</h3>

@@ -30,6 +30,9 @@ Thumbs.db
 
 # Secrets & Local Environment Files
 backend/.env
+php_api/firebase_service_account.json
+**/google-services.json
+**/GoogleService-Info.plist
 *.local
 *.jks
 *.keystore

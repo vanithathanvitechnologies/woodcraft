@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
+import 'firebase_push_service.dart';
 
 class CustomerApiService {
   static final CustomerApiService instance = CustomerApiService._();
@@ -29,6 +30,9 @@ class CustomerApiService {
     final custJson = prefs.getString(_customerKey);
     if (custJson != null) {
       _customer = jsonDecode(custJson) as Map<String, dynamic>;
+    }
+    if (_token != null && _token!.isNotEmpty) {
+      CustomerFirebasePushService.instance.syncTokenWithServer();
     }
   }
 
@@ -82,6 +86,7 @@ class CustomerApiService {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_tokenKey, _token!);
     await prefs.setString(_customerKey, jsonEncode(_customer));
+    await CustomerFirebasePushService.instance.syncTokenWithServer();
     return _customer!;
   }
 
@@ -95,7 +100,26 @@ class CustomerApiService {
     return _parse(res);
   }
 
+  Future<void> registerFcmToken(String fcmToken, {String platform = 'android'}) async {
+    if (_token == null || fcmToken.trim().isEmpty) return;
+    await http.post(
+      Uri.parse('$apiBase/customer/register-token'),
+      headers: _headers(),
+      body: jsonEncode({'fcm_token': fcmToken.trim(), 'platform': platform}),
+    );
+  }
+
+  Future<void> unregisterFcmToken(String fcmToken) async {
+    if (_token == null || fcmToken.trim().isEmpty) return;
+    await http.post(
+      Uri.parse('$apiBase/customer/unregister-token'),
+      headers: _headers(),
+      body: jsonEncode({'fcm_token': fcmToken.trim()}),
+    );
+  }
+
   Future<void> logout() async {
+    await CustomerFirebasePushService.instance.unregisterTokenFromServer();
     _token = null;
     _customer = null;
     final prefs = await SharedPreferences.getInstance();

@@ -1,9 +1,33 @@
 <?php
 require_once __DIR__ . '/../helpers/process_steps.php';
+require_once __DIR__ . '/../helpers/firebase_fcm.php';
 
 function handleCustomerPortalRoutes(string $method, array $segments): void {
     $customerAuth = requireCustomer();
     $pdo = getDb();
+
+    // POST /api/customer/register-token — Register Customer App FCM device token
+    if ($method === 'POST' && ($segments[0] ?? '') === 'register-token') {
+        $body = getJsonBody();
+        $token = trim((string)($body['fcm_token'] ?? $body['token'] ?? ''));
+        if ($token === '' || strlen($token) < 20) {
+            jsonResponse(['success' => false, 'message' => 'Valid fcm_token is required'], 400);
+        }
+        $platform = trim((string)($body['platform'] ?? 'android')) ?: 'android';
+        $deviceName = isset($body['device_name']) ? trim((string)$body['device_name']) : null;
+        registerFcmTokenPhp($pdo, 'customer', (int)$customerAuth['id'], $token, $platform, 'customer_app', 'customer', $deviceName);
+        jsonResponse(['success' => true, 'message' => 'Customer Firebase push token registered']);
+    }
+
+    // POST /api/customer/unregister-token — Deactivate Customer App FCM token on logout
+    if ($method === 'POST' && ($segments[0] ?? '') === 'unregister-token') {
+        $body = getJsonBody();
+        $token = trim((string)($body['fcm_token'] ?? $body['token'] ?? ''));
+        if ($token !== '') {
+            unregisterFcmTokenPhp($pdo, $token);
+        }
+        jsonResponse(['success' => true, 'message' => 'Customer Firebase push token unregistered']);
+    }
 
     // GET /api/customer/dashboard
     if ($method === 'GET' && ($segments[0] ?? '') === 'dashboard') {

@@ -554,10 +554,14 @@ function handleOrdersRoutes(string $method, array $segments): void {
              WHERE o.id = ? LIMIT 1'
         );
         $get->execute([$id]);
+        $updatedDeliveryOrder = $get->fetch();
+        if ($updatedDeliveryOrder) {
+            notifyDeliveryStatusUpdatedPhp($pdo, $updatedDeliveryOrder, $rawStatus, $delQty, $delNotes);
+        }
         jsonResponse([
             'success' => true,
             'message' => "$label updated",
-            'order' => attachOrderRelationsPhp($pdo, $get->fetch()),
+            'order' => attachOrderRelationsPhp($pdo, $updatedDeliveryOrder),
         ]);
     }
 
@@ -1236,6 +1240,7 @@ function handleOrdersRoutes(string $method, array $segments): void {
             $get->execute([$orderId]);
             $createdOrder = $get->fetch();
             if ($createdOrder) {
+                notifyOrderCreatedPhp($pdo, $createdOrder);
                 if ($isDispatched) {
                     notifyOrderAssignedPhp($pdo, $createdOrder);
                 }

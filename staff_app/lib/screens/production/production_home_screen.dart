@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../core/app_theme.dart';
 import '../../services/api_service.dart';
+import '../../services/firebase_push_service.dart';
 import '../../services/notifications_service.dart';
 import '../../widgets/job_wise_status_table.dart';
 import '../../widgets/ui_kit.dart';
@@ -43,11 +44,19 @@ class _ProductionHomeScreenState extends State<ProductionHomeScreen> with Single
     });
     _loadJobs();
     _refreshNotifications();
-    _notifTimer = Timer.periodic(const Duration(seconds: 30), (_) => _refreshNotifications());
+    FirebasePushService.instance.incomingPushCounter.addListener(_onIncomingPush);
+    FirebasePushService.instance.syncTokenWithServer();
+    _notifTimer = Timer.periodic(const Duration(seconds: 60), (_) => _refreshNotifications());
+  }
+
+  void _onIncomingPush() {
+    _refreshNotifications();
+    _loadJobs();
   }
 
   @override
   void dispose() {
+    FirebasePushService.instance.incomingPushCounter.removeListener(_onIncomingPush);
     _notifTimer?.cancel();
     _tabCtrl.dispose();
     super.dispose();

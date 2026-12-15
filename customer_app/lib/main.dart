@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'screens/splash_screen.dart';
+import 'services/firebase_push_service.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await CustomerFirebasePushService.instance.init();
   runApp(const WoodenCustomerApp());
 }
 
@@ -12,6 +14,7 @@ class WoodenCustomerApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
+      navigatorKey: CustomerFirebasePushService.instance.navigatorKey,
       title: 'Suresh Timbers',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(

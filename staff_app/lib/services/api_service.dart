@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
+import 'firebase_push_service.dart';
 
 class ApiService {
   static final ApiService instance = ApiService._();
@@ -31,6 +32,9 @@ class ApiService {
     final userJson = prefs.getString(_userKey);
     if (userJson != null) {
       _user = jsonDecode(userJson) as Map<String, dynamic>;
+    }
+    if (_token != null && _token!.isNotEmpty) {
+      FirebasePushService.instance.syncTokenWithServer();
     }
   }
 
@@ -77,10 +81,12 @@ class ApiService {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_tokenKey, _token!);
     await prefs.setString(_userKey, jsonEncode(_user));
+    await FirebasePushService.instance.syncTokenWithServer();
     return _user!;
   }
 
   Future<void> logout() async {
+    await FirebasePushService.instance.unregisterTokenFromServer();
     _token = null;
     _user = null;
     final prefs = await SharedPreferences.getInstance();

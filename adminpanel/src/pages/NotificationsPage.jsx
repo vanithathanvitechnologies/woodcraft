@@ -9,6 +9,13 @@ const TYPE_META = {
   pre_delivery_2d: { label: '2-Day Pre-Delivery Alert', badgeClass: 'badge-warning', icon: '⏰' },
   delivery_reached: { label: 'Delivery Reached (Incomplete)', badgeClass: 'badge-danger', icon: '🚨' },
   order_assigned: { label: 'Production Assigned', badgeClass: 'badge-stage', icon: '🛠️' },
+  order_created: { label: 'New Order Placed', badgeClass: 'badge-stage', icon: '🆕' },
+  stage_update: { label: 'Stage Updated', badgeClass: 'badge-stage', icon: '📈' },
+  process_done: { label: 'Process Completed', badgeClass: 'badge-active', icon: '✅' },
+  process_reverted: { label: 'Process Reverted', badgeClass: 'badge-danger', icon: '↩️' },
+  order_blocker: { label: 'Workshop Blocker', badgeClass: 'badge-danger', icon: '⛔' },
+  delivery_update: { label: 'Delivery Updated', badgeClass: 'badge-active', icon: '🚚' },
+  progress_photo: { label: 'Progress Photo', badgeClass: 'badge-stage', icon: '📷' },
 };
 
 function normalizeNotifType(n) {
@@ -17,6 +24,12 @@ function normalizeNotifType(n) {
   if (t.startsWith('process_red_alert')) return 'process_red_alert';
   if (t.startsWith('process_due')) return 'process_due';
   if (t.startsWith('custom_reminder')) return 'custom_reminder';
+  if (t.startsWith('stage_update')) return 'stage_update';
+  if (t.startsWith('process_done')) return 'process_done';
+  if (t.startsWith('process_reverted')) return 'process_reverted';
+  if (t.startsWith('delivery_update')) return 'delivery_update';
+  if (t.startsWith('blocker:')) return 'order_blocker';
+  if (t.startsWith('progress_photo')) return 'progress_photo';
   return t;
 }
 
@@ -29,6 +42,9 @@ export default function NotificationsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [busyId, setBusyId] = useState(null);
+  const [firebaseConfigured, setFirebaseConfigured] = useState(false);
+  const [syncingFcm, setSyncingFcm] = useState(false);
+  const [syncMsg, setSyncMsg] = useState('');
 
   async function loadNotifications() {
     setLoading(true);
@@ -39,10 +55,28 @@ export default function NotificationsPage() {
       setWatchOrders(data.scheduled_watch_orders || []);
       setRedAlerts(data.red_alerts || []);
       setUnreadCount(Number(data.unread_count || 0));
+      setFirebaseConfigured(Boolean(data.firebase_configured));
     } catch (err) {
       setError(err.message);
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function syncAndPushDueAlerts() {
+    setSyncingFcm(true);
+    setError('');
+    setSyncMsg('');
+    try {
+      const res = await apiRequest('/notifications/sync', { method: 'POST', body: '{}' });
+      setSyncMsg(
+        `Synced! New alerts: ${res.new_notifications || 0} • Firebase pushes sent: ${res.fcm_sent || 0}`
+      );
+      await loadNotifications();
+    } catch (err) {
+      setError(err.message || 'Failed to sync Firebase alerts');
+    } finally {
+      setSyncingFcm(false);
     }
   }
 
@@ -87,7 +121,18 @@ export default function NotificationsPage() {
             Automatic 2-day pre-delivery alerts and overdue reminders for incomplete orders (Owner & Production Team)
           </p>
         </div>
-        <div style={{ display: 'flex', gap: 10 }}>
+        <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            className="btn btn-outline btn-sm"
+            onClick={() => navigate('/master-settings')}
+            title="Configure Firebase Push Notifications in Master Settings"
+          >
+            {firebaseConfigured ? '🔥 Firebase Push Active' : '⚠️ Setup Firebase Push'}
+          </button>
+          <button className="btn btn-outline" disabled={syncingFcm} onClick={syncAndPushDueAlerts}>
+            {syncingFcm ? 'Pushing...' : '🔥 Sync & Push Alerts'}
+          </button>
           <button className="btn btn-outline" onClick={loadNotifications}>Refresh</button>
           {unreadCount > 0 && (
             <button className="btn btn-primary" onClick={markAllRead}>Mark All Read ({unreadCount})</button>
@@ -96,6 +141,7 @@ export default function NotificationsPage() {
       </div>
 
       {error && <div className="alert-error">{error}</div>}
+      {syncMsg && <div className="alert-success">{syncMsg}</div>}
 
       <div className="kpi-grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))' }}>
         <div className="kpi-card">

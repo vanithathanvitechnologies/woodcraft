@@ -336,6 +336,7 @@ function handleProductionRoutes(string $method, array $segments): void {
             'INSERT INTO order_stage_history (order_id, stage_number, stage_name, updated_by, notes, is_blocker) VALUES (?, ?, ?, ?, ?, 0)'
         )->execute([$id, $stageNum, $stageName, $authUser['id'], $notes ?: "Moved to $stageName"]);
 
+        notifyProductionStageUpdatePhp($pdo, $id, $stageNum, $stageName, $notes, (string)($authUser['name'] ?? ''));
         syncDeliveryNotificationsPhp($pdo);
 
         $stmt = $pdo->prepare('SELECT ' . RESTRICTED_JOB_COLS . ' FROM orders o LEFT JOIN users pu ON pu.id = o.assigned_production_user_id WHERE o.id = ?');
@@ -450,6 +451,7 @@ function handleProductionRoutes(string $method, array $segments): void {
 
         $defaultJobItemId = (int)($body['job_item_id'] ?? 0);
         $summary = null;
+        $notifiedSteps = [];
         try {
             foreach ($stepsInput as $item) {
                 if (!is_array($item)) continue;
@@ -485,11 +487,31 @@ function handleProductionRoutes(string $method, array $segments): void {
                     $revertToPending,
                     $revertReason
                 );
+                $isMarkedDone = ($hasActual && trim((string)$actualDate) !== '' && trim((string)$actualDate) !== '-' && !$revertToPending);
+                if ($revertToPending || $isMarkedDone) {
+                    $notifiedSteps[] = [
+                        's_no' => $sNo,
+                        'reverted' => $revertToPending,
+                        'done' => $isMarkedDone,
+                        'reason' => (string)($revertReason ?? ''),
+                    ];
+                }
             }
         } catch (InvalidArgumentException $ie) {
             jsonResponse(['success' => false, 'message' => $ie->getMessage()], 400);
         }
 
+        foreach ($notifiedSteps as $ns) {
+            notifyProcessStepActionPhp(
+                $pdo,
+                $id,
+                (int)$ns['s_no'],
+                !empty($ns['reverted']),
+                !empty($ns['done']),
+                (string)$ns['reason'],
+                (string)($authUser['name'] ?? '')
+            );
+        }
         syncDeliveryNotificationsPhp($pdo);
 
         $stmt = $pdo->prepare('SELECT ' . RESTRICTED_JOB_COLS . ' FROM orders o LEFT JOIN users pu ON pu.id = o.assigned_production_user_id WHERE o.id = ?');
@@ -523,6 +545,8 @@ function handleProductionRoutes(string $method, array $segments): void {
                 ->execute([$id, $row['current_stage'], $row['current_stage_name'], $authUser['id'], "HOLD / BLOCKER: $note"]);
         }
 
+        notifyProductionBlockerPhp($pdo, $id, $resolved, $note, (string)($authUser['name'] ?? ''));
+
         $stmt = $pdo->prepare('SELECT ' . RESTRICTED_JOB_COLS . ' FROM orders o LEFT JOIN users pu ON pu.id = o.assigned_production_user_id WHERE o.id = ?');
         $stmt->execute([$id]);
         jsonResponse(['success' => true, 'job' => enrichRestrictedJobPhp($pdo, $stmt->fetch())]);
@@ -555,9 +579,12 @@ function handleProductionRoutes(string $method, array $segments): void {
 
         $ins = $pdo->prepare('INSERT INTO order_progress_photos (order_id, stage_number, stage_name, photo_url, caption, uploaded_by) VALUES (?, ?, ?, ?, ?, ?)');
         $ins->execute([$id, $stageNum, $stageName, $photoUrl, $caption, $authUser['id']]);
+        $photoId = (int)$pdo->lastInsertId();
+
+        notifyProgressPhotoUploadedPhp($pdo, $id, $stageName, (string)$caption);
 
         $get = $pdo->prepare('SELECT * FROM order_progress_photos WHERE id = ?');
-        $get->execute([(int)$pdo->lastInsertId()]);
+        $get->execute([$photoId]);
         jsonResponse(['success' => true, 'photo' => $get->fetch()], 201);
     }
 

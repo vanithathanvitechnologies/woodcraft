@@ -123,6 +123,9 @@ function ensureAppSchemaPhp(PDO $pdo): void {
         // Ignore
     }
     ensureColumnExistsPhp($pdo, 'master_settings', 'price_unlock_code', "VARCHAR(80) NOT NULL DEFAULT '1234' AFTER gemini_api_key");
+    ensureColumnExistsPhp($pdo, 'master_settings', 'firebase_service_account_json', 'LONGTEXT NULL AFTER price_unlock_code');
+    ensureColumnExistsPhp($pdo, 'master_settings', 'firebase_project_id', 'VARCHAR(120) NULL AFTER firebase_service_account_json');
+    ensureColumnExistsPhp($pdo, 'master_settings', 'fcm_enabled', 'TINYINT(1) NOT NULL DEFAULT 1 AFTER firebase_project_id');
 
     try {
         $pdo->exec(
@@ -216,6 +219,31 @@ function ensureAppSchemaPhp(PDO $pdo): void {
         // Ignore if already exists or during initial seed
     }
     ensureColumnExistsPhp($pdo, 'notifications', 'process_s_no', 'TINYINT NULL AFTER order_id');
+    ensureColumnExistsPhp($pdo, 'notifications', 'fcm_sent_at', 'DATETIME NULL AFTER is_read');
+    ensureColumnExistsPhp($pdo, 'notifications', 'fcm_status', 'VARCHAR(40) NULL AFTER fcm_sent_at');
+
+    try {
+        $pdo->exec(
+            "CREATE TABLE IF NOT EXISTS fcm_device_tokens (
+              id INT AUTO_INCREMENT PRIMARY KEY,
+              recipient_type ENUM('staff', 'customer') NOT NULL DEFAULT 'staff',
+              user_id INT NULL,
+              customer_id INT NULL,
+              role VARCHAR(30) NULL,
+              app_id VARCHAR(60) NOT NULL DEFAULT 'staff_app',
+              platform VARCHAR(30) NOT NULL DEFAULT 'android',
+              device_name VARCHAR(120) NULL,
+              fcm_token VARCHAR(512) NOT NULL UNIQUE,
+              is_active TINYINT(1) NOT NULL DEFAULT 1,
+              last_seen_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+              created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+              INDEX idx_fcm_staff (recipient_type, user_id, is_active),
+              INDEX idx_fcm_customer (recipient_type, customer_id, is_active)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
+        );
+    } catch (Throwable $e) {
+        // Ignore if permissions differ
+    }
 
     try {
         $pdo->exec(
