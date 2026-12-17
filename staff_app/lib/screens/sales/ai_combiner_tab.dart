@@ -6,7 +6,6 @@ import '../../services/api_service.dart';
 import '../../services/pdf_service.dart';
 import '../../widgets/bulk_jobs_table_sheet.dart';
 import '../../widgets/door_pictorial_guide.dart';
-import '../../widgets/job_sheet_upload_sheet.dart';
 import '../../widgets/ui_kit.dart';
 import 'order_form_helpers.dart';
 
@@ -46,10 +45,6 @@ class _AiCombinerTabState extends State<AiCombinerTab> {
   final List<OrderJobDraft> _savedJobs = [];
   int? _editingJobIndex;
   bool _activeFormPristineAfterAdd = false;
-
-  // Uploaded Job Sheet state
-  String? _uploadedJobSheetUrl;
-  String? _jobSheetMethod;
 
   // Dynamic Custom Field Controllers & Values
   final Map<String, TextEditingController> _customFieldCtrls = {};
@@ -647,120 +642,6 @@ class _AiCombinerTabState extends State<AiCombinerTab> {
     );
   }
 
-  Future<void> _openJobSheetUploader() async {
-    final result = await showJobSheetUploadSheet(
-      context,
-      productionMembers: _productionMembers,
-      branches: _branches,
-      selectMasters: _selectMasters,
-      categories: _categories,
-      defaultProductionUserId: _selectedProductionUserId,
-      defaultBranchId: _selectedBranchId,
-    );
-    if (result == null || !mounted) return;
-
-    final custName = (result.customer['name'] ?? '').toString().trim();
-    final custMob = (result.customer['mobile'] ?? '').toString().trim();
-    final custAddr = (result.customer['delivery_address'] ?? '').toString().trim();
-
-    setState(() {
-      if (result.jobSheetUrl.isNotEmpty) {
-        _uploadedJobSheetUrl = result.jobSheetUrl;
-        _jobSheetMethod = result.extractionMethod;
-      }
-
-      if (custName.isNotEmpty) _custNameCtrl.text = custName;
-      if (custMob.isNotEmpty) {
-        _custMobileCtrl.text = custMob;
-        final matchedCust = _customers.cast<Map<String, dynamic>?>().firstWhere(
-          (c) => c != null && (c['mobile'] ?? '').toString().trim() == custMob,
-          orElse: () => null,
-        );
-        if (matchedCust != null) {
-          _useExistingCustomer = true;
-          _selectedCustomerId = int.tryParse('${matchedCust['id']}');
-          if (custName.isEmpty) _custNameCtrl.text = (matchedCust['name'] ?? '').toString();
-          if (custAddr.isEmpty) _custAddressCtrl.text = (matchedCust['delivery_address'] ?? '').toString();
-        } else {
-          _useExistingCustomer = false;
-          _selectedCustomerId = null;
-        }
-      }
-      if (custAddr.isNotEmpty) _custAddressCtrl.text = custAddr;
-
-      if (result.selectedProductionUserId != null) {
-        _selectedProductionUserId = result.selectedProductionUserId;
-      }
-
-      final extBranchId = int.tryParse('${result.order['branch_id'] ?? ''}');
-      if (extBranchId != null && _branches.any((b) => int.tryParse('${b['id']}') == extBranchId)) {
-        _selectedBranchId = extBranchId;
-      }
-      final extPlace = (result.order['production_place'] ?? '').toString().trim();
-      if (extPlace.isNotEmpty) _productionPlaceCtrl.text = extPlace;
-
-      final extPri = (result.order['priority'] ?? '').toString().trim();
-      if (extPri.isNotEmpty) {
-        final priOpts = _selectMasters['priorities'] ?? const ['Normal', 'High', 'Urgent'];
-        final match = priOpts.where((p) => p.toLowerCase() == extPri.toLowerCase());
-        _priority = match.isNotEmpty ? match.first : extPri;
-      }
-
-      final extDate = DateTime.tryParse((result.order['expected_delivery_date'] ?? '').toString());
-      if (extDate != null) _deliveryDate = extDate;
-
-      for (final extraKey in const ['paper_order_no', 'grill_model', 'order_notes']) {
-        final v = (result.order[extraKey] ?? '').toString().trim();
-        if (v.isNotEmpty) {
-          _orderCustomValues[extraKey] = v;
-          _customCtrlFor('order', extraKey).text = v;
-        }
-      }
-
-      for (final cf in OrderFormHelpers.extractCustomFieldsList(result.order['custom_fields'])) {
-        final k = (cf['field_key'] ?? '').toString();
-        final v = (cf['value'] ?? '').toString();
-        if (k.isNotEmpty && v.isNotEmpty) {
-          _orderCustomValues[k] = v;
-          _customCtrlFor('order', k).text = v;
-        }
-      }
-
-      if (result.jobs.isNotEmpty) {
-        final drafts = result.jobs
-            .map(
-              (j) => OrderJobDraft.fromExtracted(
-                j,
-                selectMasters: _selectMasters,
-                categories: _categories,
-              ),
-            )
-            .toList();
-        _savedJobs.clear();
-        _editingJobIndex = null;
-        if (drafts.length == 1) {
-          _loadDraftIntoEditor(drafts.first);
-        } else {
-          _savedJobs.addAll(drafts);
-          _applyCategoryDefaultsOnly(drafts.first.woodworkCategory);
-          _activeFormPristineAfterAdd = true;
-        }
-      }
-    });
-
-    if (result.placeOrderImmediately) {
-      await _submitOrderFlow();
-    } else if (mounted) {
-      final totalNos = result.jobs.fold<int>(0, (s, j) => s + (int.tryParse('${j['quantity'] ?? 1}') ?? 1));
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          backgroundColor: AppTheme.success,
-          content: Text('Loaded ${result.jobs.length} job(s) ($totalNos nos) from Job Sheet. Review and submit!'),
-        ),
-      );
-    }
-  }
-
   Future<void> _openCustomerPicker() async {
     String query = '';
     final selected = await showModalBottomSheet<Map<String, dynamic>>(
@@ -1263,7 +1144,6 @@ class _AiCombinerTabState extends State<AiCombinerTab> {
         'priority': _priority,
         'is_dispatched': true,
         'custom_fields': orderCustomFields,
-        if ((_uploadedJobSheetUrl ?? '').isNotEmpty) 'job_sheet_url': _uploadedJobSheetUrl,
         'jobs': jobPayloads,
       });
 
@@ -1354,8 +1234,6 @@ class _AiCombinerTabState extends State<AiCombinerTab> {
         _activeFormPristineAfterAdd = false;
         _selectedCustomerId = null;
         _useExistingCustomer = false;
-        _uploadedJobSheetUrl = null;
-        _jobSheetMethod = null;
         _custNameCtrl.clear();
         _custMobileCtrl.clear();
         _custAddressCtrl.clear();
@@ -1432,8 +1310,7 @@ class _AiCombinerTabState extends State<AiCombinerTab> {
     }
   }
 
-  Widget _buildJobSheetBannerCard() {
-    final hasSheet = (_uploadedJobSheetUrl ?? '').isNotEmpty;
+  Widget _buildQuickBulkBannerCard() {
     return Card(
       color: Colors.white,
       shape: RoundedRectangleBorder(
@@ -1441,93 +1318,48 @@ class _AiCombinerTabState extends State<AiCombinerTab> {
         side: BorderSide(color: AppTheme.info.withValues(alpha: 0.25)),
       ),
       child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        child: Row(
           children: [
-            Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(8.5),
-                  decoration: BoxDecoration(
-                    color: AppTheme.softBlueBg,
-                    borderRadius: BorderRadius.circular(11),
-                  ),
-                  child: const Icon(Icons.document_scanner_rounded, color: AppTheme.info, size: 21),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'Fast Multi-Job Order Entry',
-                        style: TextStyle(fontSize: 13.8, fontWeight: FontWeight.w800, color: AppTheme.textDark),
-                      ),
-                      Text(
-                        hasSheet
-                            ? 'Job sheet attached ($_jobSheetMethod) — ready to place!'
-                            : 'Import Tamil/English Job Sheet photo OR enter 10+ sizes in Quick Table',
-                        style: TextStyle(
-                          fontSize: 11.4,
-                          color: hasSheet ? AppTheme.success : AppTheme.textMuted,
-                          fontWeight: hasSheet ? FontWeight.w700 : FontWeight.normal,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                if (hasSheet)
-                  IconButton(
-                    tooltip: 'Clear attached sheet',
-                    onPressed: () => setState(() {
-                      _uploadedJobSheetUrl = null;
-                      _jobSheetMethod = null;
-                    }),
-                    icon: const Icon(Icons.close_rounded, size: 18, color: AppTheme.danger),
-                  ),
-              ],
+            Container(
+              padding: const EdgeInsets.all(8.5),
+              decoration: BoxDecoration(
+                color: AppTheme.softBlueBg,
+                borderRadius: BorderRadius.circular(11),
+              ),
+              child: const Icon(Icons.table_rows_rounded, color: AppTheme.info, size: 20),
             ),
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                Expanded(
-                  child: ElevatedButton.icon(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppTheme.info,
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-                    ),
-                    onPressed: _openJobSheetUploader,
-                    icon: const Icon(Icons.upload_file_rounded, size: 17),
-                    label: Text(
-                      hasSheet ? 'Re-Import Sheet' : 'Import Job Sheet',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 12.2, fontWeight: FontWeight.w700),
-                    ),
+            const SizedBox(width: 10),
+            const Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Fast Multi-Job Order Entry',
+                    style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: AppTheme.textDark),
                   ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: OutlinedButton.icon(
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: AppTheme.info,
-                      backgroundColor: AppTheme.softBlueBg.withValues(alpha: 0.45),
-                      side: const BorderSide(color: Color(0xFFBFDBFE)),
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-                    ),
-                    onPressed: _openBulkJobsTable,
-                    icon: const Icon(Icons.table_rows_rounded, size: 17),
-                    label: Text(
-                      _savedJobs.isNotEmpty ? 'Bulk Table (${_savedJobs.length})' : 'Quick Bulk Table',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 12.2, fontWeight: FontWeight.w700),
-                    ),
+                  Text(
+                    'Enter multiple Door / Window sizes together as 1 Order',
+                    style: TextStyle(fontSize: 11.3, color: AppTheme.textMuted),
                   ),
-                ),
-              ],
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            ElevatedButton.icon(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppTheme.info,
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+              ),
+              onPressed: _openBulkJobsTable,
+              icon: const Icon(Icons.table_rows_rounded, size: 16),
+              label: Text(
+                _savedJobs.isNotEmpty ? 'Bulk (${_savedJobs.length})' : 'Quick Bulk Table',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+              ),
             ),
           ],
         ),
@@ -1698,24 +1530,27 @@ class _AiCombinerTabState extends State<AiCombinerTab> {
         );
       case 'production_place':
         final places = _selectMasters['production_places'] ?? const [];
-        return TextField(
-          controller: _productionPlaceCtrl,
-          decoration: InputDecoration(
-            label: _fieldLabel(rawLabel, required: isRequired),
-            hintText: placeholder.isNotEmpty
-                ? placeholder
-                : (places.isNotEmpty ? 'e.g. ${places.take(2).join(' / ')}' : 'e.g. Workshop Bay 2'),
-            prefixIcon: const Icon(Icons.location_city_rounded),
-            suffixIcon: places.isNotEmpty
-                ? PopupMenuButton<String>(
-                    tooltip: 'Pick from Master Places',
-                    icon: const Icon(Icons.arrow_drop_down_circle_outlined),
-                    onSelected: (v) => setState(() => _productionPlaceCtrl.text = v),
-                    itemBuilder: (_) => places
-                        .map((p) => PopupMenuItem<String>(value: p, child: Text(p)))
-                        .toList(),
-                  )
-                : null,
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 4),
+          child: TextField(
+            controller: _productionPlaceCtrl,
+            decoration: InputDecoration(
+              label: _fieldLabel(rawLabel, required: isRequired),
+              hintText: placeholder.isNotEmpty
+                  ? placeholder
+                  : (places.isNotEmpty ? 'e.g. ${places.take(2).join(' / ')}' : 'e.g. Workshop Bay 2'),
+              prefixIcon: const Icon(Icons.location_city_rounded),
+              suffixIcon: places.isNotEmpty
+                  ? PopupMenuButton<String>(
+                      tooltip: 'Pick from Master Places',
+                      icon: const Icon(Icons.arrow_drop_down_circle_outlined),
+                      onSelected: (v) => setState(() => _productionPlaceCtrl.text = v),
+                      itemBuilder: (_) => places
+                          .map((p) => PopupMenuItem<String>(value: p, child: Text(p)))
+                          .toList(),
+                    )
+                  : null,
+            ),
           ),
         );
       case 'priority':
@@ -1927,7 +1762,7 @@ class _AiCombinerTabState extends State<AiCombinerTab> {
     return ListView(
       padding: const EdgeInsets.all(14),
       children: [
-        _buildJobSheetBannerCard(),
+        _buildQuickBulkBannerCard(),
         const SizedBox(height: 10),
         // Step 1: Select Woodwork Category & Combine Catalog Designs
         Card(
@@ -2726,6 +2561,7 @@ class _AiCombinerTabState extends State<AiCombinerTab> {
                         k != 'branch_id';
                   }).toList(),
                 ),
+                const SizedBox(height: 14),
 
                 // Built-in Paper Order No, Grill Model & Order Notes (if not already configured as Admin custom fields)
                 Builder(builder: (context) {
