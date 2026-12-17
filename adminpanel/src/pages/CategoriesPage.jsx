@@ -14,6 +14,7 @@ export default function CategoriesPage() {
   const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [modalError, setModalError] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
   const [showModal, setShowModal] = useState(false);
   const [editing, setEditing] = useState(null);
@@ -44,6 +45,7 @@ export default function CategoriesPage() {
       sort_order: String((categories.length || 0) + 1),
     });
     setError('');
+    setModalError('');
     setShowModal(true);
   }
 
@@ -56,17 +58,52 @@ export default function CategoriesPage() {
       is_active: Boolean(Number(cat.is_active)),
     });
     setError('');
+    setModalError('');
     setShowModal(true);
+  }
+
+  async function updateCategoryApi(id, payload) {
+    try {
+      return await apiRequest(`/categories/${id}`, {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+    } catch (err) {
+      const msg = String(err?.message || '').toLowerCase();
+      if (msg.includes('endpoint not found') || msg.includes('405')) {
+        return await apiRequest(`/categories/${id}`, {
+          method: 'PUT',
+          body: JSON.stringify(payload),
+        });
+      }
+      throw err;
+    }
+  }
+
+  async function deleteCategoryApi(id) {
+    try {
+      return await apiRequest(`/categories/${id}/delete`, {
+        method: 'POST',
+        body: '{}',
+      });
+    } catch (err) {
+      const msg = String(err?.message || '').toLowerCase();
+      if (msg.includes('endpoint not found') || msg.includes('404') || msg.includes('405')) {
+        return await apiRequest(`/categories/${id}`, { method: 'DELETE' });
+      }
+      throw err;
+    }
   }
 
   async function handleSave(e) {
     e.preventDefault();
     if (!form.name.trim()) {
-      setError('Category name is required.');
+      setModalError('Category name is required.');
       return;
     }
     setSaving(true);
     setError('');
+    setModalError('');
     setSuccessMsg('');
     try {
       const payload = {
@@ -76,10 +113,7 @@ export default function CategoriesPage() {
         is_active: form.is_active,
       };
       if (editing) {
-        await apiRequest(`/categories/${editing.id}`, {
-          method: 'PUT',
-          body: JSON.stringify(payload),
-        });
+        await updateCategoryApi(editing.id, payload);
         setSuccessMsg(`Updated wooden category "${payload.name}".`);
       } else {
         await apiRequest('/categories', {
@@ -91,7 +125,7 @@ export default function CategoriesPage() {
       setShowModal(false);
       await loadCategories();
     } catch (err) {
-      setError(err.message);
+      setModalError(err.message);
     } finally {
       setSaving(false);
     }
@@ -102,10 +136,7 @@ export default function CategoriesPage() {
     setSuccessMsg('');
     try {
       const nextActive = !Boolean(Number(cat.is_active));
-      await apiRequest(`/categories/${cat.id}`, {
-        method: 'PUT',
-        body: JSON.stringify({ is_active: nextActive }),
-      });
+      await updateCategoryApi(cat.id, { is_active: nextActive });
       setSuccessMsg(`"${cat.name}" is now ${nextActive ? 'Active' : 'Inactive'}.`);
       await loadCategories();
     } catch (err) {
@@ -118,7 +149,7 @@ export default function CategoriesPage() {
     setError('');
     setSuccessMsg('');
     try {
-      await apiRequest(`/categories/${cat.id}`, { method: 'DELETE' });
+      await deleteCategoryApi(cat.id);
       setSuccessMsg(`Deleted wooden category "${cat.name}".`);
       await loadCategories();
     } catch (err) {
@@ -262,6 +293,7 @@ export default function CategoriesPage() {
                 Close
               </button>
             </div>
+            {modalError && <div className="alert-error">{modalError}</div>}
             <form onSubmit={handleSave} className="form-grid">
               <div className="form-field">
                 <label>Category Name *</label>

@@ -42,7 +42,6 @@ export default function NotificationsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [busyId, setBusyId] = useState(null);
-  const [firebaseConfigured, setFirebaseConfigured] = useState(false);
   const [syncingFcm, setSyncingFcm] = useState(false);
   const [syncMsg, setSyncMsg] = useState('');
 
@@ -55,7 +54,6 @@ export default function NotificationsPage() {
       setWatchOrders(data.scheduled_watch_orders || []);
       setRedAlerts(data.red_alerts || []);
       setUnreadCount(Number(data.unread_count || 0));
-      setFirebaseConfigured(Boolean(data.firebase_configured));
     } catch (err) {
       setError(err.message);
     } finally {
@@ -96,7 +94,7 @@ export default function NotificationsPage() {
   async function markOneRead(id) {
     setBusyId(id);
     try {
-      await apiRequest(`/notifications/${id}/read`, { method: 'PATCH', body: '{}' });
+      await apiRequest(`/notifications/${id}/read`, { method: 'POST', body: '{}' });
       setNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, is_read: 1 } : n)));
       setUnreadCount((c) => Math.max(0, c - 1));
     } catch (err) {
@@ -122,16 +120,8 @@ export default function NotificationsPage() {
           </p>
         </div>
         <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
-          <button
-            type="button"
-            className="btn btn-outline btn-sm"
-            onClick={() => navigate('/master-settings')}
-            title="Configure Firebase Push Notifications in Master Settings"
-          >
-            {firebaseConfigured ? '🔥 Firebase Push Active' : '⚠️ Setup Firebase Push'}
-          </button>
           <button className="btn btn-outline" disabled={syncingFcm} onClick={syncAndPushDueAlerts}>
-            {syncingFcm ? 'Pushing...' : '🔥 Sync & Push Alerts'}
+            {syncingFcm ? 'Syncing...' : '🔄 Sync Alerts'}
           </button>
           <button className="btn btn-outline" onClick={loadNotifications}>Refresh</button>
           {unreadCount > 0 && (

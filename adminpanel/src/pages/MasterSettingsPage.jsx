@@ -56,7 +56,7 @@ const FALLBACK_SELECT_MASTERS = {
 };
 
 const FALLBACK_ORDER_FIELDS = [
-  { field_key: 'woodwork_category', label: 'Woodwork Type', field_type: 'select', options_key: 'woodwork_categories', options: ['Door', 'Window', 'Wood Frames', 'Hard Wood'], default_value: 'Door', is_required: true, is_active: true, is_system: true, scope: 'job', show_in_workshop: true, sort_order: 1 },
+  { field_key: 'woodwork_category', label: 'Woodwork Type', field_type: 'select', options_key: 'categories', options: ['Door', 'Window', 'Wood Frames', 'Hard Wood'], default_value: 'Door', is_required: true, is_active: true, is_system: true, scope: 'job', show_in_workshop: true, sort_order: 1 },
   { field_key: 'width_inches', label: 'Width (inches)', field_type: 'number', options_key: '', options: [], default_value: '42', is_required: true, is_active: true, is_system: true, scope: 'job', show_in_workshop: true, sort_order: 2 },
   { field_key: 'height_inches', label: 'Height (inches)', field_type: 'number', options_key: '', options: [], default_value: '84', is_required: true, is_active: true, is_system: true, scope: 'job', show_in_workshop: true, sort_order: 3 },
   { field_key: 'frame_section', label: 'Frame Section', field_type: 'select', options_key: 'frame_sections', options: FALLBACK_SELECT_MASTERS.frame_sections, default_value: '5 x 3.5 inch', is_required: false, is_active: true, is_system: true, scope: 'job', show_in_workshop: true, sort_order: 4 },
@@ -79,8 +79,10 @@ export default function MasterSettingsPage({ initialTab = 'branches' }) {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const [modalError, setModalError] = useState('');
   const [fallbackNotice, setFallbackNotice] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
+  const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
 
   // Branches state
   const [branches, setBranches] = useState([]);
@@ -100,28 +102,32 @@ export default function MasterSettingsPage({ initialTab = 'branches' }) {
   const [editingOptionsFieldKey, setEditingOptionsFieldKey] = useState(null);
   const [optionsModalText, setOptionsModalText] = useState('');
 
-  // Gemini AI OCR, Price Unlock Code & Firebase FCM v1 state
-  const [hasGeminiKey, setHasGeminiKey] = useState(false);
-  const [geminiKeySource, setGeminiKeySource] = useState('none');
-  const [geminiKeyMasked, setGeminiKeyMasked] = useState('');
-  const [geminiApiKeyInput, setGeminiApiKeyInput] = useState('');
+  // Price Unlock Code state
   const [isPriceCodeDefault, setIsPriceCodeDefault] = useState(true);
   const [priceUnlockCodeInput, setPriceUnlockCodeInput] = useState('');
-  const [firebaseConfigured, setFirebaseConfigured] = useState(false);
-  const [firebaseSource, setFirebaseSource] = useState('none');
-  const [firebaseProjectId, setFirebaseProjectId] = useState('');
-  const [firebaseClientEmail, setFirebaseClientEmail] = useState('');
-  const [fcmEnabled, setFcmEnabled] = useState(true);
-  const [fcmDevices, setFcmDevices] = useState({ staff_devices: 0, customer_devices: 0, total_devices: 0 });
-  const [firebaseJsonInput, setFirebaseJsonInput] = useState('');
-  const [fcmTesting, setFcmTesting] = useState(false);
+
+  function isExpectedMasterResponse(path, data) {
+    if (!data || typeof data !== 'object') return false;
+    if (path.startsWith('/master-settings')) {
+      return Boolean(data.settings);
+    }
+    if (path.startsWith('/branches')) {
+      return Boolean(data.branches || data.branch || /deleted/i.test(String(data.message || '')));
+    }
+    return true;
+  }
 
   async function requestMasterApi(path, options = {}) {
     try {
       return await apiRequest(path, options);
     } catch (err) {
-      if (String(err?.message || '').toLowerCase().includes('route not found')) {
-        return await apiRequest(`/orders${path}`, options);
+      const msg = String(err?.message || '').toLowerCase();
+      if (msg.includes('route not found')) {
+        const fallbackData = await apiRequest(`/orders${path}`, options);
+        if (!isExpectedMasterResponse(path, fallbackData)) {
+          throw err;
+        }
+        return fallbackData;
       }
       throw err;
     }
@@ -137,16 +143,8 @@ export default function MasterSettingsPage({ initialTab = 'branches' }) {
       setBranches(s.branches || []);
       setFormFields(s.order_form_fields || []);
       setSelectMasters(s.select_masters || {});
-      setHasGeminiKey(Boolean(s.has_gemini_api_key));
-      setGeminiKeySource(s.gemini_key_source || 'none');
-      setGeminiKeyMasked(s.gemini_api_key_masked || '');
       setIsPriceCodeDefault(s.is_price_code_default !== false);
-      setFirebaseConfigured(Boolean(s.firebase_configured));
-      setFirebaseSource(s.firebase_source || 'none');
-      setFirebaseProjectId(s.firebase_project_id || '');
-      setFirebaseClientEmail(s.firebase_client_email || '');
-      setFcmEnabled(s.fcm_enabled !== false);
-      setFcmDevices(s.fcm_devices || { staff_devices: 0, customer_devices: 0, total_devices: 0 });
+      setHasUnsavedChanges(false);
     } catch (err) {
       // Live server might not yet have updated php_api uploaded — load existing live categories & meta as fallback
       try {
@@ -229,6 +227,7 @@ export default function MasterSettingsPage({ initialTab = 'branches' }) {
       sort_order: String((branches.length || 0) + 1),
     });
     setError('');
+    setModalError('');
     setShowBranchModal(true);
   }
 
@@ -247,13 +246,48 @@ export default function MasterSettingsPage({ initialTab = 'branches' }) {
       is_active: Boolean(Number(b.is_active)),
     });
     setError('');
+    setModalError('');
     setShowBranchModal(true);
+  }
+
+  async function updateBranchApi(branchId, payload) {
+    try {
+      return await requestMasterApi(`/branches/${branchId}`, {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+    } catch (err) {
+      const msg = String(err?.message || '').toLowerCase();
+      if (msg.includes('endpoint not found') || msg.includes('405')) {
+        return await requestMasterApi(`/branches/${branchId}`, {
+          method: 'PUT',
+          body: JSON.stringify(payload),
+        });
+      }
+      throw err;
+    }
+  }
+
+  async function deleteBranchApi(branchId) {
+    try {
+      return await requestMasterApi(`/branches/${branchId}/delete`, {
+        method: 'POST',
+        body: '{}',
+      });
+    } catch (err) {
+      const msg = String(err?.message || '').toLowerCase();
+      if (msg.includes('endpoint not found') || msg.includes('404') || msg.includes('405')) {
+        return await requestMasterApi(`/branches/${branchId}`, { method: 'DELETE' });
+      }
+      throw err;
+    }
   }
 
   async function saveBranch(e) {
     e.preventDefault();
     setBranchSaving(true);
     setError('');
+    setModalError('');
     setSuccessMsg('');
     try {
       const payload = {
@@ -269,10 +303,7 @@ export default function MasterSettingsPage({ initialTab = 'branches' }) {
         is_active: branchForm.is_active,
       };
       if (editingBranch) {
-        await requestMasterApi(`/branches/${editingBranch.id}`, {
-          method: 'PUT',
-          body: JSON.stringify(payload),
-        });
+        await updateBranchApi(editingBranch.id, payload);
         setSuccessMsg(`Updated branch "${payload.name}" (Prefix: ${payload.order_prefix}).`);
       } else {
         await requestMasterApi('/branches', {
@@ -282,13 +313,17 @@ export default function MasterSettingsPage({ initialTab = 'branches' }) {
         setSuccessMsg(`Created branch "${payload.name}" with Order ID prefix "${payload.order_prefix}".`);
       }
       setShowBranchModal(false);
+      setModalError('');
       await loadAll();
     } catch (err) {
       const msg = String(err.message || '');
       if (msg.toLowerCase().includes('route not found')) {
-        setError('Live server has not been updated yet (/branches route not found). Upload updated php_api/ files to ttbilling.in/woodcraft/api to save unlimited branches to database.');
+        const friendly =
+          'Live server php_api/index.php is outdated (/branches route not found). Upload updated php_api/index.php, php_api/routes/, and php_api/helpers/ to ttbilling.in/woodcraft/api/ (keep existing config.php) to save branches.';
+        setModalError(friendly);
+        setError(friendly);
       } else {
-        setError(msg);
+        setModalError(msg);
       }
     } finally {
       setBranchSaving(false);
@@ -300,10 +335,7 @@ export default function MasterSettingsPage({ initialTab = 'branches' }) {
     setSuccessMsg('');
     try {
       const next = !Boolean(Number(b.is_active));
-      await requestMasterApi(`/branches/${b.id}`, {
-        method: 'PUT',
-        body: JSON.stringify({ is_active: next }),
-      });
+      await updateBranchApi(b.id, { is_active: next });
       setSuccessMsg(`Branch "${b.name}" is now ${next ? 'Active' : 'Hidden'}.`);
       await loadAll();
     } catch (err) {
@@ -316,7 +348,7 @@ export default function MasterSettingsPage({ initialTab = 'branches' }) {
     setError('');
     setSuccessMsg('');
     try {
-      await requestMasterApi(`/branches/${b.id}`, { method: 'DELETE' });
+      await deleteBranchApi(b.id);
       setSuccessMsg(`Deleted branch "${b.name}".`);
       await loadAll();
     } catch (err) {
@@ -331,6 +363,7 @@ export default function MasterSettingsPage({ initialTab = 'branches' }) {
       next[idx] = { ...next[idx], ...updates };
       return next;
     });
+    setHasUnsavedChanges(true);
     setSuccessMsg('');
   }
 
@@ -343,6 +376,7 @@ export default function MasterSettingsPage({ initialTab = 'branches' }) {
       next.splice(target, 0, moved);
       return next.map((f, i) => ({ ...f, sort_order: i + 1 }));
     });
+    setHasUnsavedChanges(true);
     setSuccessMsg('');
   }
 
@@ -351,14 +385,15 @@ export default function MasterSettingsPage({ initialTab = 'branches' }) {
     if (!f || f.is_system) return;
     if (!window.confirm(`Delete custom form field "${f.label}"?`)) return;
     setFormFields((prev) => prev.filter((_, i) => i !== idx).map((x, i) => ({ ...x, sort_order: i + 1 })));
-    setSuccessMsg('');
+    setHasUnsavedChanges(true);
+    setSuccessMsg(`Removed custom field "${f.label}". Click "Save Master Settings" to save changes.`);
   }
 
   function addCustomField(e) {
     e.preventDefault();
     const label = customFieldForm.label.trim();
     if (!label) {
-      setError('Field label is required.');
+      setModalError('Field label is required.');
       return;
     }
     const slug = label
@@ -394,7 +429,9 @@ export default function MasterSettingsPage({ initialTab = 'branches' }) {
       },
     ]);
     setShowFieldModal(false);
+    setModalError('');
     setCustomFieldForm(EMPTY_CUSTOM_FIELD);
+    setHasUnsavedChanges(true);
     setSuccessMsg(`Added field "${label}". Click "Save Master Settings" to publish to Sales App.`);
   }
 
@@ -410,7 +447,7 @@ export default function MasterSettingsPage({ initialTab = 'branches' }) {
       .map((s) => s.trim())
       .filter((v, i, arr) => v && arr.indexOf(v) === i);
     const targetField = formFields.find((f) => f.field_key === editingOptionsFieldKey);
-    if (targetField?.options_key && targetField.options_key !== 'categories') {
+    if (targetField?.options_key && targetField.options_key !== 'categories' && targetField.options_key !== 'branches') {
       setSelectMasters((prev) => ({ ...prev, [targetField.options_key]: opts }));
     }
     setFormFields((prev) =>
@@ -421,6 +458,7 @@ export default function MasterSettingsPage({ initialTab = 'branches' }) {
       )
     );
     setEditingOptionsFieldKey(null);
+    setHasUnsavedChanges(true);
     setSuccessMsg('Updated dropdown values. Click "Save Master Settings" to persist.');
   }
 
@@ -436,6 +474,7 @@ export default function MasterSettingsPage({ initialTab = 'branches' }) {
       return { ...prev, [masterKey]: [...existing, val] };
     });
     setNewOptionInputs((prev) => ({ ...prev, [masterKey]: '' }));
+    setHasUnsavedChanges(true);
     setSuccessMsg('');
   }
 
@@ -445,6 +484,7 @@ export default function MasterSettingsPage({ initialTab = 'branches' }) {
       next[idx] = newVal;
       return { ...prev, [masterKey]: next };
     });
+    setHasUnsavedChanges(true);
     setSuccessMsg('');
   }
 
@@ -458,6 +498,7 @@ export default function MasterSettingsPage({ initialTab = 'branches' }) {
       next.splice(target, 0, moved);
       return { ...prev, [masterKey]: next };
     });
+    setHasUnsavedChanges(true);
     setSuccessMsg('');
   }
 
@@ -466,10 +507,11 @@ export default function MasterSettingsPage({ initialTab = 'branches' }) {
       ...prev,
       [masterKey]: (prev[masterKey] || []).filter((_, i) => i !== idx),
     }));
+    setHasUnsavedChanges(true);
     setSuccessMsg('');
   }
 
-  async function saveMasterSettings(includeGeminiKey = false) {
+  async function saveMasterSettings() {
     setSaving(true);
     setError('');
     setSuccessMsg('');
@@ -486,9 +528,6 @@ export default function MasterSettingsPage({ initialTab = 'branches' }) {
         })),
         select_masters: cleanedMasters,
       };
-      if (includeGeminiKey) {
-        payload.gemini_api_key = geminiApiKeyInput.trim();
-      }
       if (priceUnlockCodeInput.trim()) {
         payload.price_unlock_code = priceUnlockCodeInput.trim();
       }
@@ -501,106 +540,22 @@ export default function MasterSettingsPage({ initialTab = 'branches' }) {
       setBranches(s.branches || branches);
       setFormFields(s.order_form_fields || []);
       setSelectMasters(s.select_masters || {});
-      setHasGeminiKey(Boolean(s.has_gemini_api_key));
-      setGeminiKeySource(s.gemini_key_source || 'none');
-      setGeminiKeyMasked(s.gemini_api_key_masked || '');
       setIsPriceCodeDefault(s.is_price_code_default !== false);
-      setFirebaseConfigured(Boolean(s.firebase_configured));
-      setFirebaseSource(s.firebase_source || 'none');
-      setFirebaseProjectId(s.firebase_project_id || '');
-      setFirebaseClientEmail(s.firebase_client_email || '');
-      setFcmEnabled(s.fcm_enabled !== false);
-      setFcmDevices(s.fcm_devices || { staff_devices: 0, customer_devices: 0, total_devices: 0 });
-      if (includeGeminiKey) setGeminiApiKeyInput('');
       if (priceUnlockCodeInput.trim()) setPriceUnlockCodeInput('');
       setFallbackNotice('');
+      setHasUnsavedChanges(false);
       setSuccessMsg('Master Settings saved! Sales App Order Form labels, select box values & security code updated.');
     } catch (err) {
       const msg = String(err?.message || 'Failed to save master settings');
       if (msg.toLowerCase().includes('route not found')) {
         setError(
-          'Live server php_api/index.php is outdated (missing /master-settings route). Upload updated php_api/index.php and php_api/routes/ files to ttbilling.in/woodcraft/api/ (keep existing config.php) and try Save again.'
+          'Live server php_api/index.php is outdated (missing /master-settings route). Upload updated php_api/index.php, php_api/routes/, and php_api/helpers/ to ttbilling.in/woodcraft/api/ (keep existing config.php) and try Save again.'
         );
       } else {
         setError(msg);
       }
     } finally {
       setSaving(false);
-    }
-  }
-
-  async function saveFirebaseSettings({ clear = false, nextEnabled = fcmEnabled } = {}) {
-    setSaving(true);
-    setError('');
-    setSuccessMsg('');
-    try {
-      const payload = { fcm_enabled: Boolean(nextEnabled) };
-      if (clear) {
-        payload.clear_firebase_config = true;
-      } else if (firebaseJsonInput.trim()) {
-        payload.firebase_service_account_json = firebaseJsonInput.trim();
-      }
-      const res = await requestMasterApi('/master-settings', {
-        method: 'POST',
-        body: JSON.stringify(payload),
-      });
-      const s = res?.settings || {};
-      setFirebaseConfigured(Boolean(s.firebase_configured));
-      setFirebaseSource(s.firebase_source || 'none');
-      setFirebaseProjectId(s.firebase_project_id || '');
-      setFirebaseClientEmail(s.firebase_client_email || '');
-      setFcmEnabled(s.fcm_enabled !== false);
-      setFcmDevices(s.fcm_devices || { staff_devices: 0, customer_devices: 0, total_devices: 0 });
-      setFirebaseJsonInput('');
-      setFallbackNotice('');
-      setSuccessMsg(
-        clear
-          ? 'Saved Firebase service account cleared from database.'
-          : 'Firebase Cloud Messaging (FCM v1) settings saved! All notifications now deliver as Firebase Push.'
-      );
-    } catch (err) {
-      const msg = String(err?.message || 'Failed to save Firebase settings');
-      if (msg.toLowerCase().includes('route not found')) {
-        setError(
-          'Live server php_api/index.php is outdated (missing /master-settings route). Upload updated php_api/index.php and php_api/routes/ files to ttbilling.in/woodcraft/api/ (keep existing config.php) and try Save again.'
-        );
-      } else {
-        setError(msg);
-      }
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  function handleFirebaseJsonFile(e) {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      setFirebaseJsonInput(String(reader.result || ''));
-      setError('');
-    };
-    reader.readAsText(file);
-  }
-
-  async function sendTestFirebasePush() {
-    setFcmTesting(true);
-    setError('');
-    setSuccessMsg('');
-    try {
-      const res = await apiRequest('/notifications/test-push', {
-        method: 'POST',
-        body: JSON.stringify({
-          title: 'WoodCraft Firebase Test',
-          message: 'Firebase Cloud Messaging is connected and delivering live WoodCraft alerts!',
-        }),
-      });
-      if (res?.devices) setFcmDevices(res.devices);
-      setSuccessMsg(res?.message || 'Test Firebase notification sent!');
-    } catch (err) {
-      setError(err.message || 'Test Firebase push failed');
-    } finally {
-      setFcmTesting(false);
     }
   }
 
@@ -617,11 +572,13 @@ export default function MasterSettingsPage({ initialTab = 'branches' }) {
       setFormFields(s.order_form_fields || []);
       setSelectMasters(s.select_masters || {});
       setFallbackNotice('');
+      setHasUnsavedChanges(false);
       setSuccessMsg('Order Form labels and Select Box values reset to defaults.');
     } catch (err) {
       if (String(err?.message || '').toLowerCase().includes('route not found')) {
         setFormFields(FALLBACK_ORDER_FIELDS);
         setSelectMasters(FALLBACK_SELECT_MASTERS);
+        setHasUnsavedChanges(false);
         setSuccessMsg('Reset to default Order Form labels and Select Box values in preview. Upload updated php_api/ to ttbilling.in/woodcraft/api to persist.');
       } else {
         setError(err.message || 'Failed to reset master settings');
@@ -639,14 +596,14 @@ export default function MasterSettingsPage({ initialTab = 'branches' }) {
       <div className="page-header">
         <div>
           <h2>Master Settings &amp; Order Form Setup</h2>
-          <p>Configure Branches &amp; Order ID Prefixes, Order Form Labels, Select Box Values, and Job Sheet OCR</p>
+          <p>Configure Branches &amp; Order ID Prefixes, Order Form Labels, Select Box Values, and Price Unlock Code</p>
         </div>
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
           <button className="btn btn-outline" onClick={handleResetDefaults} disabled={loading || saving}>
             Reset Form Defaults
           </button>
-          <button className="btn btn-success" onClick={() => saveMasterSettings(false)} disabled={loading || saving}>
-            {saving ? 'Saving...' : '💾 Save Master Settings'}
+          <button className="btn btn-success" onClick={saveMasterSettings} disabled={loading || saving}>
+            {saving ? 'Saving...' : hasUnsavedChanges ? '💾 Save Master Settings *' : '💾 Save Master Settings'}
           </button>
         </div>
       </div>
@@ -696,7 +653,7 @@ export default function MasterSettingsPage({ initialTab = 'branches' }) {
           className={`pricing-tab ${activeTab === 'ocr' ? 'active' : ''}`}
           onClick={() => setActiveTab('ocr')}
         >
-          4. 🔥 Firebase Push, Price Code &amp; AI OCR
+          4. 🔒 Price Unlock Code
         </button>
       </div>
 
@@ -836,6 +793,7 @@ export default function MasterSettingsPage({ initialTab = 'branches' }) {
                   onClick={() => {
                     setCustomFieldForm(EMPTY_CUSTOM_FIELD);
                     setError('');
+                    setModalError('');
                     setShowFieldModal(true);
                   }}
                 >
@@ -916,9 +874,21 @@ export default function MasterSettingsPage({ initialTab = 'branches' }) {
                             )}
                           </td>
                           <td>
-                            <span className="badge" style={{ background: f.scope === 'order' ? '#e8f1fd' : '#f5efe6', color: '#3b210e' }}>
-                              {f.scope === 'order' ? 'Order Info' : 'Job Spec'}
-                            </span>
+                            {!f.is_system ? (
+                              <select
+                                className="select"
+                                style={{ width: '100%', padding: '5px 7px', fontSize: 12.5 }}
+                                value={f.scope || 'job'}
+                                onChange={(e) => updateFormField(idx, { scope: e.target.value })}
+                              >
+                                <option value="job">Job Spec</option>
+                                <option value="order">Order Info</option>
+                              </select>
+                            ) : (
+                              <span className="badge" style={{ background: f.scope === 'order' ? '#e8f1fd' : '#f5efe6', color: '#3b210e' }}>
+                                {f.scope === 'order' ? 'Order Info' : 'Job Spec'}
+                              </span>
+                            )}
                           </td>
                           <td>
                             {f.field_type === 'select' ? (
@@ -926,6 +896,10 @@ export default function MasterSettingsPage({ initialTab = 'branches' }) {
                                 {f.options_key === 'categories' ? (
                                   <button type="button" className="btn btn-outline btn-sm" onClick={() => navigate('/categories')}>
                                     Manage Categories ({(f.options || []).length})
+                                  </button>
+                                ) : f.options_key === 'branches' ? (
+                                  <button type="button" className="btn btn-outline btn-sm" onClick={() => setActiveTab('branches')}>
+                                    Manage Branches ({branches.length})
                                   </button>
                                 ) : f.options_key ? (
                                   <button type="button" className="btn btn-outline btn-sm" onClick={() => setActiveTab('selects')}>
@@ -982,6 +956,11 @@ export default function MasterSettingsPage({ initialTab = 'branches' }) {
                     })}
                   </tbody>
                 </table>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 14 }}>
+                <button type="button" className="btn btn-success" onClick={saveMasterSettings} disabled={saving}>
+                  {saving ? 'Saving...' : '💾 Save Form Labels & Fields'}
+                </button>
               </div>
             </div>
           )}
@@ -1113,116 +1092,17 @@ export default function MasterSettingsPage({ initialTab = 'branches' }) {
                   </div>
                 ))}
               </div>
+              <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                <button type="button" className="btn btn-success" onClick={saveMasterSettings} disabled={saving}>
+                  {saving ? 'Saving...' : '💾 Save Select Box Values'}
+                </button>
+              </div>
             </div>
           )}
 
-          {/* TAB 4: FIREBASE PUSH, PRICE UNLOCK CODE & JOB SHEET UPLOAD / AI OCR */}
+          {/* TAB 4: PRICE UNLOCK CODE (Firebase Push & Job Sheet OCR sections hidden as requested) */}
           {activeTab === 'ocr' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-              <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, flexWrap: 'wrap' }}>
-                  <div>
-                    <h3 style={{ margin: 0, color: 'var(--wood-dark)' }}>🔥 Firebase Push Notifications (FCM HTTP v1)</h3>
-                    <p style={{ marginTop: 4, fontSize: 13.5, color: 'var(--muted)' }}>
-                      Sends real-time Firebase Push Notifications to Owner, Sales, Production &amp; Customer apps for new orders,
-                      assigned jobs, stage updates, 9:00 PM Red Alerts, 2-day pre-delivery reminders, blockers &amp; delivery updates.
-                    </p>
-                  </div>
-                  <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', fontWeight: 700, fontSize: 13.5 }}>
-                    <input
-                      type="checkbox"
-                      checked={fcmEnabled}
-                      onChange={(e) => {
-                        const nextVal = e.target.checked;
-                        setFcmEnabled(nextVal);
-                        saveFirebaseSettings({ nextEnabled: nextVal });
-                      }}
-                    />
-                    Firebase Push Enabled
-                  </label>
-                </div>
-
-                <div
-                  style={{
-                    padding: 12,
-                    borderRadius: 10,
-                    background: firebaseConfigured ? '#eaf7ef' : '#fff8e6',
-                    border: `1px solid ${firebaseConfigured ? '#a5d6b8' : '#ebd29b'}`,
-                    fontSize: 13.2,
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: 4,
-                  }}
-                >
-                  <div>
-                    <strong>FCM Status:</strong>{' '}
-                    {firebaseConfigured
-                      ? `Connected • Project "${firebaseProjectId}" (source: ${firebaseSource})`
-                      : 'Not configured yet — upload or paste your Firebase Service Account JSON below (from Firebase Console → Project Settings → Service Accounts → Generate new private key).'}
-                  </div>
-                  {firebaseClientEmail && (
-                    <div style={{ fontSize: 12, color: '#475569' }}>
-                      Service Account: <code>{firebaseClientEmail}</code>
-                    </div>
-                  )}
-                  <div style={{ fontSize: 12.2, color: '#334155', marginTop: 2 }}>
-                    Registered Mobile Devices: <strong>{fcmDevices.staff_devices || 0}</strong> Staff App •{' '}
-                    <strong>{fcmDevices.customer_devices || 0}</strong> Customer App
-                  </div>
-                </div>
-
-                <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
-                  <label className="btn btn-outline btn-sm" style={{ cursor: 'pointer', margin: 0 }}>
-                    📂 Load Service Account .json File
-                    <input type="file" accept=".json,application/json" style={{ display: 'none' }} onChange={handleFirebaseJsonFile} />
-                  </label>
-                  <span style={{ fontSize: 12, color: 'var(--muted)' }}>
-                    Or paste the full JSON content below (stored securely on server; private key is never sent back to browsers).
-                  </span>
-                </div>
-
-                <div className="form-field">
-                  <label>Firebase Admin Service Account JSON</label>
-                  <textarea
-                    className="textarea"
-                    rows={4}
-                    placeholder={'{\n  "type": "service_account",\n  "project_id": "your-firebase-project",\n  "client_email": "firebase-adminsdk-...@your-firebase-project.iam.gserviceaccount.com",\n  "private_key": "-----BEGIN PRIVATE KEY-----\\n...\\n-----END PRIVATE KEY-----\\n"\n}'}
-                    value={firebaseJsonInput}
-                    onChange={(e) => setFirebaseJsonInput(e.target.value)}
-                    style={{ fontFamily: 'Consolas, monospace', fontSize: 12 }}
-                  />
-                </div>
-
-                <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-                  <button
-                    type="button"
-                    className="btn btn-primary"
-                    disabled={saving || (!firebaseJsonInput.trim() && !firebaseConfigured)}
-                    onClick={() => saveFirebaseSettings({ clear: false })}
-                  >
-                    {saving ? 'Saving...' : '🔥 Save Firebase Config'}
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-success"
-                    disabled={fcmTesting || !firebaseConfigured}
-                    onClick={sendTestFirebasePush}
-                  >
-                    {fcmTesting ? 'Sending Test Push...' : '🔔 Send Test Firebase Push'}
-                  </button>
-                  {firebaseConfigured && firebaseSource === 'database' && (
-                    <button
-                      type="button"
-                      className="btn btn-outline"
-                      disabled={saving}
-                      onClick={() => saveFirebaseSettings({ clear: true })}
-                    >
-                      Clear Saved Firebase JSON
-                    </button>
-                  )}
-                </div>
-              </div>
-
               <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
                 <div>
                   <h3 style={{ margin: 0, color: 'var(--wood-dark)' }}>🔒 Order Price Visibility Lock Code</h3>
@@ -1260,73 +1140,12 @@ export default function MasterSettingsPage({ initialTab = 'branches' }) {
                     type="button"
                     className="btn btn-primary"
                     disabled={saving || priceUnlockCodeInput.trim().length < 3}
-                    onClick={() => saveMasterSettings(false)}
+                    onClick={saveMasterSettings}
                   >
                     {saving ? 'Saving...' : 'Update Price Unlock Code'}
                   </button>
                 </div>
               </div>
-
-              <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-              <div>
-                <h3 style={{ margin: 0, color: 'var(--wood-dark)' }}>Job Sheet Upload &amp; Auto-Extraction Settings</h3>
-                <p style={{ marginTop: 4, fontSize: 13.5, color: 'var(--muted)' }}>
-                  Sales Team can upload PDF or Photo Job Sheets inside the Order Form to automatically extract customer details,
-                  branch, and multiple jobs. Digital PDFs &amp; text sheets work immediately with the built-in parser.
-                  Adding a Google Gemini API Key enables AI Vision OCR for photographed paper or handwritten Tamil/English job sheets.
-                </p>
-              </div>
-
-              <div
-                style={{
-                  padding: 12,
-                  borderRadius: 10,
-                  background: hasGeminiKey ? '#eaf7ef' : '#fff8e6',
-                  border: `1px solid ${hasGeminiKey ? '#a5d6b8' : '#ebd29b'}`,
-                  fontSize: 13.5,
-                }}
-              >
-                <strong>AI OCR Status:</strong>{' '}
-                {hasGeminiKey
-                  ? `Active (${geminiKeySource === 'config' ? 'from config.php' : `saved in database: ${geminiKeyMasked}`})`
-                  : 'Not configured (Digital PDF & text parser active; photo OCR needs Gemini API Key or server Tesseract)'}
-              </div>
-
-              <div className="form-field" style={{ maxWidth: 520 }}>
-                <label>Google Gemini API Key (Optional — for Photo/Handwritten Job Sheet OCR)</label>
-                <input
-                  type="password"
-                  className="input"
-                  placeholder={hasGeminiKey ? 'Enter new key to replace, or leave blank to clear on Save AI Key' : 'AIza...'}
-                  value={geminiApiKeyInput}
-                  onChange={(e) => setGeminiApiKeyInput(e.target.value)}
-                />
-              </div>
-
-              <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-                <button
-                  type="button"
-                  className="btn btn-primary"
-                  disabled={saving}
-                  onClick={() => saveMasterSettings(true)}
-                >
-                  {saving ? 'Saving...' : 'Save AI OCR Key & Master Settings'}
-                </button>
-                {hasGeminiKey && geminiKeySource === 'database' && (
-                  <button
-                    type="button"
-                    className="btn btn-outline"
-                    disabled={saving}
-                    onClick={() => {
-                      setGeminiApiKeyInput('');
-                      saveMasterSettings(true);
-                    }}
-                  >
-                    Clear Saved DB Key
-                  </button>
-                )}
-              </div>
-            </div>
             </div>
           )}
         </>
@@ -1342,6 +1161,7 @@ export default function MasterSettingsPage({ initialTab = 'branches' }) {
                 Close
               </button>
             </div>
+            {modalError && <div className="alert-error">{modalError}</div>}
             <form onSubmit={saveBranch} className="form-grid">
               <div className="form-field">
                 <label>Branch Name *</label>
@@ -1349,7 +1169,7 @@ export default function MasterSettingsPage({ initialTab = 'branches' }) {
                   className="input"
                   required
                   value={branchForm.name}
-                  onChange={(e) => setBranchForm({ ...branchForm, name: e.target.value })}
+                  onChange={(e) => setBranchForm((prev) => ({ ...prev, name: e.target.value }))}
                   placeholder="e.g. Chennai Main Branch"
                 />
               </div>
@@ -1362,10 +1182,10 @@ export default function MasterSettingsPage({ initialTab = 'branches' }) {
                   style={{ textTransform: 'uppercase', fontFamily: 'Consolas, monospace', fontWeight: 700 }}
                   value={branchForm.order_prefix}
                   onChange={(e) =>
-                    setBranchForm({
-                      ...branchForm,
+                    setBranchForm((prev) => ({
+                      ...prev,
                       order_prefix: e.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, ''),
-                    })
+                    }))
                   }
                   placeholder="e.g. CHN, MDU, SUW"
                 />
@@ -1381,10 +1201,10 @@ export default function MasterSettingsPage({ initialTab = 'branches' }) {
                   style={{ textTransform: 'uppercase', fontFamily: 'Consolas, monospace' }}
                   value={branchForm.branch_code}
                   onChange={(e) =>
-                    setBranchForm({
-                      ...branchForm,
+                    setBranchForm((prev) => ({
+                      ...prev,
                       branch_code: e.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, ''),
-                    })
+                    }))
                   }
                   placeholder="e.g. BR-01, CHN-NORTH"
                 />
@@ -1394,7 +1214,7 @@ export default function MasterSettingsPage({ initialTab = 'branches' }) {
                 <input
                   className="input"
                   value={branchForm.city}
-                  onChange={(e) => setBranchForm({ ...branchForm, city: e.target.value })}
+                  onChange={(e) => setBranchForm((prev) => ({ ...prev, city: e.target.value }))}
                   placeholder="e.g. Chennai, Madurai, Coimbatore"
                 />
               </div>
@@ -1403,7 +1223,7 @@ export default function MasterSettingsPage({ initialTab = 'branches' }) {
                 <input
                   className="input"
                   value={branchForm.manager_name}
-                  onChange={(e) => setBranchForm({ ...branchForm, manager_name: e.target.value })}
+                  onChange={(e) => setBranchForm((prev) => ({ ...prev, manager_name: e.target.value }))}
                   placeholder="Manager or contact person name"
                 />
               </div>
@@ -1412,7 +1232,7 @@ export default function MasterSettingsPage({ initialTab = 'branches' }) {
                 <input
                   className="input"
                   value={branchForm.phone}
-                  onChange={(e) => setBranchForm({ ...branchForm, phone: e.target.value })}
+                  onChange={(e) => setBranchForm((prev) => ({ ...prev, phone: e.target.value }))}
                   placeholder="Branch contact number"
                 />
               </div>
@@ -1422,7 +1242,7 @@ export default function MasterSettingsPage({ initialTab = 'branches' }) {
                   className="input"
                   type="email"
                   value={branchForm.email}
-                  onChange={(e) => setBranchForm({ ...branchForm, email: e.target.value })}
+                  onChange={(e) => setBranchForm((prev) => ({ ...prev, email: e.target.value }))}
                   placeholder="branch@woodcraft.in"
                 />
               </div>
@@ -1433,7 +1253,7 @@ export default function MasterSettingsPage({ initialTab = 'branches' }) {
                   type="number"
                   min={0}
                   value={branchForm.sort_order}
-                  onChange={(e) => setBranchForm({ ...branchForm, sort_order: e.target.value })}
+                  onChange={(e) => setBranchForm((prev) => ({ ...prev, sort_order: e.target.value }))}
                 />
               </div>
               <div className="form-field full">
@@ -1441,7 +1261,7 @@ export default function MasterSettingsPage({ initialTab = 'branches' }) {
                 <input
                   className="input"
                   value={branchForm.address}
-                  onChange={(e) => setBranchForm({ ...branchForm, address: e.target.value })}
+                  onChange={(e) => setBranchForm((prev) => ({ ...prev, address: e.target.value }))}
                   placeholder="Full branch street address"
                 />
               </div>
@@ -1450,7 +1270,7 @@ export default function MasterSettingsPage({ initialTab = 'branches' }) {
                   <input
                     type="checkbox"
                     checked={branchForm.is_active}
-                    onChange={(e) => setBranchForm({ ...branchForm, is_active: e.target.checked })}
+                    onChange={(e) => setBranchForm((prev) => ({ ...prev, is_active: e.target.checked }))}
                   />
                   Active (selectable in Sales App Order Form)
                 </label>
@@ -1478,6 +1298,7 @@ export default function MasterSettingsPage({ initialTab = 'branches' }) {
                 Close
               </button>
             </div>
+            {modalError && <div className="alert-error">{modalError}</div>}
             <form onSubmit={addCustomField} className="form-grid">
               <div className="form-field full">
                 <label>Field Label (shown on Sales Order Form) *</label>

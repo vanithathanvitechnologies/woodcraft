@@ -91,8 +91,15 @@ export default function OrdersPage() {
 
   async function loadBranches() {
     try {
-      const data = await apiRequest('/branches?include_inactive=true');
-      setBranches(data.branches || []);
+      let data = await apiRequest('/branches?include_inactive=true').catch(async (err) => {
+        if (String(err?.message || '').toLowerCase().includes('route not found')) {
+          return await apiRequest('/orders/branches?include_inactive=true');
+        }
+        throw err;
+      });
+      if (Array.isArray(data?.branches)) {
+        setBranches(data.branches);
+      }
     } catch {
       // Ignore if unavailable on older backend
     }
@@ -185,7 +192,7 @@ export default function OrdersPage() {
         payload.branch_id = Number(repBranchId);
       }
       const res = await apiRequest(`/orders/${selectedOrder.id}/report-details`, {
-        method: 'PATCH',
+        method: 'POST',
         body: JSON.stringify(payload),
       });
       if (res?.order) {
@@ -207,7 +214,7 @@ export default function OrdersPage() {
     setAssignMsg('');
     try {
       await apiRequest(`/production/jobs/${selectedOrder.id}/assign`, {
-        method: 'PATCH',
+        method: 'POST',
         body: JSON.stringify({
           assigned_production_user_id: assignUserId ? Number(assignUserId) : null,
           production_place: assignPlace.trim(),
@@ -404,7 +411,7 @@ export default function OrdersPage() {
     setError('');
     try {
       const res = await apiRequest(`/orders/${orderId}/delivery`, {
-        method: 'PATCH',
+        method: 'POST',
         body: JSON.stringify({
           delivery_status: statusVal,
           delivered_qty: Number(qtyVal) || 0,
@@ -423,6 +430,34 @@ export default function OrdersPage() {
       setError(err.message || 'Failed to update delivery status');
     } finally {
       setDeliverySaving(false);
+    }
+  }
+
+  async function handleDeleteOrder(o) {
+    if (!window.confirm(`Permanently delete order "${o.job_id}" (${o.customer_name || 'Customer'})? This cannot be undone.`)) {
+      return;
+    }
+    setError('');
+    setBulkSuccess('');
+    try {
+      try {
+        await apiRequest(`/orders/${o.id}/delete`, { method: 'POST', body: '{}' });
+      } catch (err) {
+        const msg = String(err?.message || '').toLowerCase();
+        if (msg.includes('endpoint not found') || msg.includes('404') || msg.includes('405')) {
+          await apiRequest(`/orders/${o.id}`, { method: 'DELETE' });
+        } else {
+          throw err;
+        }
+      }
+      setBulkSuccess(`Deleted order "${o.job_id}".`);
+      setSelectedIds((prev) => prev.filter((id) => id !== o.id));
+      if (selectedOrder && selectedOrder.id === o.id) {
+        setSelectedOrder(null);
+      }
+      await loadOrders();
+    } catch (err) {
+      setError(err.message || 'Failed to delete order');
     }
   }
 
@@ -1577,6 +1612,13 @@ export default function OrdersPage() {
                             onClick={() => openOrderDetail(o.id, 'specs')}
                           >
                             View
+                          </button>
+                          <button
+                            className="btn btn-danger btn-sm"
+                            onClick={() => handleDeleteOrder(o)}
+                            title="Delete order"
+                          >
+                            Delete
                           </button>
                         </div>
                       </td>

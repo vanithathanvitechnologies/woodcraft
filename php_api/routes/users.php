@@ -27,7 +27,13 @@ function handleUsersRoutes(string $method, array $segments): void {
         $sql .= ' ORDER BY created_at DESC';
         $stmt = $pdo->prepare($sql);
         $stmt->execute($params);
-        jsonResponse(['success' => true, 'users' => $stmt->fetchAll()]);
+        $rows = $stmt->fetchAll();
+        foreach ($rows as &$r) {
+            $r['id'] = (int)$r['id'];
+            $r['is_active'] = (int)$r['is_active'];
+        }
+        unset($r);
+        jsonResponse(['success' => true, 'users' => $rows]);
     }
 
     $authUser = requireRoles(['admin', 'owner']);
@@ -40,8 +46,8 @@ function handleUsersRoutes(string $method, array $segments): void {
         $password = (string)($body['password'] ?? '');
         $role = (string)($body['role'] ?? '');
 
-        if (!$name || !$email || !$password || !in_array($role, ['admin', 'owner', 'sales', 'production'], true)) {
-            jsonResponse(['success' => false, 'message' => 'Name, email, password, and valid role are required'], 400);
+        if (!$name || !$email || strlen(trim($password)) < 4 || !in_array($role, ['admin', 'owner', 'sales', 'production'], true)) {
+            jsonResponse(['success' => false, 'message' => 'Name, email, password (min 4 chars), and valid role are required'], 400);
         }
 
         $chk = $pdo->prepare('SELECT id FROM users WHERE email = ?');
@@ -50,40 +56,100 @@ function handleUsersRoutes(string $method, array $segments): void {
             jsonResponse(['success' => false, 'message' => 'A user with this email already exists'], 409);
         }
 
-        $hash = password_hash($password, PASSWORD_BCRYPT);
+        $hash = password_hash(trim($password), PASSWORD_BCRYPT);
         $ins = $pdo->prepare('INSERT INTO users (name, email, phone, password_hash, role, is_active) VALUES (?, ?, ?, ?, ?, 1)');
         $ins->execute([$name, $email, $phone, $hash, $role]);
         $newId = (int)$pdo->lastInsertId();
 
         $get = $pdo->prepare('SELECT id, name, email, phone, role, is_active, created_at FROM users WHERE id = ?');
         $get->execute([$newId]);
-        jsonResponse(['success' => true, 'user' => $get->fetch()], 201);
+        $created = $get->fetch();
+        if ($created) {
+            $created['id'] = (int)$created['id'];
+            $created['is_active'] = (int)$created['is_active'];
+        }
+        jsonResponse(['success' => true, 'user' => $created], 201);
     }
 
-    if ($method === 'PUT' && $id !== null) {
+    if (
+        ($method === 'DELETE' && $id !== null) ||
+        ($method === 'POST' && $id !== null && ($segments[1] ?? '') === 'delete')
+    ) {
+        if ($id === (int)$authUser['id']) {
+            jsonResponse(['success' => false, 'message' => 'Cannot delete your own account'], 400);
+        }
+        $curStmt = $pdo->prepare('SELECT id, role FROM users WHERE id = ? LIMIT 1');
+        $curStmt->execute([$id]);
+        $target = $curStmt->fetch();
+        if (!$target) {
+            jsonResponse(['success' => false, 'message' => 'Staff account not found'], 404);
+        }
+        if (($target['role'] ?? '') === 'admin') {
+            $adminCnt = (int)$pdo->query("SELECT COUNT(*) FROM users WHERE role = 'admin' AND is_active = 1")->fetchColumn();
+            if ($adminCnt <= 1) {
+                jsonResponse(['success' => false, 'message' => 'Cannot delete the last active Admin account'], 400);
+            }
+        }
+        $pdo->prepare('DELETE FROM users WHERE id = ?')->execute([$id]);
+        jsonResponse(['success' => true, 'message' => 'User deleted']);
+    }
+
+    if (in_array($method, ['PUT', 'POST', 'PATCH'], true) && $id !== null && (($segments[1] ?? '') === '' || ($segments[1] ?? '') === 'update')) {
+        $curStmt = $pdo->prepare('SELECT * FROM users WHERE id = ? LIMIT 1');
+        $curStmt->execute([$id]);
+        $current = $curStmt->fetch();
+        if (!$current) {
+            jsonResponse(['success' => false, 'message' => 'Staff account not found'], 404);
+        }
+
         $body = getJsonBody();
         $fields = [];
         $params = [];
 
-        if (isset($body['name'])) {
+        if (array_key_exists('name', $body)) {
+            $trimmedName = trim((string)$body['name']);
+            if ($trimmedName === '') {
+                jsonResponse(['success' => false, 'message' => 'Staff name cannot be empty'], 400);
+            }
             $fields[] = 'name = ?';
-            $params[] = trim((string)$body['name']);
+            $params[] = $trimmedName;
+        }
+        if (array_key_exists('email', $body) && trim((string)$body['email']) !== '') {
+            $newEmail = strtolower(trim((string)$body['email']));
+            if (!filter_var($newEmail, FILTER_VALIDATE_EMAIL)) {
+                jsonResponse(['success' => false, 'message' => 'Invalid email format'], 400);
+            }
+            $dup = $pdo->prepare('SELECT id FROM users WHERE email = ? AND id <> ? LIMIT 1');
+            $dup->execute([$newEmail, $id]);
+            if ($dup->fetch()) {
+                jsonResponse(['success' => false, 'message' => 'Another staff account already uses this email'], 409);
+            }
+            $fields[] = 'email = ?';
+            $params[] = $newEmail;
         }
         if (array_key_exists('phone', $body)) {
             $fields[] = 'phone = ?';
-            $params[] = $body['phone'];
+            $params[] = $body['phone'] !== null ? trim((string)$body['phone']) : null;
         }
         if (isset($body['role']) && in_array($body['role'], ['admin', 'owner', 'sales', 'production'], true)) {
             $fields[] = 'role = ?';
             $params[] = $body['role'];
         }
         if (array_key_exists('is_active', $body)) {
+            $nextActive = !empty($body['is_active']) ? 1 : 0;
+            if ($id === (int)$authUser['id'] && $nextActive === 0) {
+                jsonResponse(['success' => false, 'message' => 'Cannot disable your own active account'], 400);
+            }
             $fields[] = 'is_active = ?';
-            $params[] = $body['is_active'] ? 1 : 0;
+            $params[] = $nextActive;
         }
-        if (!empty($body['password']) && strlen(trim((string)$body['password'])) >= 4) {
+        if (array_key_exists('password', $body) && trim((string)$body['password']) !== '') {
+            $newPwd = trim((string)$body['password']);
+            if (strlen($newPwd) < 4) {
+                jsonResponse(['success' => false, 'message' => 'Password must be at least 4 characters'], 400);
+            }
             $fields[] = 'password_hash = ?';
-            $params[] = password_hash(trim((string)$body['password']), PASSWORD_BCRYPT);
+            $params[] = password_hash($newPwd, PASSWORD_BCRYPT);
         }
 
         if (!$fields) jsonResponse(['success' => false, 'message' => 'No fields to update'], 400);
@@ -92,15 +158,12 @@ function handleUsersRoutes(string $method, array $segments): void {
 
         $get = $pdo->prepare('SELECT id, name, email, phone, role, is_active, created_at FROM users WHERE id = ?');
         $get->execute([$id]);
-        jsonResponse(['success' => true, 'user' => $get->fetch()]);
-    }
-
-    if ($method === 'DELETE' && $id !== null) {
-        if ($id === (int)$authUser['id']) {
-            jsonResponse(['success' => false, 'message' => 'Cannot delete your own account'], 400);
+        $updated = $get->fetch();
+        if ($updated) {
+            $updated['id'] = (int)$updated['id'];
+            $updated['is_active'] = (int)$updated['is_active'];
         }
-        $pdo->prepare('DELETE FROM users WHERE id = ?')->execute([$id]);
-        jsonResponse(['success' => true, 'message' => 'User deleted']);
+        jsonResponse(['success' => true, 'user' => $updated]);
     }
 
     jsonResponse(['success' => false, 'message' => 'Users endpoint not found'], 404);

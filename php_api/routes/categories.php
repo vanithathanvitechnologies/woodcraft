@@ -148,11 +148,46 @@ function handleCategoriesRoutes(string $method, array $segments): void {
         ');
         $get->execute([$newId]);
         $cat = $get->fetch();
+        if ($cat) {
+            $cat['id'] = (int)$cat['id'];
+            $cat['is_active'] = (int)$cat['is_active'];
+            $cat['sort_order'] = (int)$cat['sort_order'];
+            $cat['design_count'] = (int)$cat['design_count'];
+            $cat['total_design_count'] = (int)$cat['total_design_count'];
+        }
         jsonResponse(['success' => true, 'category' => $cat], 201);
     }
 
-    // PUT /api/categories/:id (Admin / Owner only)
-    if ($method === 'PUT' && $id !== null) {
+    // DELETE /api/categories/:id or POST /api/categories/:id/delete (Admin / Owner only)
+    if (
+        ($method === 'DELETE' && $id !== null) ||
+        ($method === 'POST' && $id !== null && ($segments[1] ?? '') === 'delete')
+    ) {
+        requireRoles(['admin', 'owner']);
+
+        $curStmt = $pdo->prepare('SELECT * FROM wooden_categories WHERE id = ?');
+        $curStmt->execute([$id]);
+        $current = $curStmt->fetch();
+        if (!$current) {
+            jsonResponse(['success' => false, 'message' => 'Wooden category not found'], 404);
+        }
+
+        $cntStmt = $pdo->prepare('SELECT COUNT(*) FROM design_catalog WHERE LOWER(TRIM(category)) = LOWER(TRIM(?)) AND is_archived = 0');
+        $cntStmt->execute([$current['name']]);
+        $activeDesigns = (int)$cntStmt->fetchColumn();
+        if ($activeDesigns > 0) {
+            jsonResponse([
+                'success' => false,
+                'message' => "Cannot delete \"{$current['name']}\" because {$activeDesigns} active catalog design(s) use it. Move or archive those designs first, or disable this category.",
+            ], 400);
+        }
+
+        $pdo->prepare('DELETE FROM wooden_categories WHERE id = ?')->execute([$id]);
+        jsonResponse(['success' => true, 'message' => 'Wooden category deleted']);
+    }
+
+    // PUT / POST / PATCH /api/categories/:id (Admin / Owner only)
+    if (in_array($method, ['PUT', 'POST', 'PATCH'], true) && $id !== null && (($segments[1] ?? '') === '' || ($segments[1] ?? '') === 'update')) {
         requireRoles(['admin', 'owner']);
         $body = getJsonBody();
 
@@ -219,32 +254,15 @@ function handleCategoriesRoutes(string $method, array $segments): void {
             FROM wooden_categories wc WHERE wc.id = ?
         ');
         $get->execute([$id]);
-        jsonResponse(['success' => true, 'category' => $get->fetch()]);
-    }
-
-    // DELETE /api/categories/:id (Admin / Owner only)
-    if ($method === 'DELETE' && $id !== null) {
-        requireRoles(['admin', 'owner']);
-
-        $curStmt = $pdo->prepare('SELECT * FROM wooden_categories WHERE id = ?');
-        $curStmt->execute([$id]);
-        $current = $curStmt->fetch();
-        if (!$current) {
-            jsonResponse(['success' => false, 'message' => 'Wooden category not found'], 404);
+        $cat = $get->fetch();
+        if ($cat) {
+            $cat['id'] = (int)$cat['id'];
+            $cat['is_active'] = (int)$cat['is_active'];
+            $cat['sort_order'] = (int)$cat['sort_order'];
+            $cat['design_count'] = (int)$cat['design_count'];
+            $cat['total_design_count'] = (int)$cat['total_design_count'];
         }
-
-        $cntStmt = $pdo->prepare('SELECT COUNT(*) FROM design_catalog WHERE LOWER(TRIM(category)) = LOWER(TRIM(?)) AND is_archived = 0');
-        $cntStmt->execute([$current['name']]);
-        $activeDesigns = (int)$cntStmt->fetchColumn();
-        if ($activeDesigns > 0) {
-            jsonResponse([
-                'success' => false,
-                'message' => "Cannot delete \"{$current['name']}\" because {$activeDesigns} active catalog design(s) use it. Move or archive those designs first, or disable this category.",
-            ], 400);
-        }
-
-        $pdo->prepare('DELETE FROM wooden_categories WHERE id = ?')->execute([$id]);
-        jsonResponse(['success' => true, 'message' => 'Wooden category deleted']);
+        jsonResponse(['success' => true, 'category' => $cat]);
     }
 
     jsonResponse(['success' => false, 'message' => 'Categories endpoint not found'], 404);

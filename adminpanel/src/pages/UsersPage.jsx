@@ -15,6 +15,8 @@ export default function UsersPage() {
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [modalError, setModalError] = useState('');
+  const [successMsg, setSuccessMsg] = useState('');
   const [showModal, setShowModal] = useState(false);
   const [editingUser, setEditingUser] = useState(null);
   const [form, setForm] = useState(EMPTY_FORM);
@@ -43,59 +45,117 @@ export default function UsersPage() {
   function openCreate() {
     setEditingUser(null);
     setForm(EMPTY_FORM);
+    setModalError('');
+    setError('');
     setShowModal(true);
   }
 
   function openEdit(u) {
     setEditingUser(u);
     setForm({
-      name: u.name,
-      email: u.email,
+      name: u.name || '',
+      email: u.email || '',
       phone: u.phone || '',
       password: '',
-      role: u.role,
+      role: u.role || 'sales',
     });
+    setModalError('');
+    setError('');
     setShowModal(true);
+  }
+
+  async function updateUserApi(id, payload) {
+    try {
+      return await apiRequest(`/users/${id}`, {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+    } catch (err) {
+      const msg = String(err?.message || '').toLowerCase();
+      if (msg.includes('endpoint not found') || msg.includes('405')) {
+        return await apiRequest(`/users/${id}`, {
+          method: 'PUT',
+          body: JSON.stringify(payload),
+        });
+      }
+      throw err;
+    }
+  }
+
+  async function deleteUserApi(id) {
+    try {
+      return await apiRequest(`/users/${id}/delete`, {
+        method: 'POST',
+        body: '{}',
+      });
+    } catch (err) {
+      const msg = String(err?.message || '').toLowerCase();
+      if (msg.includes('endpoint not found') || msg.includes('404') || msg.includes('405')) {
+        return await apiRequest(`/users/${id}`, { method: 'DELETE' });
+      }
+      throw err;
+    }
   }
 
   async function handleSave(e) {
     e.preventDefault();
+    if (!form.name.trim()) {
+      setModalError('Full name is required.');
+      return;
+    }
+    if (!editingUser && form.password.trim().length < 4) {
+      setModalError('Password must be at least 4 characters.');
+      return;
+    }
+    if (editingUser && form.password.trim() && form.password.trim().length < 4) {
+      setModalError('New password must be at least 4 characters.');
+      return;
+    }
     setSaving(true);
+    setModalError('');
     setError('');
+    setSuccessMsg('');
     try {
       if (editingUser) {
         const payload = {
-          name: form.name,
-          phone: form.phone,
+          name: form.name.trim(),
+          email: form.email.trim(),
+          phone: form.phone.trim(),
           role: form.role,
         };
         if (form.password.trim()) payload.password = form.password.trim();
-        await apiRequest(`/users/${editingUser.id}`, {
-          method: 'PUT',
-          body: JSON.stringify(payload),
-        });
+        await updateUserApi(editingUser.id, payload);
+        setSuccessMsg(`Updated staff account "${payload.name}".`);
       } else {
         await apiRequest('/users', {
           method: 'POST',
-          body: JSON.stringify(form),
+          body: JSON.stringify({
+            name: form.name.trim(),
+            email: form.email.trim(),
+            phone: form.phone.trim(),
+            password: form.password.trim(),
+            role: form.role,
+          }),
         });
+        setSuccessMsg(`Created staff account "${form.name.trim()}".`);
       }
       setShowModal(false);
-      loadUsers();
+      await loadUsers();
     } catch (err) {
-      setError(err.message);
+      setModalError(err.message);
     } finally {
       setSaving(false);
     }
   }
 
   async function toggleActive(u) {
+    setError('');
+    setSuccessMsg('');
     try {
-      await apiRequest(`/users/${u.id}`, {
-        method: 'PUT',
-        body: JSON.stringify({ is_active: !u.is_active }),
-      });
-      loadUsers();
+      const nextActive = !Boolean(Number(u.is_active));
+      await updateUserApi(u.id, { is_active: nextActive });
+      setSuccessMsg(`Account "${u.name}" is now ${nextActive ? 'Active' : 'Disabled'}.`);
+      await loadUsers();
     } catch (err) {
       setError(err.message);
     }
@@ -103,9 +163,12 @@ export default function UsersPage() {
 
   async function deleteUser(u) {
     if (!window.confirm(`Delete login access for ${u.name}?`)) return;
+    setError('');
+    setSuccessMsg('');
     try {
-      await apiRequest(`/users/${u.id}`, { method: 'DELETE' });
-      loadUsers();
+      await deleteUserApi(u.id);
+      setSuccessMsg(`Deleted staff account "${u.name}".`);
+      await loadUsers();
     } catch (err) {
       setError(err.message);
     }
@@ -115,13 +178,14 @@ export default function UsersPage() {
     <div>
       <div className="page-header">
         <div>
-          <h2>Staff & Role Access Management</h2>
+          <h2>Staff &amp; Role Access Management</h2>
           <p>Create and manage login credentials for Admin, Owner, Sales Team, and Production Team</p>
         </div>
         <button className="btn btn-primary" onClick={openCreate}>+ Create Staff Access</button>
       </div>
 
       {error && <div className="alert-error">{error}</div>}
+      {successMsg && <div className="alert-success">{successMsg}</div>}
 
       <div className="card">
         <div className="toolbar">
@@ -162,27 +226,30 @@ export default function UsersPage() {
               ) : users.length === 0 ? (
                 <tr><td colSpan={7}>No staff accounts found.</td></tr>
               ) : (
-                users.map((u) => (
-                  <tr key={u.id}>
-                    <td style={{ fontWeight: 600 }}>{u.name}</td>
-                    <td>{u.email}</td>
-                    <td>{u.phone || '—'}</td>
-                    <td><span className={`badge badge-${u.role}`}>{u.role}</span></td>
-                    <td>
-                      <span className={`badge ${u.is_active ? 'badge-active' : 'badge-inactive'}`}>
-                        {u.is_active ? 'Active' : 'Disabled'}
-                      </span>
-                    </td>
-                    <td>{String(u.created_at || '').slice(0, 10)}</td>
-                    <td style={{ display: 'flex', gap: 6 }}>
-                      <button className="btn btn-outline btn-sm" onClick={() => openEdit(u)}>Edit</button>
-                      <button className="btn btn-outline btn-sm" onClick={() => toggleActive(u)}>
-                        {u.is_active ? 'Disable' : 'Enable'}
-                      </button>
-                      <button className="btn btn-danger btn-sm" onClick={() => deleteUser(u)}>Delete</button>
-                    </td>
-                  </tr>
-                ))
+                users.map((u) => {
+                  const isActive = Boolean(Number(u.is_active));
+                  return (
+                    <tr key={u.id}>
+                      <td style={{ fontWeight: 600 }}>{u.name}</td>
+                      <td>{u.email}</td>
+                      <td>{u.phone || '—'}</td>
+                      <td><span className={`badge badge-${u.role}`}>{u.role}</span></td>
+                      <td>
+                        <span className={`badge ${isActive ? 'badge-active' : 'badge-inactive'}`}>
+                          {isActive ? 'Active' : 'Disabled'}
+                        </span>
+                      </td>
+                      <td>{String(u.created_at || '').slice(0, 10)}</td>
+                      <td style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                        <button type="button" className="btn btn-outline btn-sm" onClick={() => openEdit(u)}>Edit</button>
+                        <button type="button" className="btn btn-outline btn-sm" onClick={() => toggleActive(u)}>
+                          {isActive ? 'Disable' : 'Enable'}
+                        </button>
+                        <button type="button" className="btn btn-danger btn-sm" onClick={() => deleteUser(u)}>Delete</button>
+                      </td>
+                    </tr>
+                  );
+                })
               )}
             </tbody>
           </table>
@@ -196,6 +263,7 @@ export default function UsersPage() {
               <h3>{editingUser ? 'Edit Staff Access' : 'Create Staff Login Access'}</h3>
               <button className="btn btn-outline btn-sm" onClick={() => setShowModal(false)}>Close</button>
             </div>
+            {modalError && <div className="alert-error">{modalError}</div>}
             <form onSubmit={handleSave} className="form-grid">
               <div className="form-field">
                 <label>Full Name *</label>
@@ -203,7 +271,7 @@ export default function UsersPage() {
                   className="input"
                   required
                   value={form.name}
-                  onChange={(e) => setForm({ ...form, name: e.target.value })}
+                  onChange={(e) => setForm((prev) => ({ ...prev, name: e.target.value }))}
                   placeholder="e.g. Suresh Sales"
                 />
               </div>
@@ -212,7 +280,7 @@ export default function UsersPage() {
                 <select
                   className="select"
                   value={form.role}
-                  onChange={(e) => setForm({ ...form, role: e.target.value })}
+                  onChange={(e) => setForm((prev) => ({ ...prev, role: e.target.value }))}
                 >
                   <option value="admin">Admin (Admin Panel)</option>
                   <option value="owner">Owner (Staff App + Admin)</option>
@@ -226,9 +294,8 @@ export default function UsersPage() {
                   className="input"
                   type="email"
                   required
-                  disabled={Boolean(editingUser)}
                   value={form.email}
-                  onChange={(e) => setForm({ ...form, email: e.target.value })}
+                  onChange={(e) => setForm((prev) => ({ ...prev, email: e.target.value }))}
                   placeholder="Enter staff email"
                 />
               </div>
@@ -237,7 +304,7 @@ export default function UsersPage() {
                 <input
                   className="input"
                   value={form.phone}
-                  onChange={(e) => setForm({ ...form, phone: e.target.value })}
+                  onChange={(e) => setForm((prev) => ({ ...prev, phone: e.target.value }))}
                   placeholder="76039 70435"
                 />
               </div>
@@ -247,8 +314,9 @@ export default function UsersPage() {
                   className="input"
                   type="password"
                   required={!editingUser}
+                  minLength={4}
                   value={form.password}
-                  onChange={(e) => setForm({ ...form, password: e.target.value })}
+                  onChange={(e) => setForm((prev) => ({ ...prev, password: e.target.value }))}
                   placeholder="Minimum 4 characters"
                 />
               </div>

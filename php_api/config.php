@@ -1,11 +1,11 @@
 <?php
 // cPanel MySQL Database Configuration
 // Update these 4 values with your cPanel MySQL database details
-define('DB_HOST', 'localhost');
-define('DB_PORT', '3306');
-define('DB_NAME', 'wooden_door_db');
-define('DB_USER', 'root');
-define('DB_PASS', '');
+if (!defined('DB_HOST')) define('DB_HOST', 'localhost');
+if (!defined('DB_PORT')) define('DB_PORT', '3306');
+if (!defined('DB_NAME')) define('DB_NAME', 'wooden_door_db');
+if (!defined('DB_USER')) define('DB_USER', 'root');
+if (!defined('DB_PASS')) define('DB_PASS', '');
 
 // JWT Security Secret (change to a random string in production)
 define('JWT_SECRET', 'wooden_door_super_secret_jwt_key_2026');

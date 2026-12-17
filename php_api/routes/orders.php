@@ -1381,8 +1381,26 @@ function handleOrdersRoutes(string $method, array $segments): void {
         }
     }
 
-    // PUT /api/orders/:id
-    if ($method === 'PUT' && $id !== null && !isset($segments[1])) {
+    // DELETE /api/orders/:id or POST /api/orders/:id/delete (Admin / Owner ONLY)
+    if (
+        ($method === 'DELETE' && $id !== null && !isset($segments[1])) ||
+        ($method === 'POST' && $id !== null && ($segments[1] ?? '') === 'delete')
+    ) {
+        if (!in_array((string)($authUser['role'] ?? ''), ['admin', 'owner'], true)) {
+            jsonResponse(['success' => false, 'message' => 'Only Admin or Owner can delete orders'], 403);
+        }
+        $chk = $pdo->prepare('SELECT id, job_id FROM orders WHERE id = ? LIMIT 1');
+        $chk->execute([$id]);
+        $existing = $chk->fetch();
+        if (!$existing) {
+            jsonResponse(['success' => false, 'message' => 'Order not found'], 404);
+        }
+        $pdo->prepare('DELETE FROM orders WHERE id = ?')->execute([$id]);
+        jsonResponse(['success' => true, 'message' => 'Order ' . ($existing['job_id'] ?? ('#' . $id)) . ' deleted']);
+    }
+
+    // PUT or POST /api/orders/:id
+    if (in_array($method, ['PUT', 'POST', 'PATCH'], true) && $id !== null && !isset($segments[1])) {
         assertSalesOrderAccessPhp($pdo, $authUser, $id);
         $body = getJsonBody();
         $fields = [];

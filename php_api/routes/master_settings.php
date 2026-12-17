@@ -618,10 +618,43 @@ function handleBranchesRoutes(string $method, array $segments): void {
 
         $get = $pdo->prepare('SELECT b.*, 0 AS order_count FROM branches b WHERE b.id = ?');
         $get->execute([$newId]);
-        jsonResponse(['success' => true, 'branch' => $get->fetch()], 201);
+        $created = $get->fetch();
+        if ($created) {
+            $created['id'] = (int)$created['id'];
+            $created['is_active'] = (int)$created['is_active'];
+            $created['sort_order'] = (int)$created['sort_order'];
+            $created['order_count'] = (int)$created['order_count'];
+        }
+        jsonResponse(['success' => true, 'branch' => $created], 201);
     }
 
-    if ($method === 'PUT' && $id !== null) {
+    if (
+        ($method === 'DELETE' && $id !== null) ||
+        ($method === 'POST' && $id !== null && ($segments[1] ?? '') === 'delete')
+    ) {
+        $totalBranches = (int)$pdo->query('SELECT COUNT(*) FROM branches')->fetchColumn();
+        if ($totalBranches <= 1) {
+            jsonResponse(['success' => false, 'message' => 'At least one branch must remain configured'], 400);
+        }
+        $curStmt = $pdo->prepare('SELECT id FROM branches WHERE id = ? LIMIT 1');
+        $curStmt->execute([$id]);
+        if (!$curStmt->fetch()) {
+            jsonResponse(['success' => false, 'message' => 'Branch not found'], 404);
+        }
+        $ordCntStmt = $pdo->prepare('SELECT COUNT(*) FROM orders WHERE branch_id = ?');
+        $ordCntStmt->execute([$id]);
+        $used = (int)$ordCntStmt->fetchColumn();
+        if ($used > 0) {
+            jsonResponse([
+                'success' => false,
+                'message' => "Cannot delete this branch because $used order(s) reference it. Disable it instead.",
+            ], 400);
+        }
+        $pdo->prepare('DELETE FROM branches WHERE id = ?')->execute([$id]);
+        jsonResponse(['success' => true, 'message' => 'Branch deleted']);
+    }
+
+    if (in_array($method, ['PUT', 'POST', 'PATCH'], true) && $id !== null && (($segments[1] ?? '') === '' || ($segments[1] ?? '') === 'update')) {
         $body = getJsonBody();
         $curStmt = $pdo->prepare('SELECT * FROM branches WHERE id = ? LIMIT 1');
         $curStmt->execute([$id]);
@@ -712,25 +745,14 @@ function handleBranchesRoutes(string $method, array $segments): void {
 
         $get = $pdo->prepare('SELECT b.*, (SELECT COUNT(*) FROM orders o WHERE o.branch_id = b.id) AS order_count FROM branches b WHERE b.id = ?');
         $get->execute([$id]);
-        jsonResponse(['success' => true, 'branch' => $get->fetch()]);
-    }
-
-    if ($method === 'DELETE' && $id !== null) {
-        $totalBranches = (int)$pdo->query('SELECT COUNT(*) FROM branches')->fetchColumn();
-        if ($totalBranches <= 1) {
-            jsonResponse(['success' => false, 'message' => 'At least one branch must remain configured'], 400);
+        $updated = $get->fetch();
+        if ($updated) {
+            $updated['id'] = (int)$updated['id'];
+            $updated['is_active'] = (int)$updated['is_active'];
+            $updated['sort_order'] = (int)$updated['sort_order'];
+            $updated['order_count'] = (int)$updated['order_count'];
         }
-        $ordCntStmt = $pdo->prepare('SELECT COUNT(*) FROM orders WHERE branch_id = ?');
-        $ordCntStmt->execute([$id]);
-        $used = (int)$ordCntStmt->fetchColumn();
-        if ($used > 0) {
-            jsonResponse([
-                'success' => false,
-                'message' => "Cannot delete this branch because $used order(s) reference it. Disable it instead.",
-            ], 400);
-        }
-        $pdo->prepare('DELETE FROM branches WHERE id = ?')->execute([$id]);
-        jsonResponse(['success' => true, 'message' => 'Branch deleted']);
+        jsonResponse(['success' => true, 'branch' => $updated]);
     }
 
     jsonResponse(['success' => false, 'message' => 'Branches endpoint not found'], 404);

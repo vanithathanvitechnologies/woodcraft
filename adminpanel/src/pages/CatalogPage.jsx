@@ -39,6 +39,7 @@ export default function CatalogPage() {
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [modalError, setModalError] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
 
   // Upload / Edit modal state + Compression
@@ -89,7 +90,8 @@ export default function CatalogPage() {
     try {
       const [catRes, msRes] = await Promise.all([
         apiRequest('/categories?include_inactive=true'),
-        apiRequest('/master-settings').catch(() => null),
+        apiRequest('/master-settings')
+          .catch(() => apiRequest('/orders/master-settings').catch(() => null)),
       ]);
       setCategories(catRes.categories || []);
       const msWoods = msRes?.settings?.select_masters?.wood_species;
@@ -264,6 +266,7 @@ export default function CatalogPage() {
       category: defaultCat,
     });
     setError('');
+    setModalError('');
     setShowModal(true);
   }
 
@@ -283,6 +286,7 @@ export default function CatalogPage() {
     });
     setPreviewUrl(d.image_url ? mediaUrl(d.image_url) : '');
     setError('');
+    setModalError('');
     setShowModal(true);
   }
 
@@ -308,25 +312,42 @@ export default function CatalogPage() {
       setQuickCatName('');
       setShowQuickCat(false);
     } catch (err) {
-      setError(err.message);
+      setModalError(err.message);
     } finally {
       setAddingQuickCat(false);
+    }
+  }
+
+  async function deleteCatalogApi(id, permanent = false) {
+    const qs = permanent ? '?permanent=true' : '';
+    try {
+      return await apiRequest(`/catalog/${id}/delete${qs}`, {
+        method: 'POST',
+        body: JSON.stringify({ permanent }),
+      });
+    } catch (err) {
+      const msg = String(err?.message || '').toLowerCase();
+      if (msg.includes('endpoint not found') || msg.includes('404') || msg.includes('405')) {
+        return await apiRequest(`/catalog/${id}${qs}`, { method: 'DELETE' });
+      }
+      throw err;
     }
   }
 
   async function handleSave(e) {
     e.preventDefault();
     if (!form.title.trim()) {
-      setError('Design title is required.');
+      setModalError('Design title is required.');
       return;
     }
     if (!editing && !selectedFile) {
-      setError('Please select a catalog design photo to upload.');
+      setModalError('Please select a catalog design photo to upload.');
       return;
     }
 
     setSaving(true);
     setError('');
+    setModalError('');
     setSuccessMsg('');
     try {
       if (selectedFile || !editing) {
@@ -357,7 +378,7 @@ export default function CatalogPage() {
         }
       } else {
         await apiRequest(`/catalog/${editing.id}`, {
-          method: 'PUT',
+          method: 'POST',
           body: JSON.stringify({
             title: form.title.trim(),
             category: form.category,
@@ -375,7 +396,7 @@ export default function CatalogPage() {
       clearPreview();
       await loadCatalog();
     } catch (err) {
-      setError(err.message);
+      setModalError(err.message);
     } finally {
       setSaving(false);
     }
@@ -385,7 +406,7 @@ export default function CatalogPage() {
     setError('');
     try {
       await apiRequest(`/catalog/${d.id}`, {
-        method: 'PUT',
+        method: 'POST',
         body: JSON.stringify({ is_trending: !Boolean(Number(d.is_trending)) }),
       });
       await loadCatalog();
@@ -403,12 +424,12 @@ export default function CatalogPage() {
     try {
       if (isArchived) {
         await apiRequest(`/catalog/${d.id}`, {
-          method: 'PUT',
+          method: 'POST',
           body: JSON.stringify({ is_archived: false }),
         });
         setSuccessMsg(`Restored "${d.title}" to active catalog.`);
       } else {
-        await apiRequest(`/catalog/${d.id}`, { method: 'DELETE' });
+        await deleteCatalogApi(d.id, false);
         setSuccessMsg(`Archived "${d.title}".`);
       }
       await loadCatalog();
@@ -422,7 +443,7 @@ export default function CatalogPage() {
     setError('');
     setSuccessMsg('');
     try {
-      await apiRequest(`/catalog/${d.id}?permanent=true`, { method: 'DELETE' });
+      await deleteCatalogApi(d.id, true);
       setSuccessMsg(`Permanently deleted "${d.title}".`);
       await loadCatalog();
     } catch (err) {
@@ -598,6 +619,7 @@ export default function CatalogPage() {
                 Close
               </button>
             </div>
+            {modalError && <div className="alert-error">{modalError}</div>}
 
             <form onSubmit={handleSave} className="form-grid">
               <div className="form-field full">

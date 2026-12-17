@@ -34,7 +34,13 @@ function handleCustomersRoutes(string $method, array $segments): void {
         $sql .= ' GROUP BY c.id ORDER BY c.created_at DESC';
         $stmt = $pdo->prepare($sql);
         $stmt->execute($params);
-        jsonResponse(['success' => true, 'customers' => $stmt->fetchAll()]);
+        $rows = $stmt->fetchAll();
+        foreach ($rows as &$r) {
+            $r['id'] = (int)$r['id'];
+            $r['order_count'] = (int)$r['order_count'];
+        }
+        unset($r);
+        jsonResponse(['success' => true, 'customers' => $rows]);
     }
 
     if ($method === 'POST' && $id === null) {
@@ -65,28 +71,78 @@ function handleCustomersRoutes(string $method, array $segments): void {
         jsonResponse(['success' => true, 'customer' => $get->fetch(), 'existed' => false], 201);
     }
 
-    if ($method === 'PUT' && $id !== null) {
+    if (
+        ($method === 'DELETE' && $id !== null) ||
+        ($method === 'POST' && $id !== null && ($segments[1] ?? '') === 'delete')
+    ) {
+        requireRoles(['admin', 'owner']);
+        $curStmt = $pdo->prepare('SELECT id, name FROM customers WHERE id = ? LIMIT 1');
+        $curStmt->execute([$id]);
+        $current = $curStmt->fetch();
+        if (!$current) {
+            jsonResponse(['success' => false, 'message' => 'Customer not found'], 404);
+        }
+        $cntStmt = $pdo->prepare('SELECT COUNT(*) FROM orders WHERE customer_id = ?');
+        $cntStmt->execute([$id]);
+        $ordCnt = (int)$cntStmt->fetchColumn();
+        if ($ordCnt > 0) {
+            jsonResponse([
+                'success' => false,
+                'message' => "Cannot delete \"{$current['name']}\" because {$ordCnt} order(s) exist for this customer.",
+            ], 400);
+        }
+        $pdo->prepare('DELETE FROM customers WHERE id = ?')->execute([$id]);
+        jsonResponse(['success' => true, 'message' => 'Customer deleted']);
+    }
+
+    if (in_array($method, ['PUT', 'POST', 'PATCH'], true) && $id !== null && (($segments[1] ?? '') === '' || ($segments[1] ?? '') === 'update')) {
+        $curStmt = $pdo->prepare('SELECT * FROM customers WHERE id = ? LIMIT 1');
+        $curStmt->execute([$id]);
+        if (!$curStmt->fetch()) {
+            jsonResponse(['success' => false, 'message' => 'Customer not found'], 404);
+        }
+
         $body = getJsonBody();
         $fields = [];
         $params = [];
-        if (isset($body['name'])) {
+        if (array_key_exists('name', $body)) {
+            $trimmedName = trim((string)$body['name']);
+            if ($trimmedName === '') {
+                jsonResponse(['success' => false, 'message' => 'Customer name cannot be empty'], 400);
+            }
             $fields[] = 'name = ?';
-            $params[] = trim((string)$body['name']);
+            $params[] = $trimmedName;
         }
-        if (!empty($body['mobile'])) {
+        if (array_key_exists('mobile', $body)) {
+            $cleanMob = preg_replace('/\D/', '', (string)$body['mobile']);
+            if (strlen($cleanMob) < 10) {
+                jsonResponse(['success' => false, 'message' => 'Valid 10-digit mobile number is required'], 400);
+            }
+            $dup = $pdo->prepare('SELECT id FROM customers WHERE mobile = ? AND id <> ? LIMIT 1');
+            $dup->execute([$cleanMob, $id]);
+            if ($dup->fetch()) {
+                jsonResponse(['success' => false, 'message' => 'Another customer already uses this mobile number'], 409);
+            }
             $fields[] = 'mobile = ?';
-            $params[] = preg_replace('/\D/', '', (string)$body['mobile']);
+            $params[] = $cleanMob;
         }
         if (array_key_exists('delivery_address', $body)) {
             $fields[] = 'delivery_address = ?';
-            $params[] = $body['delivery_address'];
+            $params[] = trim((string)$body['delivery_address']);
         }
         if (!$fields) jsonResponse(['success' => false, 'message' => 'Nothing to update'], 400);
         $params[] = $id;
         $pdo->prepare('UPDATE customers SET ' . implode(', ', $fields) . ' WHERE id = ?')->execute($params);
-        $get = $pdo->prepare('SELECT * FROM customers WHERE id = ?');
+        $get = $pdo->prepare(
+            'SELECT c.*, (SELECT COUNT(*) FROM orders o WHERE o.customer_id = c.id) AS order_count FROM customers c WHERE c.id = ?'
+        );
         $get->execute([$id]);
-        jsonResponse(['success' => true, 'customer' => $get->fetch()]);
+        $updated = $get->fetch();
+        if ($updated) {
+            $updated['id'] = (int)$updated['id'];
+            $updated['order_count'] = (int)$updated['order_count'];
+        }
+        jsonResponse(['success' => true, 'customer' => $updated]);
     }
 
     jsonResponse(['success' => false, 'message' => 'Customers endpoint not found'], 404);

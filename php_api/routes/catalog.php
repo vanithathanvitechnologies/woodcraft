@@ -231,8 +231,24 @@ function handleCatalogRoutes(string $method, array $segments): void {
         jsonResponse(['success' => true, 'design' => $get->fetch()], 201);
     }
 
+    // DELETE /api/catalog/:id or POST /api/catalog/:id/delete (Admin / Owner ONLY)
+    if (
+        ($method === 'DELETE' && $id !== null) ||
+        ($method === 'POST' && $id !== null && ($segments[1] ?? '') === 'delete')
+    ) {
+        requireRoles(['admin', 'owner']);
+        $delBody = $method === 'POST' ? getJsonBody() : [];
+        $permanent = (($_GET['permanent'] ?? '') === 'true') || !empty($delBody['permanent']);
+        if ($permanent) {
+            $pdo->prepare('DELETE FROM design_catalog WHERE id = ?')->execute([$id]);
+            jsonResponse(['success' => true, 'message' => 'Design permanently deleted']);
+        }
+        $pdo->prepare('UPDATE design_catalog SET is_archived = 1 WHERE id = ?')->execute([$id]);
+        jsonResponse(['success' => true, 'message' => 'Design archived']);
+    }
+
     // PUT /api/catalog/:id or POST /api/catalog/:id (Admin / Owner ONLY — POST supports multipart image replacement)
-    if (($method === 'PUT' || $method === 'POST') && $id !== null) {
+    if (($method === 'PUT' || $method === 'POST') && $id !== null && (($segments[1] ?? '') === '' || ($segments[1] ?? '') === 'update')) {
         requireRoles(['admin', 'owner']);
         $isMultipart = !empty($_POST) || !empty($_FILES);
         $body = $isMultipart ? $_POST : getJsonBody();
@@ -274,17 +290,6 @@ function handleCatalogRoutes(string $method, array $segments): void {
         $get = $pdo->prepare('SELECT * FROM design_catalog WHERE id = ?');
         $get->execute([$id]);
         jsonResponse(['success' => true, 'design' => $get->fetch()]);
-    }
-
-    // DELETE /api/catalog/:id (Admin / Owner ONLY)
-    if ($method === 'DELETE' && $id !== null) {
-        requireRoles(['admin', 'owner']);
-        if (($_GET['permanent'] ?? '') === 'true') {
-            $pdo->prepare('DELETE FROM design_catalog WHERE id = ?')->execute([$id]);
-            jsonResponse(['success' => true, 'message' => 'Design permanently deleted']);
-        }
-        $pdo->prepare('UPDATE design_catalog SET is_archived = 1 WHERE id = ?')->execute([$id]);
-        jsonResponse(['success' => true, 'message' => 'Design archived']);
     }
 
     jsonResponse(['success' => false, 'message' => 'Catalog endpoint not found'], 404);
