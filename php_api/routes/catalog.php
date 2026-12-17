@@ -93,8 +93,11 @@ function handleCatalogRoutes(string $method, array $segments): void {
         $refIds = $body['reference_design_ids'] ?? [];
         $refElements = $body['reference_elements'] ?? [];
 
-        if (!is_array($refIds) || count($refIds) < 1 || count($refIds) > 5) {
-            jsonResponse(['success' => false, 'message' => 'Select between 1 and 5 catalog reference designs'], 400);
+        $refIds = is_array($refIds)
+            ? array_values(array_unique(array_filter(array_map('intval', $refIds), fn($v) => $v > 0)))
+            : [];
+        if (count($refIds) < 1) {
+            jsonResponse(['success' => false, 'message' => 'Please select at least 1 catalog reference design'], 400);
         }
 
         $placeholders = implode(',', array_fill(0, count($refIds), '?'));

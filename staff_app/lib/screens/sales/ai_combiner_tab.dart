@@ -51,7 +51,7 @@ class _AiCombinerTabState extends State<AiCombinerTab> {
   final Map<String, String> _jobCustomValues = {};
   final Map<String, String> _orderCustomValues = {};
 
-  // Selected 1-5 catalog designs + element per design
+  // Selected catalog designs + element per design (any 1+ designs allowed)
   final Map<int, String> _selectedElements = {};
 
   // Specifications (active job)
@@ -123,9 +123,6 @@ class _AiCombinerTabState extends State<AiCombinerTab> {
         }
       }
       if (!_selectedElements.containsKey(id)) {
-        if (_selectedElements.length >= 5) {
-          _selectedElements.remove(_selectedElements.keys.first);
-        }
         final used = _selectedElements.values.toSet();
         final defaultEl = AppConstants.combineElements.firstWhere(
           (el) => !used.contains(el),
@@ -793,13 +790,7 @@ class _AiCombinerTabState extends State<AiCombinerTab> {
       if (_selectedElements.containsKey(id)) {
         _selectedElements.remove(id);
       } else {
-        if (_selectedElements.length >= 5) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Maximum 5 reference designs can be combined.')),
-          );
-          return;
-        }
-        // Automatically assign the first unused combine element among the 5 elements
+        // Automatically assign the first unused combine element
         final used = _selectedElements.values.toSet();
         final defaultEl = AppConstants.combineElements.firstWhere(
           (el) => !used.contains(el),
@@ -876,7 +867,7 @@ class _AiCombinerTabState extends State<AiCombinerTab> {
         final did = e.key;
         final meta = CombineElementMeta.forLabel(e.value);
         final design = _catalog.cast<Map?>().firstWhere(
-              (c) => c != null && c['id'] == did,
+              (c) => c != null && int.tryParse('${c['id']}') == did,
               orElse: () => null,
             );
         final srv = serverByKey[meta.key];
@@ -939,7 +930,7 @@ class _AiCombinerTabState extends State<AiCombinerTab> {
   Future<void> _generateAiDesign() async {
     if (_selectedElements.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please select 1 to 5 reference catalog designs first.')),
+        const SnackBar(content: Text('Please select at least 1 reference catalog design first.')),
       );
       return;
     }
@@ -956,12 +947,12 @@ class _AiCombinerTabState extends State<AiCombinerTab> {
         'woodwork_category': _category,
         'width_inches': double.tryParse(_widthCtrl.text) ?? 36,
         'height_inches': double.tryParse(_heightCtrl.text) ?? 84,
-        'frame_section': _frameSection,
-        'door_thickness': _doorThickness,
-        'leaf_type': _leafType,
-        'wood_species': _woodSpecies,
+        'frame_section': _frameSection.isNotEmpty ? _frameSection : '5 x 3 inch',
+        'door_thickness': _doorThickness.isNotEmpty ? _doorThickness : '1.75 inch (45mm)',
+        'leaf_type': _leafType.isNotEmpty ? _leafType : 'Single Leaf',
+        'wood_species': _woodSpecies.isNotEmpty ? _woodSpecies : 'Burma Teak',
         'carving_pattern': _carvingCtrl.text.trim(),
-        'polish_shade': _polishShade,
+        'polish_shade': _polishShade.isNotEmpty ? _polishShade : 'Natural Teak Matte',
         'hardware': _hardwareCtrl.text.trim(),
         'quantity': int.tryParse(_qtyCtrl.text) ?? 1,
         'custom_notes': _notesCtrl.text.trim(),
@@ -1774,9 +1765,19 @@ class _AiCombinerTabState extends State<AiCombinerTab> {
                 Row(
                   children: [
                     Expanded(
-                      child: Text(
-                        '1. Combine $_category Designs (${_selectedElements.length}/5 selected)',
-                        style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: AppTheme.woodDark),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '1. Combine $_category Designs (${_selectedElements.length} selected)',
+                            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: AppTheme.woodDark),
+                          ),
+                          const SizedBox(height: 2),
+                          const Text(
+                            'Select any 1 or more designs (e.g. 2 frames) to generate a combined preview',
+                            style: TextStyle(fontSize: 11.5, color: Colors.black54),
+                          ),
+                        ],
                       ),
                     ),
                     if (_selectedElements.isNotEmpty)
@@ -1878,7 +1879,7 @@ class _AiCombinerTabState extends State<AiCombinerTab> {
                       separatorBuilder: (_, __) => const SizedBox(width: 10),
                       itemBuilder: (_, i) {
                         final d = Map<String, dynamic>.from(filteredCatalog[i] as Map);
-                        final id = d['id'] as int;
+                        final id = int.tryParse('${d['id']}') ?? 0;
                         final selected = _selectedElements.containsKey(id);
                         final elMeta = selected ? CombineElementMeta.forLabel(_selectedElements[id]!) : null;
                         return GestureDetector(
@@ -1973,7 +1974,7 @@ class _AiCombinerTabState extends State<AiCombinerTab> {
                   const SizedBox(height: 8),
                   ..._selectedElements.entries.map((entry) {
                     final design = _catalog.firstWhere(
-                      (c) => c['id'] == entry.key,
+                      (c) => int.tryParse('${c['id']}') == entry.key,
                       orElse: () => {'title': 'Design #${entry.key}', 'image_url': ''},
                     );
                     final meta = CombineElementMeta.forLabel(entry.value);
@@ -2274,7 +2275,7 @@ class _AiCombinerTabState extends State<AiCombinerTab> {
                           onPressed: () => UiKit.showFullImagePopup(
                             context,
                             imageUrl: ApiService.instance.mediaUrl(_aiGuideImageUrl),
-                            title: 'AI Combined $_category — 5 Elements Breakdown',
+                            title: 'AI Combined $_category — Selected Elements Breakdown',
                             subtitle: '$_woodSpecies • $_polishShade • $_leafType',
                             badge: 'HD PICTORIAL GUIDE',
                           ),
@@ -2298,7 +2299,7 @@ class _AiCombinerTabState extends State<AiCombinerTab> {
                             ? _aiGuideImageUrl
                             : _aiImageUrl,
                       ),
-                      title: 'AI Combined $_category — 5 Elements Breakdown',
+                      title: 'AI Combined $_category — Selected Elements Breakdown',
                       subtitle: '$_woodSpecies • $_polishShade • $_leafType',
                       badge: 'HD PICTORIAL GUIDE',
                     ),
