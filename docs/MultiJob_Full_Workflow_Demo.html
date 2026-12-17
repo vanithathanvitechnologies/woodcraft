@@ -270,7 +270,7 @@
     </div>
     <div class="header-actions">
       <button class="btn btn-green" id="playAllBtn">▶ Play Full Flow (All 4 Clips)</button>
-      <a class="btn btn-primary" href="recordings/WoodCraft_MultiJob_Full_Workflow_Demo.mp4" download>⬇ Master Video (MP4)</a>
+      <a class="btn btn-primary" href="recordings/WoodCraft_MultiJob_Full_Workflow_Demo.mp4?v=2" download>⬇ Master Video (MP4)</a>
       <a class="btn" href="WoodCraft_Client_Demo_Tamil.html">← All App Demos</a>
     </div>
   </header>
@@ -370,7 +370,7 @@
         name: '🎬 Combined Full Demo',
         sub: 'Sales → Admin (1 MP4)',
         mobile: false,
-        video: 'recordings/WoodCraft_MultiJob_Full_Workflow_Demo.mp4',
+        video: 'recordings/WoodCraft_MultiJob_Full_Workflow_Demo.mp4?v=2',
         srt: 'recordings/WoodCraft_MultiJob_Full_Workflow_Demo.srt',
         title: '🎬 முழு End-to-End Multi-Job Workflow — ஒரே Master வீடியோ (Sales → Admin)',
         summary: 'இணைக்கப்பட்ட தமிழ் கையெழுத்து Job Sheet (CHR1-107 • 10 ஜன்னல்கள் = 13 nos) Sales App-இல் ஒரே ஆர்டராகப் (SUW-2026-0008) பதிவு செய்து Production → Owner → Customer → Admin Panel (ST2026 Fix Price ₹3,10,800 + Readymade Division Report Excel) வரை செல்லும் முழு ஒருங்கிணைந்த HD வீடியோ.',
@@ -452,7 +452,7 @@
         name: '🖥️ Admin Panel',
         sub: 'ST2026 Price Fix + Readymade Report',
         mobile: false,
-        video: 'recordings/08_multijob_admin_panel_workflow.mp4',
+        video: 'recordings/08_multijob_admin_panel_workflow.mp4?v=2',
         srt: 'recordings/08_multijob_admin_panel_workflow.srt',
         title: '🖥️ Stage 5: Admin Panel (Web Portal) — Customer, 10 Jobs, Price Code ST2026 & Readymade Report',
         summary: 'Web Admin Portal-இல் Customer (திருமதி. திவ்யா) & 10-Job ஆர்டர் (SUW-2026-0008) தானாகச் சேர்ந்துள்ளதைப் பார்த்து, ST2026 மூலம் விலை ₹3,10,800 / முன்பணம் ₹1,00,000 Fix செய்து, 10-Job View + Uploaded Sheet + 31-Step Schedule சரிபார்த்து, Readymade Division Report (NEW ORDER Excel)-இல் சேர்க்கும் முழு நேரடி வீடியோ.',
@@ -473,6 +473,7 @@
 
     let curIdx = 0;
     let playAllMode = false;
+    let masterFallbackUsed = false;
     const playAllOrder = [1, 2, 3, 4];
 
     const stepperEl = document.getElementById('stepper');
@@ -563,6 +564,14 @@
 
     videoEl.addEventListener('error', () => {
       const st = STAGES[curIdx];
+      if (curIdx === 0 && !masterFallbackUsed) {
+        masterFallbackUsed = true;
+        selectStage(1, true);
+        setTimeout(() => {
+          liveCaption.innerHTML = '⚠️ Master recording cannot be played by this browser. The uploaded split workflow clips are playing instead.';
+        }, 0);
+        return;
+      }
       liveCaption.innerHTML = `⚠️ வீடியோ load ஆகவில்லை (<code>${st.video}</code>). தயவுசெய்து முழு <code>docs/</code> folder-ஐ extract செய்து <code>MultiJob_Full_Workflow_Demo.html</code>-ஐ திறக்கவும், அல்லது <a href="${st.video}" target="_blank" style="color:#1d4ed8;font-weight:800;">இங்கே கிளிக் செய்து நேரடியாக Play செய்யவும்</a>.`;
     });
 

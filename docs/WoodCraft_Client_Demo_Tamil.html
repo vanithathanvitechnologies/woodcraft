@@ -1349,7 +1349,7 @@
         badge: "End-to-End Live Screen Recording • 10 Jobs = 13 Nos",
         summary: "இணைக்கப்பட்ட தமிழ் கையெழுத்து Job Sheet (CHR1-107 • திருமதி. திவ்யா • 9176259003 • 10 ஜன்னல்கள் = 13 nos • Burma Teak 4×3 • Sealer • 12mm Grill) Sales App-இல் ஒரே ஆர்டராக (SUW-2026-0008) பதிவு செய்து Production → Owner → Customer → Admin Panel (ST2026 Price Fix ₹3,10,800 / ₹1,00,000 + Readymade Division Report NEW ORDER) வரை செல்லும் முழு நேரடி Screen Recording!",
         highlights: ["📄 Attached Sheet CHR1-107", "📦 10 Jobs (13 Nos) → 1 Order SUW-2026-0008", "🔒 Production Customer Protected + Done Sync", "📱 Customer 9176259003 Auto-OTP Live", "🖥️ Admin ST2026 ₹3,10,800 + Readymade Report"],
-        video: "recordings/WoodCraft_MultiJob_Full_Workflow_Demo.mp4",
+        video: "recordings/WoodCraft_MultiJob_Full_Workflow_Demo.mp4?v=2",
         isWidescreen: true,
         renderMockup: renderAdminMockup,
         chapters: [
@@ -1462,6 +1462,14 @@
     let mediaMode = "media"; // "ui" | "media"
     let slideTimer = null;
     let playAll = false;
+    let fallbackActive = false;
+    let fallbackIndex = 0;
+    const MULTIJOB_FALLBACK_VIDEOS = [
+      "recordings/05_multijob_sales_order_placement.mp4",
+      "recordings/06_multijob_production_and_owner.mp4",
+      "recordings/07_multijob_customer_app_tracking.mp4",
+      "recordings/08_multijob_admin_panel_workflow.mp4?v=2"
+    ];
 
     const liveUiScreen = document.getElementById("liveUiScreen");
     const video = document.getElementById("videoPlayer");
@@ -1650,6 +1658,19 @@
     });
 
     video.addEventListener("ended", () => {
+      if (fallbackActive) {
+        fallbackIndex++;
+        if (fallbackIndex < MULTIJOB_FALLBACK_VIDEOS.length) {
+          video.src = MULTIJOB_FALLBACK_VIDEOS[fallbackIndex];
+          video.load();
+          video.play().catch(() => {});
+        } else {
+          fallbackActive = false;
+          fallbackIndex = 0;
+          captionText.textContent = "Split workflow recordings finished.";
+        }
+        return;
+      }
       if (!playAll) return;
       const nextIdx = VIDEO_ORDER.indexOf(currentKey) + 1;
       if (nextIdx < VIDEO_ORDER.length) {
@@ -1660,6 +1681,17 @@
         btn.textContent = "▶ Play All 4 Videos";
         btn.classList.remove("playing");
       }
+    });
+
+    video.addEventListener("error", () => {
+      if (currentKey !== "multijob" || fallbackActive) return;
+      fallbackActive = true;
+      fallbackIndex = 0;
+      video.src = MULTIJOB_FALLBACK_VIDEOS[fallbackIndex];
+      video.load();
+      captionTag.textContent = "Split Workflow Playback";
+      captionText.textContent = "The master recording could not be played by this browser. Playing the uploaded workflow clips instead.";
+      video.play().catch(() => {});
     });
 
     function togglePlayAll() {
