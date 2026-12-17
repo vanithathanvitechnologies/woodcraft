@@ -1,0 +1,127 @@
+1
+00:00:00,000 --> 00:00:03,547
+Multi-Job Single Order — Full Workflow Demo — இணைக்கப்பட்ட தமிழ் கையெழுத்து Job Sheet (CHR1-107 • 10 ஜன்னல்கள் = 13 nos) ஒரே ஆர்டராக (SUW-2026-0008) Sales App-இல் பதிவு செய்து Admin Panel வரை செல்லும் முழு நேரடி செயல்முறை!
+
+2
+00:00:03,547 --> 00:00:11,344
+1. Sales App — Open AI Mix & Import Job Sheet: Sales App-இல் AI Mix tab திறந்து "Import Job Sheet" அழுத்துகிறோம்.
+
+3
+00:00:11,344 --> 00:00:36,040
+2. Attach Handwritten Tamil Job Sheet (CHR1-107): Gallery-இல் இருந்து அசல் தமிழ் கையெழுத்து Job Sheet படத்தை upload செய்கிறோம்.
+
+4
+00:00:36,040 --> 00:00:40,796
+3. Zoom & Verify Handwritten Job Sheet: Upload ஆன கையெழுத்து Job Sheet-ஐ App-க்குள்ளேயே Zoom செய்து சரிபார்க்கிறோம்.
+
+5
+00:00:40,796 --> 00:01:07,454
+4. Customer Details & Common Specs (Teak 4×3 Sealer): திருமதி. திவ்யா (9176259003), படப்பாக்கம், CHR1-107, ஏழுமலை, 18.12.2026, Burma Teak 4×3, Sealer & 12mm Grill பதிவு.
+
+6
+00:01:07,454 --> 00:01:31,646
+5. Add All 10 Window Jobs (Total 13 Nos) into 1 Order: sheet-இல் உள்ள 10 ஜன்னல் அளவுகளையும் (மொத்தம் 13 nos) ஒரே ஆர்டர் அட்டவணையில் சேர்க்கிறோம் (2× speed).
+
+7
+00:01:31,646 --> 00:01:44,428
+6. Place Single Order → SUW-2026-0008 Created!: 10 Jobs • 13 Nos அனைத்தும் ஒரே ஆர்டராக (SUW-2026-0008) சேமிக்கப்பட்டு Production Team-க்கு அனுப்பப்படுகிறது!
+
+8
+00:01:44,428 --> 00:02:04,854
+7. Customer Copy & Workshop Sheet PDF Preview: 10 ஜன்னல் அளவுகளுடன் Customer Copy PDF மற்றும் Customer Protected Workshop PDF உருவாக்கம்.
+
+9
+00:02:04,854 --> 00:02:10,294
+8. Sales My Orders & Live Track (Job-Wise Table): Sales Track-இல் SUW-2026-0008-இன் அனைத்து 10 Job-களும் Job-wise status அட்டவணையில் தெரிகின்றன.
+
+10
+00:02:10,294 --> 00:02:12,685
+Stage 2 & 3: Production Workshop → Owner App — Production Team போனில் Customer பெயர் மறைக்கப்பட்டு 10 ஜன்னல் அளவுகள் மட்டும் தோன்றும்; Process Done செய்தவுடன் Owner App-இல் உடனே sync ஆகும்!
+
+11
+00:02:12,685 --> 00:02:23,915
+1. Production New Queue — Customer Protected: Production App-இல் SUW-2026-0008 (10 Jobs) Customer பெயர் மறைக்கப்பட்டு New Queue-இல் தோன்றுகிறது.
+
+12
+00:02:23,915 --> 00:02:32,517
+2. All 10 Window Jobs & Per-Job Switcher: Job #1 முதல் Job #10 வரை அனைத்து 10 ஜன்னல் அளவுகளும் (Burma Teak 4×3, 13 Nos) தெரிகின்றன.
+
+13
+00:02:32,517 --> 00:02:44,731
+3. Mark Processes Done → Stage 2 Auto-Progress: Design Confirmation & Raw Material Collection "Done" செய்தவுடன் Stage 2-க்கு தானாக முன்னேறுகிறது!
+
+14
+00:02:44,731 --> 00:02:47,986
+4. Order Auto-Moved to In Progress Queue: SUW-2026-0008 தானாக New-இல் இருந்து In Progress tab-க்கு மாறிவிட்டது.
+
+15
+00:02:47,986 --> 00:02:53,190
+5. Owner Dashboard — Live Multi-Job Order Card: Owner App Dashboard-இல் திருமதி. திவ்யா (SUW-2026-0008 • 10 Jobs) உடனடியாகத் தோன்றுகிறது.
+
+16
+00:02:53,190 --> 00:03:08,630
+6. Owner Order Detail — All 10 Jobs & CHR1-107: Owner Order Detail-இல் Customer, CHR1-107, 12mm Grill மற்றும் 10 Window Jobs முழுமையாகத் தெரிகின்றன.
+
+17
+00:03:08,630 --> 00:03:10,666
+7. Owner Live Track — 2/31 Done & Job-Wise Table: Live Progress Bar (6%) மற்றும் Job 1..10 Job-Wise Status Table உடனுக்குடன் sync ஆகியுள்ளது!
+
+18
+00:03:10,666 --> 00:03:12,838
+Stage 4: Customer App (Auto-OTP Live Tracking) — Customer தனது 9176259003 மொபைல் எண்ணில் Auto-OTP login செய்தவுடன் தனது 10 ஜன்னல்களின் நேரடி தயாரிப்பு நிலையைப் பார்க்கலாம்!
+
+19
+00:03:12,838 --> 00:03:26,639
+1. Mobile Auto-OTP Login (9176259003): திருமதி. திவ்யா தனது 9176259003 எண்ணை உள்ளிட்டு Auto-OTP மூலம் Customer App-இல் login செய்கிறார்.
+
+20
+00:03:26,639 --> 00:03:35,461
+2. Live Production Progress Synced (2/31 Done): Production team முடித்த Actual Date (17.12.26) Customer போனில் உடனடியாகத் தோன்றுகிறது!
+
+21
+00:03:35,461 --> 00:03:46,771
+3. All 10 Window Jobs, CHR1-107 & 12mm Grill: Job #1 முதல் Job #10 வரை அனைத்து ஜன்னல் அளவுகள், Paper Order No (CHR1-107) & குறிப்புகள் தெரிகின்றன.
+
+22
+00:03:46,771 --> 00:03:49,088
+Stage 5: Admin Panel (Web Portal Control Center) — Admin Portal-இல் Customer & 10-Job ஆர்டர் தானாகச் சேர்ந்து, ST2026 மூலம் விலை ₹3,10,800 / முன்பணம் ₹1,00,000 Fix செய்து Readymade Division Report (NEW ORDER) வரை தயாராகிறது!
+
+23
+00:03:49,088 --> 00:03:54,112
+1. Admin Web Portal Login (admin@wooden.com): Admin Panel-இல் login செய்து முழு ஆர்டர் கட்டுப்பாட்டைப் பார்க்கிறோம்.
+
+24
+00:03:54,112 --> 00:04:03,788
+2. Customers Directory — திருமதி. திவ்யா Auto-Added: Sales App-இல் ஆர்டர் போட்டவுடன் திருமதி. திவ்யா (9176259003, படப்பாக்கம்) Admin Customers-இல் சேர்ந்துவிட்டார்!
+
+25
+00:04:03,788 --> 00:04:09,032
+3. Orders & Tracking — SUW-2026-0008 (10 Jobs • Qty 13): SUW-2026-0008 ஒரே வரியில் 10 Jobs • Qty 13 badge உடன் Stage 2/8 நிலையில் தோன்றுகிறது.
+
+26
+00:04:09,032 --> 00:04:13,412
+4. Unlock Prices with Admin Code ST2026: ST2026 Price Code உள்ளிட்டவுடன் Total / Advance / Pending நெடுவரிசைகள் திறக்கின்றன.
+
+27
+00:04:13,412 --> 00:04:20,292
+5. Fix Price — Total ₹3,10,800 • Adv ₹1,00,000 • Bal ₹2,10,800: கையெழுத்து sheet தொகை ₹3,10,800 & முன்பணம் ₹1,00,000 சேமிக்கப்பட்டு பாக்கி ₹2,10,800 பதிவாகிறது!
+
+28
+00:04:20,292 --> 00:04:31,620
+6. Order View — All 10 Window Jobs & Handwritten Sheet: 10 ஜன்னல் job card-கள், அசல் "View Uploaded Job Sheet" இணைப்பு & CHR1-107 முழுமையாக உள்ளன.
+
+29
+00:04:31,620 --> 00:04:37,130
+7. Save Readymade Report Details (CHR1-107): Incharge, CHR1-107, Order Date 09.12.26, Delivery 18.12.26 & Process Details சேமிக்கிறோம்.
+
+30
+00:04:37,130 --> 00:04:43,600
+8. 31-Step Process Schedule (Live Synced from Production): Production App-இல் முடித்த Actual Date (17.12.26) Admin 31-Step Schedule-இல் நேரடியாகத் தெரிகிறது!
+
+31
+00:04:43,600 --> 00:04:50,322
+9. Readymade Division Report (NEW ORDER) Ready for Excel: CHR1-107 | திருமதி. திவ்யா | 09.12.26 | 18.12.26 நேரடியாக Division Report & .xlsx Excel export-க்குத் தயார்!
+
+32
+00:04:50,322 --> 00:04:53,133
+Full End-to-End Multi-Job Workflow Complete! — Sales → Production → Owner → Customer → Admin Panel (Pricing + Readymade Excel Report) வரை அனைத்து தகவல்களும் 100% Live Sync ஆகியுள்ளன!

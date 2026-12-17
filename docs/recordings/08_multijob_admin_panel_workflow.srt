@@ -1,0 +1,35 @@
+1
+00:00:00,000 --> 00:00:05,000
+1. Admin Panel (Web Portal) — Admin Login: admin@wooden.com மூலம் WoodCraft Web Admin Portal-இல் login செய்கிறோம்.
+
+2
+00:00:05,000 --> 00:00:14,700
+2. Customers Directory — Auto-Added: Sales App-இல் ஆர்டர் போட்டவுடன் 'திருமதி. திவ்யா (9176259003, படப்பாக்கம்)' Admin Customers பட்டியலில் தானாகச் சேர்ந்துவிட்டார்!
+
+3
+00:00:14,700 --> 00:00:19,900
+3. Orders & Tracking — Single Order (10 Jobs • Qty 13): SUW-2026-0008 (10 Jobs • Qty 13 • Stage 2/8) Admin Orders பட்டியலில் நேரடியாகத் தோன்றுகிறது.
+
+4
+00:00:19,900 --> 00:00:24,300
+4. Unlock Prices (Code ST2026): '🔒 Enter Price Code' → ST2026 உள்ளிட்டவுடன் Total Amount, Advance Amount, Pending Amount நெடுவரிசைகள் திறக்கின்றன.
+
+5
+00:00:24,300 --> 00:00:31,200
+5. Fix Price (₹3,10,800 / ₹1,00,000 / ₹2,10,800): கையெழுத்து sheet-இல் உள்ள A1 தொகை ₹3,10,800 & முன்பணம் ₹1,00,000 பதிவு செய்தவுடன் பாக்கி ₹2,10,800 தானாகப் புதுப்பிக்கப்படுகிறது!
+
+6
+00:00:31,200 --> 00:00:42,500
+6. Order View — All 10 Window Jobs & Uploaded Job Sheet: அனைத்து 10 ஜன்னல் job card-களும், அசல் கையெழுத்து '📄 View Uploaded Job Sheet' இணைப்பும், Paper Order No CHR1-107-உம் தெளிவாக உள்ளன.
+
+7
+00:00:42,500 --> 00:00:48,000
+7. Save Readymade Report Details: Incharge (PRODUCTION TEAM), Order No (CHR1-107), Order Date (09.12.26), Delivery Date (18.12.26) & Process Details சேமிக்கிறோம்.
+
+8
+00:00:48,000 --> 00:00:54,500
+8. 31-Step Process Schedule (Live Synced): Production App-இல் Done செய்யப்பட்ட Actual Date (17.12.26) Admin 31-Step Schedule-இல் நேரடியாக sync ஆகியுள்ளது!
+
+9
+00:00:54,500 --> 00:01:01,200
+9. Readymade Division Report (NEW ORDER): CHR1-107 | திருமதி. திவ்யா 9176259003 | 09.12.26 | 18.12.26 | 10 WINDOWS (13 NOS) நேரடியாக Division Report அட்டவணையிலும் .xlsx Excel export-க்கும் தயாராக உள்ளது!

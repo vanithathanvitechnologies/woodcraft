@@ -1,0 +1,27 @@
+1
+00:00:00,000 --> 00:00:11,200
+1. Production App — New Workshop Queue (Customer Protected): Production Team login-இல் SUW-2026-0008 (10 Jobs) உடனடியாக New Queue-இல் Customer பெயர் மறைக்கப்பட்டு (Door/Window Specs Only) தோன்றுகிறது.
+
+2
+00:00:11,200 --> 00:00:19,800
+2. All 10 Window Jobs & Per-Job Switcher: Job #1 முதல் Job #10 வரை அனைத்து 10 ஜன்னல் அளவுகளும் (Burma Teak 4×3, 13 Nos) தனித்தனி card-களாகத் தெரிகின்றன.
+
+3
+00:00:19,800 --> 00:00:32,000
+3. 31-Process Checklist — Mark Done (Auto-Progress): Process #6 (Design Confirmation) & #7 (Raw Material Collection) 'Done' அழுத்தியவுடன் Order தானாக Stage 2 (Timber Cutting)-க்கு முன்னேறுகிறது!
+
+4
+00:00:32,000 --> 00:00:35,300
+4. In Progress Queue Sync: SUW-2026-0008 தானாக New-இல் இருந்து 'In Progress' tab-க்கு மாறிவிட்டது.
+
+5
+00:00:35,300 --> 00:00:40,500
+5. Owner App — Live Dashboard: Owner App-இல் திருமதி. திவ்யா (SUW-2026-0008 • 10 Jobs) நேரடியாக Dashboard-இல் தோன்றுகிறது.
+
+6
+00:00:40,500 --> 00:00:55,900
+6. Owner Orders & Multi-Job Detail: Order Detail-இல் Customer விவரம், CHR1-107, 12mm Grill, அனைத்து 10 Window Jobs & Attached Job Sheet தெரிகின்றன.
+
+7
+00:00:55,900 --> 00:00:58,000
+7. Owner Live Production Track: Live Progress Bar (Process 2/31 • 6%) மற்றும் Job 1..10 Job-Wise Status Table உடனுக்குடன் sync ஆகியுள்ளது!

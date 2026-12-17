@@ -759,12 +759,14 @@
       </div>
     </div>
     <div class="tabs">
+      <button class="tab-btn active" onclick="selectApp('multijob')">🔥 Multi-Job Full Flow (CHR1-107)</button>
       <button class="tab-btn" onclick="selectApp('admin')">🖥️ Admin Panel</button>
-      <button class="tab-btn active" onclick="selectApp('owner')">👑 Owner App</button>
+      <button class="tab-btn" onclick="selectApp('owner')">👑 Owner App</button>
       <button class="tab-btn" onclick="selectApp('sales')">💼 Sales App</button>
       <button class="tab-btn" onclick="selectApp('production')">🔨 Production App</button>
       <button class="tab-btn" onclick="selectApp('customer')">🏠 Customer App</button>
-      <button class="play-all-btn" id="playAllBtn" onclick="togglePlayAll()">▶ Play All 4 Videos</button>
+      <a class="tab-btn" href="MultiJob_Full_Workflow_Demo.html" style="text-decoration:none;border-color:#2563eb;color:#1d4ed8;">🎬 Dedicated Multi-Job Player ↗</a>
+      <button class="play-all-btn" id="playAllBtn" onclick="togglePlayAll()">▶ Play All Videos</button>
     </div>
   </header>
 
@@ -1342,6 +1344,23 @@
     }
 
     const APPS = {
+      multijob: {
+        title: "🔥 Multi-Job Single Order — Full Workflow Demo (CHR1-107 → Sales → Production → Owner → Customer → Admin)",
+        badge: "End-to-End Live Screen Recording • 10 Jobs = 13 Nos",
+        summary: "இணைக்கப்பட்ட தமிழ் கையெழுத்து Job Sheet (CHR1-107 • திருமதி. திவ்யா • 9176259003 • 10 ஜன்னல்கள் = 13 nos • Burma Teak 4×3 • Sealer • 12mm Grill) Sales App-இல் ஒரே ஆர்டராக (SUW-2026-0008) பதிவு செய்து Production → Owner → Customer → Admin Panel (ST2026 Price Fix ₹3,10,800 / ₹1,00,000 + Readymade Division Report NEW ORDER) வரை செல்லும் முழு நேரடி Screen Recording!",
+        highlights: ["📄 Attached Sheet CHR1-107", "📦 10 Jobs (13 Nos) → 1 Order SUW-2026-0008", "🔒 Production Customer Protected + Done Sync", "📱 Customer 9176259003 Auto-OTP Live", "🖥️ Admin ST2026 ₹3,10,800 + Readymade Report"],
+        video: "recordings/WoodCraft_MultiJob_Full_Workflow_Demo.mp4",
+        isWidescreen: true,
+        renderMockup: renderAdminMockup,
+        chapters: [
+          { t: 0, title: "Intro — Attached Handwritten Job Sheet (CHR1-107)", desc: "சுரேஷ் மாஸ் மார்க்கெட்டிங் (ஏழுமலை உற்பத்தி பிரிவு) — திருமதி. திவ்யா (9176259003, படப்பாக்கம்), 10 ஜன்னல்கள் (13 nos), Burma Teak 4×3, Sealer, A1 தொகை ₹3,10,800." },
+          { t: 3.5, title: "1. Sales App — Attach Handwritten Sheet + Place 10 Jobs as 1 Order", desc: "Import Job Sheet மூலம் அசல் கையெழுத்துப் படம் upload & zoom → 10 ஜன்னல் அளவுகளும் (13 nos) ஒரே ஆர்டராக (SUW-2026-0008) place → Customer Copy & Workshop PDF → Live Track Job-Wise Table." },
+          { t: 132.7, title: "2. Production App — Customer Protected 10-Job Queue & Mark Done", desc: "Production Team login-இல் Customer பெயர் மறைக்கப்பட்டு SUW-2026-0008 (10 Jobs) New Queue-இல் தோன்றும் → Process #6 & #7 Done அழுத்தியவுடன் Stage 2-க்கு தானாக முன்னேறும்!" },
+          { t: 168.0, title: "3. Owner App — Live Dashboard, 10-Job Detail & Progress Bar", desc: "Owner App-இல் திருமதி. திவ்யா (SUW-2026-0008) Live Progress Bar (2/31 • 6%) மற்றும் Job 1..10 Job-Wise Status Table உடனே sync ஆகிறது." },
+          { t: 192.8, title: "4. Customer App — Auto-OTP Login (9176259003)", desc: "திருமதி. திவ்யா தனது 9176259003 எண்ணில் Auto-OTP login செய்து தனது 10 ஜன்னல்களின் நேரடி தயாரிப்பு நிலையைப் (Actual: 17.12.26) பார்க்கிறார்." },
+          { t: 229.1, title: "5. Admin Panel (Web) — Auto-Added Customer, ST2026 Fix Price & Readymade Report", desc: "Admin Portal-இல் Customer auto-add, Orders-இல் 10 Jobs • Qty 13, ST2026 மூலம் Total ₹3,10,800 / Advance ₹1,00,000 / Pending ₹2,10,800 Fix Price, 10-Job Order View + Uploaded Sheet + 31-Step Schedule & Readymade Division Report (CHR1-107)!" }
+        ]
+      },
       admin: {
         title: "🖥️ Admin Panel (Web Portal) — 11-Screen Full Control Center",
         badge: "Web Portal • 11 Fresh Screens",
@@ -1436,9 +1455,9 @@
       }
     };
 
-    const TAB_ORDER = ["admin", "owner", "sales", "production", "customer"];
-    const VIDEO_ORDER = ["owner", "sales", "production", "customer"];
-    let currentKey = "admin";
+    const TAB_ORDER = ["multijob", "admin", "owner", "sales", "production", "customer"];
+    const VIDEO_ORDER = ["multijob", "owner", "sales", "production", "customer"];
+    let currentKey = "multijob";
     let currentStepIdx = 0;
     let mediaMode = "media"; // "ui" | "media"
     let slideTimer = null;
@@ -1475,7 +1494,7 @@
     function syncMediaDisplay(autoPlayVideo = false) {
       const app = APPS[currentKey];
       const ch = app.chapters[currentStepIdx] || app.chapters[0];
-      const isDesktop = !app.video;
+      const isDesktop = !app.video || Boolean(app.isWidescreen);
       mainGrid.classList.toggle("desktop-mode", isDesktop);
       mediaFrame.classList.toggle("desktop-frame", isDesktop);
 
@@ -1651,7 +1670,7 @@
       if (playAll) selectApp("owner", true);
     }
 
-    selectApp("admin", false);
+    selectApp("multijob", false);
   </script>
 </body>
 </html>

@@ -1,0 +1,35 @@
+1
+00:00:00,000 --> 00:00:07,800
+1. Sales App — AI Mix & Import Job Sheet: AI Mix tab-இல் உள்ள 'Import Job Sheet' button அழுத்தி கையெழுத்து ஆர்டர் பதிவைத் தொடங்குகிறோம்.
+
+2
+00:00:07,800 --> 00:00:32,500
+2. Attach Handwritten Tamil Job Sheet Photo (CHR1-107): Gallery-இல் இருந்து இணைக்கப்பட்ட தமிழ் கையெழுத்து Job Sheet படத்தை upload செய்கிறோம்.
+
+3
+00:00:32,500 --> 00:00:37,200
+3. Zoom Original Handwritten Sheet: Upload ஆன அசல் கையெழுத்து Job Sheet-ஐ App-க்குள்ளேயே Zoom செய்து சரிபார்க்கிறோம்.
+
+4
+00:00:37,200 --> 00:01:03,900
+4. Customer & Common Specs Entry: திருமதி. திவ்யா (9176259003), படப்பாக்கம், CHR1-107, ஏழுமலை, Delivery 18.12.2026, Production Team, Burma Teak 4×3, Sealer & 12mm Grill ஏணிப்படி மாடல் பதிவு.
+
+5
+00:01:03,900 --> 00:01:50,100
+5. Add All 10 Window Jobs (Total 13 Nos) into Single Order: கையெழுத்து sheet-இல் உள்ள 10 ஜன்னல் அளவுகளையும் (மொத்தம் 13 nos) ஒரே ஆர்டர் அட்டவணையில் சேர்க்கிறோம்.
+
+6
+00:01:50,100 --> 00:02:02,900
+6. Place Single Order (10 Jobs • 13 Nos) → SUW-2026-0008: 'Place Order (10 Jobs • 13 Nos)' → Confirm 'Done' அழுத்தியவுடன் அனைத்து 10 job-களும் ஒரே ஆர்டராக (SUW-2026-0008) சேமிக்கப்பட்டு Production Team-க்கு அனுப்பப்படுகிறது!
+
+7
+00:02:02,900 --> 00:02:09,500
+7. Customer Copy PDF Preview: 10 Window Jobs (13 Nos) மற்றும் Customer விவரங்களுடன் Customer Copy PDF உருவாக்கம்.
+
+8
+00:02:09,500 --> 00:02:23,300
+8. Workshop Sheet PDF Preview (Customer Protected): Customer விவரம் மறைக்கப்பட்டு 10 ஜன்னல் அளவுகள் மட்டும் கொண்ட Workshop Technical PDF.
+
+9
+00:02:23,300 --> 00:02:28,700
+9. Sales My Orders & Live Track: Sales Orders & Live Track-இல் SUW-2026-0008 (திருமதி. திவ்யா • 10 Jobs • ஏழுமலை) Job-wise status அட்டவணையுடன் உடனே தோன்றுகிறது!

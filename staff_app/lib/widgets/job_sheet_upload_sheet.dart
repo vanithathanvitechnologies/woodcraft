@@ -145,6 +145,7 @@ class _JobSheetUploadSheetState extends State<_JobSheetUploadSheet> {
 
   int? _selectedProdUserId;
   int? _selectedBranchId;
+  late List<Map<String, dynamic>> _productionMembers;
   DateTime? _deliveryDate;
   String _commonWood = 'Burma Teak';
   String _commonFrame = '4 x 3 inch';
@@ -173,11 +174,29 @@ class _JobSheetUploadSheetState extends State<_JobSheetUploadSheet> {
     _commonFrame = _frameOptions.isNotEmpty ? _frameOptions.first : '4 x 3 inch';
     _commonPolish = 'Sealer';
 
+    _productionMembers = List<Map<String, dynamic>>.from(widget.productionMembers);
     _selectedBranchId = widget.defaultBranchId ??
         (widget.branches.isNotEmpty ? int.tryParse('${widget.branches.first['id']}') : null);
     _selectedProdUserId = widget.defaultProductionUserId ??
-        (widget.productionMembers.isNotEmpty ? int.tryParse('${widget.productionMembers.first['id']}') : null);
+        (_productionMembers.isNotEmpty ? int.tryParse('${_productionMembers.first['id']}') : null);
     _loadSavedGeminiKey();
+    if (_productionMembers.isEmpty) {
+      _loadProductionMembersFallback();
+    }
+  }
+
+  Future<void> _loadProductionMembersFallback() async {
+    try {
+      final res = await ApiService.instance.get('/production/team');
+      final raw = (res['members'] as List?) ?? [];
+      final list = raw.whereType<Map>().map((m) => Map<String, dynamic>.from(m)).toList();
+      if (mounted && list.isNotEmpty) {
+        setState(() {
+          _productionMembers = list;
+          _selectedProdUserId ??= int.tryParse('${list.first['id']}');
+        });
+      }
+    } catch (_) {}
   }
 
   Future<void> _loadSavedGeminiKey() async {
@@ -609,7 +628,10 @@ CRITICAL RULES FOR TAMIL / SURESH TIMBERS HANDWRITTEN JOB SHEETS:
     final method = (res['extraction_method'] ?? 'heuristic').toString();
 
     setState(() {
-      _jobSheetUrl = (res['job_sheet_url'] ?? '').toString();
+      final newSheetUrl = (res['job_sheet_url'] ?? '').toString().trim();
+      if (newSheetUrl.isNotEmpty) {
+        _jobSheetUrl = newSheetUrl;
+      }
       _method = method;
       _confidenceNote = (res['confidence_note'] ?? '').toString();
       _rawText = (res['raw_text'] ?? '').toString();
@@ -751,7 +773,7 @@ CRITICAL RULES FOR TAMIL / SURESH TIMBERS HANDWRITTEN JOB SHEETS:
         setState(() => _error = 'Enter Customer Name and valid 10-digit Mobile Number to place order now.');
         return;
       }
-      if (widget.productionMembers.isNotEmpty && _selectedProdUserId == null) {
+      if (_productionMembers.isNotEmpty && _selectedProdUserId == null) {
         setState(() => _error = 'Select a Production Team Member before placing the order.');
         return;
       }
@@ -1328,11 +1350,11 @@ CRITICAL RULES FOR TAMIL / SURESH TIMBERS HANDWRITTEN JOB SHEETS:
                               ),
                             ],
                           ),
-                          if (widget.productionMembers.isNotEmpty) ...[
+                          if (_productionMembers.isNotEmpty) ...[
                             const SizedBox(height: 8),
                             DropdownButtonFormField<int>(
                               key: ValueKey('js_prod_$_selectedProdUserId'),
-                              initialValue: widget.productionMembers.any((m) => int.tryParse('${m['id']}') == _selectedProdUserId)
+                              initialValue: _productionMembers.any((m) => int.tryParse('${m['id']}') == _selectedProdUserId)
                                   ? _selectedProdUserId
                                   : null,
                               isExpanded: true,
@@ -1342,7 +1364,7 @@ CRITICAL RULES FOR TAMIL / SURESH TIMBERS HANDWRITTEN JOB SHEETS:
                                 contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 9),
                               ),
                               style: const TextStyle(fontSize: 12.2, fontWeight: FontWeight.w700, color: AppTheme.textDark),
-                              items: widget.productionMembers.map((m) {
+                              items: _productionMembers.map((m) {
                                 final id = int.tryParse('${m['id']}') ?? 0;
                                 return DropdownMenuItem<int>(value: id, child: Text('${m['name']}'));
                               }).toList(),
@@ -1521,6 +1543,7 @@ CRITICAL RULES FOR TAMIL / SURESH TIMBERS HANDWRITTEN JOB SHEETS:
                                       Expanded(
                                         flex: 2,
                                         child: TextField(
+                                          key: ValueKey('js_row_h_$idx'),
                                           controller: r.heightCtrl,
                                           keyboardType: const TextInputType.numberWithOptions(decimal: true),
                                           style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
@@ -1538,6 +1561,7 @@ CRITICAL RULES FOR TAMIL / SURESH TIMBERS HANDWRITTEN JOB SHEETS:
                                       Expanded(
                                         flex: 2,
                                         child: TextField(
+                                          key: ValueKey('js_row_w_$idx'),
                                           controller: r.widthCtrl,
                                           keyboardType: const TextInputType.numberWithOptions(decimal: true),
                                           style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
@@ -1552,6 +1576,7 @@ CRITICAL RULES FOR TAMIL / SURESH TIMBERS HANDWRITTEN JOB SHEETS:
                                       SizedBox(
                                         width: 44,
                                         child: TextField(
+                                          key: ValueKey('js_row_qty_$idx'),
                                           controller: r.qtyCtrl,
                                           keyboardType: TextInputType.number,
                                           onChanged: (_) => setState(() {}),
@@ -1574,18 +1599,17 @@ CRITICAL RULES FOR TAMIL / SURESH TIMBERS HANDWRITTEN JOB SHEETS:
                                         ),
                                     ],
                                   ),
-                                  if (r.noteCtrl.text.isNotEmpty) ...[
-                                    const SizedBox(height: 4),
-                                    TextField(
-                                      controller: r.noteCtrl,
-                                      style: const TextStyle(fontSize: 11),
-                                      decoration: const InputDecoration(
-                                        hintText: 'Item note / model',
-                                        isDense: true,
-                                        contentPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-                                      ),
+                                  const SizedBox(height: 4),
+                                  TextField(
+                                    key: ValueKey('js_row_note_$idx'),
+                                    controller: r.noteCtrl,
+                                    style: const TextStyle(fontSize: 11),
+                                    decoration: const InputDecoration(
+                                      hintText: 'Item note / model (e.g. Window + Shutter 4-part)',
+                                      isDense: true,
+                                      contentPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 6),
                                     ),
-                                  ],
+                                  ),
                                 ],
                               ),
                             );

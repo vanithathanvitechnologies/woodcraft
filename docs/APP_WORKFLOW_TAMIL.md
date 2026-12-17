@@ -3,6 +3,21 @@
 Admin Panel (Web), Owner, Sales, Production, Customer ஆகிய அனைத்து module-களின் முழு **Screen Recording வீடியோக்களும்**, **11 புதிய Admin Panel Screen-களும்**, ஒவ்வொரு screen-இன் **step-by-step workflow விவரங்களும்** இங்கே புதுப்பிக்கப்பட்டு கொடுக்கப்பட்டுள்ளன.
 App-இல் தெரியும் button / label பெயர்கள் அப்படியே **English-இல்** கொடுக்கப்பட்டுள்ளன, அதனால் app-ஐத் திறந்து எளிதாகப் பொருத்திப் பார்க்கலாம்.
 
+## 🔥 NEW: Multi-Job Single Order — Full End-to-End Screen Recording Demo (`CHR1-107` → `SUW-2026-0008` → Admin Panel)
+
+> **நேரடியாகப் பார்க்க (Recommended):** [MultiJob_Full_Workflow_Demo.html](./MultiJob_Full_Workflow_Demo.html) கோப்பை Chrome / Edge-இல் திறக்கவும் — இணைக்கப்பட்ட தமிழ் கையெழுத்து Job Sheet (`CHR1-107`, 10 ஜன்னல்கள் = 13 nos, ₹3,10,800) **ஒரே ஆர்டராக (`SUW-2026-0008`)** Sales App-இல் பதிவு செய்து Production → Owner → Customer → Admin Panel (ST2026 Price Fix + Readymade Division Report Excel) வரை செல்லும் முழு நேரடி Screen Recording!
+
+| Stage / Module | Screen Recording வீடியோ | தமிழ் Subtitles | முழு விவரம் (`SUW-2026-0008` / `CHR1-107`) |
+|---|---|---|---|
+| 🎬 **Combined Full Flow (1 Video)** | [WoodCraft_MultiJob_Full_Workflow_Demo.mp4](./recordings/WoodCraft_MultiJob_Full_Workflow_Demo.mp4) | [WoodCraft_MultiJob_Full_Workflow_Demo.srt](./recordings/WoodCraft_MultiJob_Full_Workflow_Demo.srt) | Sales → Production → Owner → Customer → Admin Panel அனைத்தும் ஒரே HD வீடியோவில் (1280×720) |
+| 📄 **Attached Job Sheet Photo** | [divya_chr1_107_job_sheet.jpg](./recordings/divya_chr1_107_job_sheet.jpg) | — | அசல் தமிழ் கையெழுத்து ஆர்டர் தாள்: **திருமதி. திவ்யா (`9176259003`, படப்பாக்கம்)**, **10 Window Jobs = 13 Nos**, **Burma Teak 4×3**, **Sealer**, **12mm Grill ஏணிப்படி மாடல்**, **Delivery: 18.12.2026**, **A1: ₹3,10,800 / Adv: ₹1,00,000 / Bal: ₹2,10,800** |
+| 💼 **Stage 1: Sales App** | [05_multijob_sales_order_placement.mp4](./recordings/05_multijob_sales_order_placement.mp4) | [05_multijob_sales_order_placement.srt](./recordings/05_multijob_sales_order_placement.srt) | Import Job Sheet → Gallery photo attach & zoom → 10 Window Jobs (13 Nos) → Single Order `SUW-2026-0008` → Customer Copy & Workshop PDF → Sales Orders & Live Track |
+| 🔨👑 **Stage 2 & 3: Production → Owner** | [06_multijob_production_and_owner.mp4](./recordings/06_multijob_production_and_owner.mp4) | [06_multijob_production_and_owner.srt](./recordings/06_multijob_production_and_owner.srt) | Production New Queue (Customer Protected 🔒) → 10-Job Detail → Mark Process #6 & #7 Done → Auto In Progress → Owner Dashboard, 10-Job Detail & Live Track (`2/31 • 6%`) |
+| 🏠 **Stage 4: Customer App** | [07_multijob_customer_app_tracking.mp4](./recordings/07_multijob_customer_app_tracking.mp4) | [07_multijob_customer_app_tracking.srt](./recordings/07_multijob_customer_app_tracking.srt) | Mobile Auto-OTP (`9176259003`) → Welcome, திருமதி. திவ்யா → Live Process Status (`Actual: 17.12.26`) + All 10 Window Jobs + `CHR1-107` & `12mm Grill` |
+| 🖥️ **Stage 5: Admin Panel (Web)** | [08_multijob_admin_panel_workflow.mp4](./recordings/08_multijob_admin_panel_workflow.mp4) | [08_multijob_admin_panel_workflow.srt](./recordings/08_multijob_admin_panel_workflow.srt) | Auto-Added Customer → Orders (`10 Jobs • Qty 13`) → Unlock Code `ST2026` → Fix Price (`₹3,10,800 / ₹1,00,000 / ₹2,10,800`) → 10-Job View + Uploaded Sheet + 31-Step Schedule → **Readymade Division Report (`NEW ORDER`)** |
+
+---
+
 ## 🎥 Client Demo Player & Screen Recording வீடியோக்கள் (`docs/recordings/`)
 
 > **Client-க்கு நேரடியாகக் காட்ட (Recommended):** [WoodCraft_Client_Demo_Tamil.html](./WoodCraft_Client_Demo_Tamil.html) கோப்பை Chrome / Edge-இல் திறக்கவும் — நான்கு app வீடியோக்களும், 11 Admin Panel திரைகளும் வலதுபுறம் **ஒவ்வொரு screen-இன் தமிழ் workflow விளக்கத்துடன்** தானாக sync ஆகி ஓடும்!

@@ -511,15 +511,17 @@ function parseJobSheetTextHeuristicPhp(string $rawText, array $masterSettings): 
         }
     }
 
-    // 2. Customer Mobile (10-digit Indian number, supports Tamil செல் நம்பர்)
+    // 2. Customer Mobile (10-digit Indian number, supports Tamil செல் நம்பர் & numbers starting with 91 like 9176259003)
     $custMobile = '';
-    if (preg_match('/(?:mobile|phone|whatsapp|contact|ph|mob|செல்\s*நம்பர்)(?:\s*no\.?|\s*number)?\s*[:\-]?\s*(?:\+?91[\s\-]?)?([6-9]\d[\d\s\-]{8,12})/iu', $text, $mm)) {
+    if (preg_match('/(?:mobile|phone|whatsapp|contact|ph|mob|செல்\s*நம்பர்)(?:\s*no\.?|\s*number)?\s*[:\-]?\s*(\+?[\d\s\-]{10,16})/iu', $text, $mm)) {
         $digits = preg_replace('/\D/', '', $mm[1]);
-        if (strlen($digits) >= 10) {
-            $custMobile = substr($digits, -10);
+        if (strlen($digits) === 12 && strpos($digits, '91') === 0) {
+            $custMobile = substr($digits, 2);
+        } elseif (strlen($digits) >= 10) {
+            $custMobile = substr($digits, 0, 10);
         }
     }
-    if ($custMobile === '' && preg_match('/(?:\+?91[\s\-]?)?([6-9]\d{9})\b/', $text, $mm2)) {
+    if ($custMobile === '' && preg_match('/\b(?:\+91[\s\-]?)?([6-9]\d{9})\b/', $text, $mm2)) {
         $custMobile = $mm2[1];
     }
 

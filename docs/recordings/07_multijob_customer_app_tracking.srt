@@ -1,0 +1,15 @@
+1
+00:00:00,000 --> 00:00:13,800
+1. Customer App — Mobile Auto-OTP Login: திருமதி. திவ்யா தனது 9176259003 எண்ணை உள்ளிட்டு 'Get OTP' அழுத்தியவுடன் Auto-OTP verify ஆகி Customer Dashboard திறக்கிறது.
+
+2
+00:00:13,800 --> 00:00:17,900
+2. Open Live Order Tracking (SUW-2026-0008): தனது ஒற்றை Multi-Job ஆர்டர் (SUW-2026-0008)-ஐத் தொட்டு நேரடி தயாரிப்பு நிலையைப் பார்க்கிறார்.
+
+3
+00:00:17,900 --> 00:00:22,600
+3. Live Workshop Status Synced: Production team முடித்த Process #6 & #7 (2/31 Processes Done • Actual: 17.12.26) Customer போனில் உடனடியாகப் புதுப்பிக்கப்பட்டுள்ளது!
+
+4
+00:00:22,600 --> 00:00:33,900
+4. Woodwork Specs (10 Jobs • 13 Nos), CHR1-107 & Grill Model: Job #1 முதல் Job #10 வரையிலான அனைத்து ஜன்னல் அளவுகள், Paper Order No (CHR1-107), 12mm Grill மற்றும் குறிப்பு விவரங்கள் தெளிவாகத் தெரிகின்றன.

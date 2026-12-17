@@ -1,0 +1,595 @@
+<!DOCTYPE html>
+<html lang="ta">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WoodCraft — Multi-Job Single Order Full Workflow Demo (CHR1-107 → Admin)</title>
+  <style>
+    :root {
+      --bg: #f4f6fa;
+      --surface: #ffffff;
+      --slate: #f1f5f9;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --muted: #64748b;
+      --blue: #2563eb;
+      --blue-dark: #1d4ed8;
+      --blue-soft: #dbeafe;
+      --green: #16a34a;
+      --green-soft: #dcfce7;
+      --amber: #d97706;
+      --amber-soft: #fef3c7;
+      --wood: #6b3e1d;
+      --shadow: 0 10px 30px rgba(15, 23, 42, 0.08);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: "Segoe UI", "Nirmala UI", "Latha", system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+    }
+    header {
+      background: #0f172a;
+      color: #fff;
+      padding: 16px 24px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      box-shadow: 0 4px 16px rgba(15, 23, 42, 0.2);
+    }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .badge-logo {
+      width: 44px; height: 44px; border-radius: 12px;
+      background: linear-gradient(135deg, #2563eb, #1e40af);
+      display: flex; align-items: center; justify-content: center;
+      font-weight: 900; font-size: 16px; color: #fff;
+    }
+    .brand h1 { font-size: 17.5px; font-weight: 800; }
+    .brand p { font-size: 12px; color: #94a3b8; margin-top: 2px; }
+    .header-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .btn {
+      border: 1px solid rgba(255,255,255,0.2);
+      background: rgba(255,255,255,0.08);
+      color: #fff;
+      padding: 8px 14px;
+      border-radius: 999px;
+      font-size: 12.5px;
+      font-weight: 700;
+      cursor: pointer;
+      text-decoration: none;
+      transition: all .18s;
+    }
+    .btn:hover { background: rgba(255,255,255,0.18); }
+    .btn-primary { background: var(--blue); border-color: var(--blue); }
+    .btn-primary:hover { background: var(--blue-dark); }
+    .btn-green { background: var(--green); border-color: var(--green); }
+    .btn-green:hover { background: #15803d; }
+
+    .container { max-width: 1440px; margin: 0 auto; padding: 20px 24px 40px; display: flex; flex-direction: column; gap: 20px; }
+
+    /* Stepper */
+    .stepper {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 10px;
+    }
+    @media (max-width: 900px) { .stepper { grid-template-columns: repeat(2, 1fr); } }
+    .step-pill {
+      background: var(--surface);
+      border: 1.5px solid var(--border);
+      border-radius: 14px;
+      padding: 12px 14px;
+      cursor: pointer;
+      transition: all .18s;
+      text-align: left;
+    }
+    .step-pill:hover { border-color: #93c5fd; transform: translateY(-1px); }
+    .step-pill.active {
+      background: #eff6ff;
+      border-color: var(--blue);
+      box-shadow: 0 4px 14px rgba(37, 99, 235, 0.14);
+    }
+    .step-pill .num { font-size: 11px; font-weight: 800; color: var(--blue); text-transform: uppercase; letter-spacing: .4px; }
+    .step-pill .name { font-size: 14px; font-weight: 800; margin-top: 3px; color: var(--text); }
+    .step-pill .sub { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+
+    /* Main Player Grid */
+    .stage-grid {
+      display: grid;
+      grid-template-columns: 1.15fr 0.85fr;
+      gap: 22px;
+      align-items: start;
+    }
+    .stage-grid.mobile-stage {
+      grid-template-columns: 380px 1fr;
+    }
+    @media (max-width: 1020px) {
+      .stage-grid, .stage-grid.mobile-stage { grid-template-columns: 1fr; }
+    }
+
+    .player-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 16px;
+      box-shadow: var(--shadow);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+      position: sticky;
+      top: 86px;
+    }
+    @media (max-width: 1020px) { .player-card { position: static; } }
+
+    .device-frame {
+      width: 100%;
+      background: #0f172a;
+      border: 4px solid #334155;
+      border-radius: 18px;
+      padding: 8px;
+      overflow: hidden;
+    }
+    .device-frame.phone {
+      max-width: 344px;
+      border-radius: 34px;
+      padding: 9px;
+    }
+    .device-frame video {
+      width: 100%;
+      display: block;
+      border-radius: 12px;
+      background: #000;
+    }
+    .device-frame.phone video { border-radius: 24px; }
+
+    .caption-bar {
+      width: 100%;
+      background: #eff6ff;
+      border: 1px solid #bfdbfe;
+      border-radius: 12px;
+      padding: 10px 14px;
+      font-size: 13px;
+      line-height: 1.5;
+      color: #1e3a8a;
+      font-weight: 600;
+    }
+    .player-controls {
+      width: 100%;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    /* Chapters Panel */
+    .panel-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 20px;
+      box-shadow: var(--shadow);
+    }
+    .panel-card h2 { font-size: 18px; font-weight: 800; color: var(--text); }
+    .panel-card .summary { font-size: 13.5px; color: #334155; line-height: 1.6; margin-top: 6px; }
+    .chips { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 12px; }
+    .chip {
+      background: var(--blue-soft);
+      color: var(--blue-dark);
+      font-size: 11.5px;
+      font-weight: 800;
+      padding: 5px 10px;
+      border-radius: 999px;
+    }
+    .chip.green { background: var(--green-soft); color: #166534; }
+    .chip.amber { background: var(--amber-soft); color: #92400e; }
+
+    .chapters-list { display: flex; flex-direction: column; gap: 9px; margin-top: 16px; }
+    .ch-item {
+      border: 1.5px solid var(--border);
+      border-radius: 14px;
+      padding: 12px 14px;
+      cursor: pointer;
+      transition: all .16s;
+      background: #fff;
+    }
+    .ch-item:hover { border-color: #93c5fd; background: #f8fafc; }
+    .ch-item.active {
+      border-color: var(--blue);
+      background: #eff6ff;
+      box-shadow: 0 3px 10px rgba(37, 99, 235, 0.12);
+    }
+    .ch-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+    .ch-title { font-size: 13.8px; font-weight: 800; color: var(--text); }
+    .ch-time {
+      font-family: Consolas, monospace;
+      font-size: 11.5px;
+      font-weight: 800;
+      background: var(--slate);
+      color: #334155;
+      padding: 3px 8px;
+      border-radius: 999px;
+      flex-shrink: 0;
+    }
+    .ch-item.active .ch-time { background: var(--blue); color: #fff; }
+    .ch-desc { font-size: 12.8px; color: #475569; line-height: 1.55; margin-top: 5px; }
+
+    /* Attached Sheet Reference Section */
+    .ref-grid {
+      display: grid;
+      grid-template-columns: 320px 1fr;
+      gap: 20px;
+      align-items: start;
+    }
+    @media (max-width: 960px) { .ref-grid { grid-template-columns: 1fr; } }
+    .sheet-thumb-box {
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 10px;
+      background: #f8fafc;
+      text-align: center;
+    }
+    .sheet-thumb-box img {
+      width: 100%;
+      border-radius: 10px;
+      cursor: zoom-in;
+      border: 1px solid #cbd5e1;
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 12.8px; margin-top: 10px; }
+    th, td { padding: 8px 10px; border-bottom: 1px solid var(--border); text-align: left; }
+    th { background: #1e3a8a; color: #fff; font-size: 11.8px; text-transform: uppercase; }
+    tr:nth-child(even) td { background: #f8fafc; }
+    .tot-row td { font-weight: 800; background: #eff6ff !important; color: #1e3a8a; }
+
+    /* Lightbox */
+    .lightbox {
+      position: fixed; inset: 0; background: rgba(15, 23, 42, 0.88);
+      display: none; align-items: center; justify-content: center; z-index: 100; padding: 20px;
+    }
+    .lightbox.open { display: flex; }
+    .lightbox img { max-width: 92vw; max-height: 90vh; border-radius: 12px; background: #fff; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <div class="badge-logo">WC</div>
+      <div>
+        <h1>WoodCraft — Multi-Job Single Order Full Workflow Demo (தமிழ்)</h1>
+        <p>Attached Handwritten Sheet (CHR1-107 • 10 Window Jobs = 13 Nos) → Single Order <strong>SUW-2026-0008</strong> → Sales → Production → Owner → Customer → Admin Panel</p>
+      </div>
+    </div>
+    <div class="header-actions">
+      <button class="btn btn-green" id="playAllBtn">▶ Play Full Flow (All 4 Clips)</button>
+      <a class="btn btn-primary" href="recordings/WoodCraft_MultiJob_Full_Workflow_Demo.mp4" download>⬇ Master Video (MP4)</a>
+      <a class="btn" href="WoodCraft_Client_Demo_Tamil.html">← All App Demos</a>
+    </div>
+  </header>
+
+  <div class="container">
+    <!-- 5-Stage Interactive Selector -->
+    <div class="stepper" id="stepper"></div>
+
+    <!-- Main Video Player + Synced Chapters -->
+    <div class="stage-grid" id="stageGrid">
+      <div class="player-card">
+        <div class="device-frame" id="deviceFrame">
+          <video id="videoEl" controls playsinline preload="metadata"></video>
+        </div>
+        <div class="caption-bar" id="liveCaption">வீடியோவை Play செய்யவும் — ஒவ்வொரு step-உம் தமிழில் தானாக sync ஆகும்.</div>
+        <div class="player-controls">
+          <span id="fileLabel"></span>
+          <a id="srtLink" href="#" download style="color:var(--blue);font-weight:700;text-decoration:none;">⬇ Download Tamil Subtitles (.srt)</a>
+        </div>
+      </div>
+
+      <div class="panel-card">
+        <h2 id="stageTitle"></h2>
+        <p class="summary" id="stageSummary"></p>
+        <div class="chips" id="stageChips"></div>
+        <div class="chapters-list" id="chaptersList"></div>
+      </div>
+    </div>
+
+    <!-- Attached Original Handwritten Sheet + Structured 10-Job Breakdown -->
+    <div class="panel-card">
+      <h2>📄 Attached Original Handwritten Job Sheet → Single Order <code>SUW-2026-0008</code> (Paper Order No: <code>CHR1-107</code>)</h2>
+      <p class="summary">
+        இணைக்கப்பட்ட சுரேஷ் மாஸ் மார்க்கெட்டிங் (ஏழுமலை உற்பத்தி பிரிவு) கையெழுத்து ஆர்டர் தாளில் உள்ள <strong>10 ஜன்னல் வரிசைகளும் (மொத்தம் 13 nos)</strong> Sales App-இல் <strong>ஒரே ஆர்டராக (SUW-2026-0008)</strong> பதிவு செய்யப்பட்டு, Production → Owner → Customer → Admin Panel (ST2026 Price Fix + Readymade Division Report Excel) வரை 100% live sync செய்யப்பட்டுள்ளன.
+      </p>
+      <div class="ref-grid" style="margin-top:16px;">
+        <div class="sheet-thumb-box">
+          <img src="recordings/divya_chr1_107_job_sheet.jpg" alt="Original Handwritten Job Sheet CHR1-107" onclick="openLightbox(this.src)" />
+          <div style="font-size:12px;color:var(--muted);margin-top:8px;font-weight:700;">🔍 கிளிக் செய்து அசல் கையெழுத்து Job Sheet-ஐ பெரிதாகப் பார்க்கவும்</div>
+        </div>
+        <div style="overflow-x:auto;">
+          <div class="chips" style="margin-top:0;margin-bottom:10px;">
+            <span class="chip">பெயர்: திருமதி. திவ்யா</span>
+            <span class="chip">செல்: 9176259003</span>
+            <span class="chip">ஊர்: படப்பாக்கம்</span>
+            <span class="chip">Paper No: CHR1-107</span>
+            <span class="chip">தயாரிக்கும் இடம்: ஏழுமலை</span>
+            <span class="chip amber">டெலிவரி: 18.12.2026</span>
+            <span class="chip green">மரம்: Burma Teak 4×3 • சீலர்</span>
+          </div>
+          <table>
+            <thead>
+              <tr>
+                <th>Job #</th>
+                <th>Category</th>
+                <th>Height × Width</th>
+                <th>Model / Notes</th>
+                <th>Qty</th>
+                <th>Paper Price</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td>Job #1</td><td>Window</td><td>72" × 60"</td><td>Window + Shutter (4-part) • 12mm Grill</td><td>1</td><td>₹29,500</td></tr>
+              <tr><td>Job #2</td><td>Window</td><td>72" × 66"</td><td>Window + Shutter (4-part) • 12mm Grill</td><td>1</td><td>₹32,500</td></tr>
+              <tr><td>Job #3</td><td>Window</td><td>70" × 48"</td><td>Window + Shutter (3-part) • 12mm Grill</td><td>2</td><td>₹47,500</td></tr>
+              <tr><td>Job #4</td><td>Window</td><td>48" × 60"</td><td>Window + Shutter (4-part) • 12mm Grill</td><td>1</td><td>₹20,000</td></tr>
+              <tr><td>Job #5</td><td>Window</td><td>48" × 36"</td><td>Window + Shutter (2-part) • 12mm Grill</td><td>1</td><td>₹11,800</td></tr>
+              <tr><td>Job #6</td><td>Window</td><td>72" × 60"</td><td>Window + Shutter (4-part) • 12mm Grill</td><td>2</td><td>₹58,800</td></tr>
+              <tr><td>Job #7</td><td>Window</td><td>70" × 42"</td><td>Window + Shutter (3-part) • 12mm Grill</td><td>2</td><td>₹41,200</td></tr>
+              <tr><td>Job #8</td><td>Window</td><td>70" × 24"</td><td>Window + Shutter (2-part) • 12mm Grill</td><td>1</td><td>₹12,000</td></tr>
+              <tr><td>Job #9</td><td>Window</td><td>72" × 60"</td><td>Window + Shutter (4-part) • 12mm Grill</td><td>1</td><td>₹29,500</td></tr>
+              <tr><td>Job #10</td><td>Window</td><td>74" × 54"</td><td>Window + Shutter (4-part) • 12mm Grill</td><td>1</td><td>₹28,000</td></tr>
+              <tr class="tot-row">
+                <td colspan="4">மொத்தம்: 10 Window Jobs (Single Order SUW-2026-0008) • Advance: ₹1,00,000 • Pending: ₹2,10,800</td>
+                <td>13 Nos</td>
+                <td>₹3,10,800</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="lightbox" id="lightbox" onclick="this.classList.remove('open')">
+    <img id="lightboxImg" src="" alt="Full View" />
+  </div>
+
+  <script>
+    const STAGES = [
+      {
+        id: 'master',
+        num: 'Full Video',
+        name: '🎬 Combined Full Demo',
+        sub: 'Sales → Admin (1 MP4)',
+        mobile: false,
+        video: 'recordings/WoodCraft_MultiJob_Full_Workflow_Demo.mp4',
+        srt: 'recordings/WoodCraft_MultiJob_Full_Workflow_Demo.srt',
+        title: '🎬 முழு End-to-End Multi-Job Workflow — ஒரே Master வீடியோ (Sales → Admin)',
+        summary: 'இணைக்கப்பட்ட தமிழ் கையெழுத்து Job Sheet (CHR1-107 • 10 ஜன்னல்கள் = 13 nos) Sales App-இல் ஒரே ஆர்டராகப் (SUW-2026-0008) பதிவு செய்து Production → Owner → Customer → Admin Panel (ST2026 Fix Price ₹3,10,800 + Readymade Division Report Excel) வரை செல்லும் முழு ஒருங்கிணைந்த HD வீடியோ.',
+        chips: ['Single Order: SUW-2026-0008', '10 Jobs • 13 Nos', 'Handwritten Sheet Attached', 'ST2026: ₹3,10,800 / ₹1,00,000', 'Readymade Excel Ready'],
+        chapters: [
+          { t: 0, title: 'Intro — Original Handwritten Job Sheet (CHR1-107)', desc: 'திருமதி. திவ்யா (9176259003, படப்பாக்கம்) — 10 ஜன்னல்கள் (13 nos), Burma Teak 4×3, Sealer, 12mm Grill ஏணிப்படி மாடல்.' },
+          { t: 3.5, title: 'Stage 1 — Sales Team App (Attach Sheet + 10 Jobs → 1 Order)', desc: 'கையெழுத்து sheet படம் attach & zoom, 10 Window Jobs (13 Nos) entry, Single Order SUW-2026-0008 உருவாக்கம், Customer & Workshop PDFs, Live Track.' },
+          { t: 132.7, title: 'Stage 2 — Production App (Customer Protected + Mark Done)', desc: 'SUW-2026-0008 New Queue-இல் (Customer பெயர் மறைக்கப்பட்டு), 10 ஜன்னல் பட்டியல், Process #6 & #7 Done → Stage 2 Auto-Progress!' },
+          { t: 168.0, title: 'Stage 3 — Owner App (Live Dashboard & Job-Wise Track)', desc: 'Owner Dashboard, 10-Job Order Detail & Live Production Track (2/31 Done • 6% • Job 1..10 Table).' },
+          { t: 192.8, title: 'Stage 4 — Customer App (Auto-OTP 9176259003)', desc: 'திருமதி. திவ்யா Auto-OTP login → Live Process Status (Actual: 17.12.26) + அனைத்து 10 ஜன்னல் விவரங்கள்.' },
+          { t: 229.1, title: 'Stage 5 — Admin Panel (Auto-Added Customer, ST2026 Price Fix & Readymade Report)', desc: 'Customers auto-add, Orders (10 Jobs • Qty 13), ST2026 Unlock → Fix Price ₹3,10,800 / ₹1,00,000 / ₹2,10,800, 10-Job View + Uploaded Sheet, 31-Step Schedule & Readymade Report (NEW ORDER).' },
+        ]
+      },
+      {
+        id: 'sales',
+        num: 'Stage 1',
+        name: '💼 Sales App',
+        sub: 'Attach Sheet + 10 Jobs → 1 Order',
+        mobile: true,
+        video: 'recordings/05_multijob_sales_order_placement.mp4',
+        srt: 'recordings/05_multijob_sales_order_placement.srt',
+        title: '💼 Stage 1: Sales Team App — கையெழுத்து Job Sheet Attach & 10 Jobs Single Order',
+        summary: 'Sales App-இல் Import Job Sheet திறந்து இணைக்கப்பட்ட தமிழ் கையெழுத்துப் படத்தை Gallery-இல் இருந்து upload & zoom செய்து, திருமதி. திவ்யா (9176259003) மற்றும் அனைத்து 10 ஜன்னல் அளவுகளையும் (13 Nos) ஒரே ஆர்டராக (SUW-2026-0008) place செய்யும் நேரடி பதிவு.',
+        chips: ['Original Photo Attached & Zoomed', '10 Jobs • 13 Nos in 1 Order', 'Customer + Workshop PDF', 'Instant Push to Production'],
+        chapters: [
+          { t: 0, title: '1. Open AI Mix & Import Job Sheet', desc: 'Sales Home-இல் AI Mix tab திறந்து "Import Job Sheet" modal-ஐத் திறக்கிறோம்.' },
+          { t: 7.8, title: '2. Attach Handwritten Tamil Job Sheet Photo (CHR1-107)', desc: 'Gallery-இல் இருந்து அசல் தமிழ் கையெழுத்து Job Sheet படத்தைத் தேர்வு செய்து server-இல் upload செய்கிறோம்.' },
+          { t: 32.5, title: '3. Zoom & Verify Original Handwritten Sheet', desc: '"Uploaded Job Sheet Attached" card தொட்டு அசல் கையெழுத்துத் தாளை App-க்குள்ளேயே zoom செய்து சரிபார்க்கிறோம்.' },
+          { t: 37.2, title: '4. Customer, CHR1-107 & Common Teak 4×3 Sealer', desc: 'திருமதி. திவ்யா, 9176259003, படப்பாக்கம், CHR1-107, ஏழுமலை, Delivery 18.12.2026, Production Team, Burma Teak 4×3, Sealer & 12mm Grill பதிவு.' },
+          { t: 63.9, title: '5. Add All 10 Window Jobs (Total 13 Nos)', desc: 'கையெழுத்துப் படிவத்தில் உள்ள 10 ஜன்னல் அளவுகளையும் (72×60 முதல் 74×54 வரை • மொத்தம் 13 nos) ஒரே ஆர்டர் அட்டவணையில் சேர்க்கிறோம்.' },
+          { t: 110.1, title: '6. Place Single Order → SUW-2026-0008 Saved!', desc: '"Place Order (10 Jobs • 13 Nos)" → Confirm "Done" → அனைத்து 10 job-களும் ஒரே Order SUW-2026-0008 ஆக சேமிக்கப்பட்டு Production Team-க்கு அனுப்பப்படுகிறது!' },
+          { t: 122.9, title: '7. Customer Copy PDF Preview', desc: 'Customer விவரங்கள் & 10 ஜன்னல் அளவுகளுடன் Customer Copy PDF உடனே தயாராகிறது.' },
+          { t: 129.5, title: '8. Workshop Sheet PDF Preview (Customer Protected)', desc: 'Customer விவரம் மறைக்கப்பட்டு Technical அளவுகள் மட்டும் கொண்ட Workshop Copy PDF.' },
+          { t: 143.3, title: '9. Sales My Orders & Live Track (Job-Wise Table)', desc: 'Sales Orders & Track-இல் SUW-2026-0008 (திருமதி. திவ்யா • ஏழுமலை) 10 Job-களின் status அட்டவணையுடன் உடனே தோன்றுகிறது!' },
+        ]
+      },
+      {
+        id: 'prod_owner',
+        num: 'Stage 2 & 3',
+        name: '🔨 Production → 👑 Owner',
+        sub: 'Specs Only + Mark Done + Sync',
+        mobile: true,
+        video: 'recordings/06_multijob_production_and_owner.mp4',
+        srt: 'recordings/06_multijob_production_and_owner.srt',
+        title: '🔨 Stage 2 & 3: Production App (Customer Protected) → Owner App Live Sync',
+        summary: 'Production Team App-இல் Customer பெயர் மறைக்கப்பட்டு SUW-2026-0008 (10 Window Jobs) உடனடியாகத் தோன்றும்; Process #6 & #7 Done அழுத்தியவுடன் Stage 2-க்கு தானாக முன்னேறி Owner App Dashboard & Live Track-இல் உடனே sync ஆகும்!',
+        chips: ['Customer Privacy Protected 🔒', '10-Job Per-Job Switcher', 'One-Tap Process Done', 'Owner Live Progress Bar (6%)'],
+        chapters: [
+          { t: 0, title: '1. Production New Queue & Open SUW-2026-0008', desc: 'Production Team login-இல் Customer பெயர் மறைக்கப்பட்டு SUW-2026-0008 (10 Jobs) New Queue-இல் தோன்றுகிறது.' },
+          { t: 11.2, title: '2. All 10 Window Jobs & Per-Job Switcher', desc: 'Job #1 முதல் Job #10 வரை (60×72, 66×72, ..., 54×74 • Burma Teak 4×3) தனித்தனி card-களாகப் பார்க்கலாம்.' },
+          { t: 19.8, title: '3. Mark Processes Done → Stage 2 Auto-Progress', desc: 'Design Confirmation & Raw Material Collection "Done" செய்தவுடன் Stage தானாக 1 → 2-க்கு முன்னேறுகிறது (Actual: 17.12.26).' },
+          { t: 32.0, title: '4. Order Auto-Moved to In Progress Queue', desc: 'SUW-2026-0008 தானாக New-இல் இருந்து In Progress tab-க்கு நகர்ந்துவிட்டது.' },
+          { t: 35.3, title: '5. Owner App — Dashboard Multi-Job Card', desc: 'Owner App-இல் login செய்தவுடன் திருமதி. திவ்யா (SUW-2026-0008 • 10 Jobs) Dashboard-இல் நேரடியாகத் தோன்றுகிறது.' },
+          { t: 40.5, title: '6. Owner Orders & Multi-Job Order Detail', desc: 'Customer, CHR1-107, 12mm Grill, அனைத்து 10 ஜன்னல் அளவுகள் & Attached Job Sheet விவரங்கள்.' },
+          { t: 55.9, title: '7. Owner Live Track (2/31 Done & Job-Wise Table)', desc: 'Live Blue Progress Bar (6%) மற்றும் Job 1..10 Job-Wise Status Table உடனுக்குடன் sync ஆகியுள்ளது!' },
+        ]
+      },
+      {
+        id: 'customer',
+        num: 'Stage 4',
+        name: '🏠 Customer App',
+        sub: 'Auto-OTP 9176259003 Live Track',
+        mobile: true,
+        video: 'recordings/07_multijob_customer_app_tracking.mp4',
+        srt: 'recordings/07_multijob_customer_app_tracking.srt',
+        title: '🏠 Stage 4: Customer App — திருமதி. திவ்யா (9176259003 Auto-OTP Live Tracking)',
+        summary: 'Sales App-இல் ஆர்டர் போட்டவுடன் 9176259003 மொபைல் எண் தானாகவே Customer App-க்குத் தயாராகிவிடும்! Auto-OTP login செய்ததும் Production முடித்த 2/31 முன்னேற்றமும், அனைத்து 10 ஜன்னல் விவரங்களும் live-ஆகத் தெரியும்.',
+        chips: ['Auto-OTP: 9176259003', 'Live Progress: 2/31 (6%)', 'Actual Date: 17.12.26', 'All 10 Window Jobs + CHR1-107'],
+        chapters: [
+          { t: 0, title: '1. Mobile Auto-OTP Login (9176259003)', desc: 'திருமதி. திவ்யா தனது 9176259003 எண்ணை உள்ளிட்டு Get OTP அழுத்தியவுடன் Auto-OTP verify ஆகி Dashboard திறக்கிறது.' },
+          { t: 13.8, title: '2. Open SUW-2026-0008 Live Order Tracking', desc: 'தனது ஒற்றை Multi-Job ஆர்டரைத் தொட்டு நேரடி தயாரிப்பு நிலையைப் பார்க்கிறார்.' },
+          { t: 17.9, title: '3. Live Workshop Status Synced (Actual: 17.12.26)', desc: 'Production Team Done செய்த 2/31 Processes & Actual Date (17.12.26) உடனடியாகத் தோன்றுகிறது!' },
+          { t: 22.6, title: '4. Woodwork Specs (10 Jobs), CHR1-107 & Grill Model', desc: 'Job #1 முதல் Job #10 வரை அனைத்து ஜன்னல் அளவுகள், Paper Order No CHR1-107, 12mm Grill மற்றும் குறிப்பு விவரங்கள்.' },
+        ]
+      },
+      {
+        id: 'admin',
+        num: 'Stage 5',
+        name: '🖥️ Admin Panel',
+        sub: 'ST2026 Price Fix + Readymade Report',
+        mobile: false,
+        video: 'recordings/08_multijob_admin_panel_workflow.mp4',
+        srt: 'recordings/08_multijob_admin_panel_workflow.srt',
+        title: '🖥️ Stage 5: Admin Panel (Web Portal) — Customer, 10 Jobs, Price Code ST2026 & Readymade Report',
+        summary: 'Web Admin Portal-இல் Customer (திருமதி. திவ்யா) & 10-Job ஆர்டர் (SUW-2026-0008) தானாகச் சேர்ந்துள்ளதைப் பார்த்து, ST2026 மூலம் விலை ₹3,10,800 / முன்பணம் ₹1,00,000 Fix செய்து, 10-Job View + Uploaded Sheet + 31-Step Schedule சரிபார்த்து, Readymade Division Report (NEW ORDER Excel)-இல் சேர்க்கும் முழு நேரடி வீடியோ.',
+        chips: ['Auto-Added Customer', 'ST2026: ₹3,10,800 / ₹1,00,000 / ₹2,10,800', '10 Jobs + Uploaded Sheet', '31-Step Synced (17.12.26)', 'Readymade Report CHR1-107'],
+        chapters: [
+          { t: 0, title: '1. Admin Web Portal Login', desc: 'admin@wooden.com மூலம் WoodCraft Admin Web Portal-இல் login செய்கிறோம்.' },
+          { t: 5.0, title: '2. Customers Directory — திருமதி. திவ்யா Auto-Added', desc: 'Sales App ஆர்டர் மூலம் திருமதி. திவ்யா (9176259003, படப்பாக்கம்) Admin Customers பட்டியலில் தானாகச் சேர்ந்துவிட்டார்!' },
+          { t: 14.7, title: '3. Orders & Tracking — SUW-2026-0008 (10 Jobs • Qty 13)', desc: 'ஒரே வரியில் "10 Jobs • Qty 13" badge உடன் Stage 2/8 நிலையில் ஆர்டர் தோன்றுகிறது.' },
+          { t: 19.9, title: '4. Unlock Prices with Admin Code ST2026', desc: '🔒 Enter Price Code → ST2026 உள்ளிட்டவுடன் Total / Advance / Pending நெடுவரிசைகள் திறக்கின்றன.' },
+          { t: 24.3, title: '5. Fix Price — ₹3,10,800 / ₹1,00,000 / ₹2,10,800', desc: 'கையெழுத்து sheet தொகை ₹3,10,800 & முன்பணம் ₹1,00,000 Fix செய்தவுடன் பாக்கி ₹2,10,800 தானாகப் புதுப்பிக்கப்படுகிறது!' },
+          { t: 31.2, title: '6. Order View — All 10 Window Jobs & Uploaded Sheet', desc: '10 ஜன்னல் job card-கள், அசல் "📄 View Uploaded Job Sheet" இணைப்பு, CHR1-107 & 12mm Grill.' },
+          { t: 42.5, title: '7. Save Readymade Report Details (CHR1-107)', desc: 'PRODUCTION TEAM, CHR1-107, Order Date 09.12.26, Delivery 18.12.26 & Process Details சேமிக்கிறோம்.' },
+          { t: 48.0, title: '8. 31-Step Process Schedule (Live Synced)', desc: 'Production App முடித்த Process #6 & #7 (Actual Date: 17.12.26) Admin Schedule-இல் நேரடியாகத் தெரிகிறது!' },
+          { t: 54.5, title: '9. Readymade Division Report (NEW ORDER Excel Ready)', desc: 'CHR1-107 | திருமதி. திவ்யா 9176259003 | 09.12.26 | 18.12.26 | 10 WINDOWS (13 NOS) Division Report அட்டவணையிலும் .xlsx Export-க்கும் தயார்!' },
+        ]
+      }
+    ];
+
+    let curIdx = 0;
+    let playAllMode = false;
+    const playAllOrder = [1, 2, 3, 4];
+
+    const stepperEl = document.getElementById('stepper');
+    const stageGrid = document.getElementById('stageGrid');
+    const deviceFrame = document.getElementById('deviceFrame');
+    const videoEl = document.getElementById('videoEl');
+    const liveCaption = document.getElementById('liveCaption');
+    const fileLabel = document.getElementById('fileLabel');
+    const srtLink = document.getElementById('srtLink');
+    const stageTitle = document.getElementById('stageTitle');
+    const stageSummary = document.getElementById('stageSummary');
+    const stageChips = document.getElementById('stageChips');
+    const chaptersList = document.getElementById('chaptersList');
+    const playAllBtn = document.getElementById('playAllBtn');
+
+    function fmtTime(sec) {
+      const m = Math.floor(sec / 60);
+      const s = Math.floor(sec % 60);
+      return `${m}:${String(s).padStart(2, '0')}`;
+    }
+
+    function openLightbox(src) {
+      document.getElementById('lightboxImg').src = src;
+      document.getElementById('lightbox').classList.add('open');
+    }
+
+    function renderStepper() {
+      stepperEl.innerHTML = STAGES.map((st, idx) => `
+        <button class="step-pill ${idx === curIdx ? 'active' : ''}" onclick="selectStage(${idx}, false)">
+          <div class="num">${st.num}</div>
+          <div class="name">${st.name}</div>
+          <div class="sub">${st.sub}</div>
+        </button>
+      `).join('');
+    }
+
+    function selectStage(idx, autoPlay = false) {
+      curIdx = idx;
+      const st = STAGES[idx];
+      renderStepper();
+
+      stageGrid.className = st.mobile ? 'stage-grid mobile-stage' : 'stage-grid';
+      deviceFrame.className = st.mobile ? 'device-frame phone' : 'device-frame';
+
+      videoEl.src = st.video;
+      videoEl.load();
+      fileLabel.textContent = st.video;
+      srtLink.href = st.srt;
+
+      stageTitle.textContent = st.title;
+      stageSummary.textContent = st.summary;
+      stageChips.innerHTML = st.chips.map((c, i) => `<span class="chip ${i === 1 ? 'green' : (i === 2 ? 'amber' : '')}">${c}</span>`).join('');
+
+      chaptersList.innerHTML = st.chapters.map((ch, cIdx) => `
+        <div class="ch-item ${cIdx === 0 ? 'active' : ''}" data-cidx="${cIdx}" onclick="jumpTo(${ch.t}, ${cIdx})">
+          <div class="ch-head">
+            <span class="ch-title">${ch.title}</span>
+            <span class="ch-time">${fmtTime(ch.t)}</span>
+          </div>
+          <div class="ch-desc">${ch.desc}</div>
+        </div>
+      `).join('');
+
+      liveCaption.textContent = `${st.chapters[0].title} — ${st.chapters[0].desc}`;
+
+      if (autoPlay) {
+        videoEl.play().catch(() => {});
+      }
+    }
+
+    function jumpTo(t, cIdx) {
+      videoEl.currentTime = t;
+      videoEl.play().catch(() => {});
+      highlightChapter(cIdx);
+    }
+
+    function highlightChapter(cIdx) {
+      const st = STAGES[curIdx];
+      document.querySelectorAll('.ch-item').forEach((el, i) => {
+        el.classList.toggle('active', i === cIdx);
+      });
+      if (st.chapters[cIdx]) {
+        liveCaption.textContent = `${st.chapters[cIdx].title} — ${st.chapters[cIdx].desc}`;
+      }
+    }
+
+    videoEl.addEventListener('timeupdate', () => {
+      const st = STAGES[curIdx];
+      const t = videoEl.currentTime;
+      let active = 0;
+      for (let i = 0; i < st.chapters.length; i++) {
+        if (t >= st.chapters[i].t - 0.15) active = i;
+      }
+      highlightChapter(active);
+    });
+
+    videoEl.addEventListener('ended', () => {
+      if (!playAllMode) return;
+      const pos = playAllOrder.indexOf(curIdx);
+      if (pos >= 0 && pos + 1 < playAllOrder.length) {
+        selectStage(playAllOrder[pos + 1], true);
+      } else {
+        playAllMode = false;
+        playAllBtn.textContent = '▶ Play Full Flow (All 4 Clips)';
+      }
+    });
+
+    playAllBtn.addEventListener('click', () => {
+      if (playAllMode) {
+        playAllMode = false;
+        videoEl.pause();
+        playAllBtn.textContent = '▶ Play Full Flow (All 4 Clips)';
+      } else {
+        playAllMode = true;
+        playAllBtn.textContent = '⏹ Stop Auto-Play';
+        selectStage(1, true);
+      }
+    });
+
+    selectStage(0, false);
+  </script>
+</body>
+</html>
