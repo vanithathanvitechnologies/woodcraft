@@ -248,6 +248,16 @@ function assertSalesOrderAccessPhp(PDO $pdo, array $authUser, int $orderId): voi
 }
 
 function handleOrdersRoutes(string $method, array $segments): void {
+    // Fallback aliases so Master Settings & Branches also work even if root index.php hasn't been updated yet
+    if (($segments[0] ?? '') === 'master-settings') {
+        handleMasterSettingsRoutes($method, array_slice($segments, 1));
+        return;
+    }
+    if (($segments[0] ?? '') === 'branches') {
+        handleBranchesRoutes($method, array_slice($segments, 1));
+        return;
+    }
+
     $authUser = requireRoles(['admin', 'owner', 'sales']);
     $isSales = ((string)($authUser['role'] ?? '') === 'sales');
     $authUserId = (int)$authUser['id'];

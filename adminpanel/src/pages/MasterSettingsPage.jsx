@@ -116,12 +116,23 @@ export default function MasterSettingsPage({ initialTab = 'branches' }) {
   const [firebaseJsonInput, setFirebaseJsonInput] = useState('');
   const [fcmTesting, setFcmTesting] = useState(false);
 
+  async function requestMasterApi(path, options = {}) {
+    try {
+      return await apiRequest(path, options);
+    } catch (err) {
+      if (String(err?.message || '').toLowerCase().includes('route not found')) {
+        return await apiRequest(`/orders${path}`, options);
+      }
+      throw err;
+    }
+  }
+
   async function loadAll() {
     setLoading(true);
     setError('');
     setFallbackNotice('');
     try {
-      const data = await apiRequest('/master-settings?include_inactive=true');
+      const data = await requestMasterApi('/master-settings?include_inactive=true');
       const s = data?.settings || {};
       setBranches(s.branches || []);
       setFormFields(s.order_form_fields || []);
@@ -258,13 +269,13 @@ export default function MasterSettingsPage({ initialTab = 'branches' }) {
         is_active: branchForm.is_active,
       };
       if (editingBranch) {
-        await apiRequest(`/branches/${editingBranch.id}`, {
+        await requestMasterApi(`/branches/${editingBranch.id}`, {
           method: 'PUT',
           body: JSON.stringify(payload),
         });
         setSuccessMsg(`Updated branch "${payload.name}" (Prefix: ${payload.order_prefix}).`);
       } else {
-        await apiRequest('/branches', {
+        await requestMasterApi('/branches', {
           method: 'POST',
           body: JSON.stringify(payload),
         });
@@ -289,7 +300,7 @@ export default function MasterSettingsPage({ initialTab = 'branches' }) {
     setSuccessMsg('');
     try {
       const next = !Boolean(Number(b.is_active));
-      await apiRequest(`/branches/${b.id}`, {
+      await requestMasterApi(`/branches/${b.id}`, {
         method: 'PUT',
         body: JSON.stringify({ is_active: next }),
       });
@@ -305,7 +316,7 @@ export default function MasterSettingsPage({ initialTab = 'branches' }) {
     setError('');
     setSuccessMsg('');
     try {
-      await apiRequest(`/branches/${b.id}`, { method: 'DELETE' });
+      await requestMasterApi(`/branches/${b.id}`, { method: 'DELETE' });
       setSuccessMsg(`Deleted branch "${b.name}".`);
       await loadAll();
     } catch (err) {
@@ -482,8 +493,8 @@ export default function MasterSettingsPage({ initialTab = 'branches' }) {
         payload.price_unlock_code = priceUnlockCodeInput.trim();
       }
 
-      const res = await apiRequest('/master-settings', {
-        method: 'PUT',
+      const res = await requestMasterApi('/master-settings', {
+        method: 'POST',
         body: JSON.stringify(payload),
       });
       const s = res?.settings || {};
@@ -502,9 +513,17 @@ export default function MasterSettingsPage({ initialTab = 'branches' }) {
       setFcmDevices(s.fcm_devices || { staff_devices: 0, customer_devices: 0, total_devices: 0 });
       if (includeGeminiKey) setGeminiApiKeyInput('');
       if (priceUnlockCodeInput.trim()) setPriceUnlockCodeInput('');
+      setFallbackNotice('');
       setSuccessMsg('Master Settings saved! Sales App Order Form labels, select box values & security code updated.');
     } catch (err) {
-      setError(err.message || 'Failed to save master settings');
+      const msg = String(err?.message || 'Failed to save master settings');
+      if (msg.toLowerCase().includes('route not found')) {
+        setError(
+          'Live server php_api/index.php is outdated (missing /master-settings route). Upload updated php_api/index.php and php_api/routes/ files to ttbilling.in/woodcraft/api/ (keep existing config.php) and try Save again.'
+        );
+      } else {
+        setError(msg);
+      }
     } finally {
       setSaving(false);
     }
@@ -521,8 +540,8 @@ export default function MasterSettingsPage({ initialTab = 'branches' }) {
       } else if (firebaseJsonInput.trim()) {
         payload.firebase_service_account_json = firebaseJsonInput.trim();
       }
-      const res = await apiRequest('/master-settings', {
-        method: 'PUT',
+      const res = await requestMasterApi('/master-settings', {
+        method: 'POST',
         body: JSON.stringify(payload),
       });
       const s = res?.settings || {};
@@ -533,13 +552,21 @@ export default function MasterSettingsPage({ initialTab = 'branches' }) {
       setFcmEnabled(s.fcm_enabled !== false);
       setFcmDevices(s.fcm_devices || { staff_devices: 0, customer_devices: 0, total_devices: 0 });
       setFirebaseJsonInput('');
+      setFallbackNotice('');
       setSuccessMsg(
         clear
           ? 'Saved Firebase service account cleared from database.'
           : 'Firebase Cloud Messaging (FCM v1) settings saved! All notifications now deliver as Firebase Push.'
       );
     } catch (err) {
-      setError(err.message || 'Failed to save Firebase settings');
+      const msg = String(err?.message || 'Failed to save Firebase settings');
+      if (msg.toLowerCase().includes('route not found')) {
+        setError(
+          'Live server php_api/index.php is outdated (missing /master-settings route). Upload updated php_api/index.php and php_api/routes/ files to ttbilling.in/woodcraft/api/ (keep existing config.php) and try Save again.'
+        );
+      } else {
+        setError(msg);
+      }
     } finally {
       setSaving(false);
     }
@@ -585,7 +612,7 @@ export default function MasterSettingsPage({ initialTab = 'branches' }) {
     setError('');
     setSuccessMsg('');
     try {
-      const res = await apiRequest('/master-settings/reset', { method: 'POST', body: '{}' });
+      const res = await requestMasterApi('/master-settings/reset', { method: 'POST', body: '{}' });
       const s = res?.settings || {};
       setFormFields(s.order_form_fields || []);
       setSelectMasters(s.select_masters || {});
