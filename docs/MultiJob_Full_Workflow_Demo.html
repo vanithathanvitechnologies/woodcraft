@@ -283,12 +283,15 @@
     <div class="stage-grid" id="stageGrid">
       <div class="player-card">
         <div class="device-frame" id="deviceFrame">
-          <video id="videoEl" controls playsinline preload="metadata"></video>
+          <video id="videoEl" controls playsinline preload="auto"></video>
         </div>
         <div class="caption-bar" id="liveCaption">வீடியோவை Play செய்யவும் — ஒவ்வொரு step-உம் தமிழில் தானாக sync ஆகும்.</div>
         <div class="player-controls">
           <span id="fileLabel"></span>
-          <a id="srtLink" href="#" download style="color:var(--blue);font-weight:700;text-decoration:none;">⬇ Download Tamil Subtitles (.srt)</a>
+          <div style="display:flex;gap:12px;align-items:center;">
+            <a id="openDirectLink" href="#" target="_blank" style="color:var(--blue);font-weight:700;text-decoration:none;">▶ Open Video Directly ↗</a>
+            <a id="srtLink" href="#" download style="color:var(--blue);font-weight:700;text-decoration:none;">⬇ Download Tamil Subtitles (.srt)</a>
+          </div>
         </div>
       </div>
 
@@ -478,6 +481,7 @@
     const videoEl = document.getElementById('videoEl');
     const liveCaption = document.getElementById('liveCaption');
     const fileLabel = document.getElementById('fileLabel');
+    const openDirectLink = document.getElementById('openDirectLink');
     const srtLink = document.getElementById('srtLink');
     const stageTitle = document.getElementById('stageTitle');
     const stageSummary = document.getElementById('stageSummary');
@@ -517,6 +521,7 @@
       videoEl.src = st.video;
       videoEl.load();
       fileLabel.textContent = st.video;
+      openDirectLink.href = st.video;
       srtLink.href = st.srt;
 
       stageTitle.textContent = st.title;
@@ -555,6 +560,11 @@
         liveCaption.textContent = `${st.chapters[cIdx].title} — ${st.chapters[cIdx].desc}`;
       }
     }
+
+    videoEl.addEventListener('error', () => {
+      const st = STAGES[curIdx];
+      liveCaption.innerHTML = `⚠️ வீடியோ load ஆகவில்லை (<code>${st.video}</code>). தயவுசெய்து முழு <code>docs/</code> folder-ஐ extract செய்து <code>MultiJob_Full_Workflow_Demo.html</code>-ஐ திறக்கவும், அல்லது <a href="${st.video}" target="_blank" style="color:#1d4ed8;font-weight:800;">இங்கே கிளிக் செய்து நேரடியாக Play செய்யவும்</a>.`;
+    });
 
     videoEl.addEventListener('timeupdate', () => {
       const st = STAGES[curIdx];
