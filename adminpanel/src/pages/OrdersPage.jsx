@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { apiRequest, mediaUrl } from '../api';
 import { formatINR } from '../utils/pricingCalculator';
@@ -27,6 +27,10 @@ export default function OrdersPage() {
   const [error, setError] = useState('');
   const [selectedOrder, setSelectedOrder] = useState(null);
   const [detailTab, setDetailTab] = useState('specs'); // specs | schedule
+  const [selectedJobIdx, setSelectedJobIdx] = useState(0);
+  const [expandedJobIdx, setExpandedJobIdx] = useState(null);
+  const [stepFilter, setStepFilter] = useState('all'); // all | done | planned | red_alert | pending
+  const jobProcessPanelRef = useRef(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [assignUserId, setAssignUserId] = useState('');
   const [assignPlace, setAssignPlace] = useState('');
@@ -137,9 +141,14 @@ export default function OrdersPage() {
     loadOrders();
   }, [stage, statusView, branchFilter]);
 
-  async function openOrderDetail(id, initialTab = 'specs') {
+  async function openOrderDetail(id, initialTab = 'specs', preserveJobSelection = false) {
     setDetailLoading(true);
     setDetailTab(initialTab);
+    if (!preserveJobSelection) {
+      setSelectedJobIdx(0);
+      setExpandedJobIdx(null);
+      setStepFilter('all');
+    }
     setAssignMsg('');
     setRepMsg('');
     try {
@@ -516,12 +525,77 @@ export default function OrdersPage() {
     );
   }
 
-  function getLatestProcessInfo(order) {
-    const steps = (order?.process_steps || []).filter((s) => Number(s.s_no) >= 6);
-    const total = steps.length || 31;
-    const isVal = (v) => Boolean(v && String(v).trim() !== '' && String(v).trim() !== '-');
-    const completed = steps.filter((s) => isVal(s.actual_date));
-    const candidates = completed.length > 0 ? completed : steps.filter((s) => isVal(s.planning_date));
+  function isNonEmptyStepVal(v) {
+    return Boolean(v && String(v).trim() !== '' && String(v).trim() !== '-' && String(v).trim().toLowerCase() !== 'null');
+  }
+
+  function evaluateStepStatus(step) {
+    const isDone = Boolean(step?.is_done) || isNonEmptyStepVal(step?.actual_date);
+    const hasPlan = isNonEmptyStepVal(step?.planning_date);
+    let isRedAlert = false;
+    let isDueToday = false;
+    if (!isDone) {
+      if (step?.is_red_alert === true) {
+        isRedAlert = true;
+      } else if (step?.is_due_today === true) {
+        isDueToday = true;
+      } else if (isNonEmptyStepVal(step?.planned_date_iso)) {
+        const iso = String(step.planned_date_iso).slice(0, 10);
+        const now = new Date();
+        const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+        if (iso < todayIso || (iso === todayIso && now.getHours() >= 21)) {
+          isRedAlert = true;
+        } else if (iso === todayIso) {
+          isDueToday = true;
+        }
+      }
+    }
+    return { isDone, hasPlan, isRedAlert, isDueToday };
+  }
+
+  function getJobProcessInfo(order, job, jobIdx = 0) {
+    const rawSteps =
+      Array.isArray(job?.process_steps) && job.process_steps.length > 0
+        ? job.process_steps
+        : jobIdx === 0 && Array.isArray(order?.process_steps)
+          ? order.process_steps
+          : [];
+    const trackable = rawSteps.filter((s) => Number(s.s_no) >= 6);
+    const summary = job?.process_summary || null;
+
+    let doneCount = 0;
+    let plannedCount = 0;
+    let redAlertCount = 0;
+    let dueTodayCount = 0;
+    const completed = [];
+    const planned = [];
+    let nextPending = null;
+
+    for (const s of trackable) {
+      const st = evaluateStepStatus(s);
+      if (st.hasPlan) {
+        plannedCount++;
+        planned.push(s);
+      }
+      if (st.isDone) {
+        doneCount++;
+        completed.push(s);
+      } else {
+        if (!nextPending) nextPending = s;
+        if (st.isRedAlert) redAlertCount++;
+        else if (st.isDueToday) dueTodayCount++;
+      }
+    }
+
+    const total = trackable.length || Number(summary?.total_steps) || 31;
+    if (trackable.length === 0 && summary) {
+      doneCount = Number(summary.done_count || 0);
+      plannedCount = Number(summary.planned_count || 0);
+      redAlertCount = Number(summary.red_alert_count || 0);
+      dueTodayCount = Number(summary.due_today_count || 0);
+    }
+
+    const candidates = completed.length > 0 ? [...completed] : [...planned];
     let latest = null;
     if (candidates.length > 0) {
       candidates.sort((a, b) => {
@@ -532,7 +606,333 @@ export default function OrdersPage() {
       });
       latest = candidates[candidates.length - 1];
     }
-    return { doneCount: completed.length, total, latest };
+
+    const pendingCount = Math.max(0, total - doneCount);
+    const pct = Math.round((doneCount / Math.max(1, total)) * 100);
+    const jobStatus = String(job?.job_status || 'pending').toLowerCase();
+    const isCompleted = jobStatus === 'completed' || doneCount >= total;
+    const stageName =
+      summary?.stage_name ||
+      (isCompleted
+        ? 'Completed / Ready'
+        : latest && isNonEmptyStepVal(latest.actual_date)
+          ? `#${latest.s_no} ${latest.process_name}`
+          : plannedCount > 0
+            ? 'Planning Scheduled'
+            : 'Pending / New Job');
+
+    return {
+      allSteps: rawSteps,
+      trackable,
+      total,
+      doneCount,
+      plannedCount,
+      pendingCount,
+      redAlertCount,
+      dueTodayCount,
+      pct,
+      latest,
+      nextPending,
+      stageName,
+      isCompleted,
+      jobStatus,
+    };
+  }
+
+  function getLatestProcessInfo(order) {
+    const jobsList = Array.isArray(order?.jobs) && order.jobs.length > 0 ? order.jobs : [];
+    if (jobsList.length > 1) {
+      let totalDone = 0;
+      let totalSteps = 0;
+      let totalPlanned = 0;
+      let totalRedAlerts = 0;
+      let latest = null;
+      let latestTs = -1;
+      jobsList.forEach((j, idx) => {
+        const info = getJobProcessInfo(order, j, idx);
+        totalDone += info.doneCount;
+        totalSteps += info.total;
+        totalPlanned += info.plannedCount;
+        totalRedAlerts += info.redAlertCount;
+        if (info.latest) {
+          const ts = info.latest.updated_at ? new Date(String(info.latest.updated_at).replace(' ', 'T')).getTime() : 0;
+          if (ts >= latestTs) {
+            latestTs = ts;
+            latest = { ...info.latest, _jobIndex: j.job_index || idx + 1, _jobCat: j.woodwork_category };
+          }
+        }
+      });
+      return {
+        doneCount: totalDone,
+        total: totalSteps || jobsList.length * 31,
+        plannedCount: totalPlanned,
+        redAlertCount: totalRedAlerts,
+        latest,
+      };
+    }
+    const info = getJobProcessInfo(order, jobsList[0] || null, 0);
+    return {
+      doneCount: info.doneCount,
+      total: info.total,
+      plannedCount: info.plannedCount,
+      redAlertCount: info.redAlertCount,
+      latest: info.latest,
+    };
+  }
+
+  function renderJobProcessStatusTable(order, job, jobIdx, { inline = false } = {}) {
+    const info = getJobProcessInfo(order, job, jobIdx);
+    const jobsList = Array.isArray(order?.jobs) && order.jobs.length > 0 ? order.jobs : [];
+    const trackable = info.trackable;
+    const headerRows = info.allSteps.filter((s) => Number(s.s_no) < 6);
+
+    const filteredTrackable = trackable.filter((s) => {
+      const st = evaluateStepStatus(s);
+      if (stepFilter === 'done') return st.isDone;
+      if (stepFilter === 'planned') return st.hasPlan;
+      if (stepFilter === 'red_alert') return st.isRedAlert;
+      if (stepFilter === 'pending') return !st.isDone;
+      return true;
+    });
+    const rowsToShow = stepFilter === 'all' ? [...headerRows, ...filteredTrackable] : filteredTrackable;
+
+    return (
+      <div
+        style={{
+          marginTop: inline ? 12 : 0,
+          padding: inline ? 14 : 0,
+          borderRadius: inline ? 12 : 0,
+          background: inline ? '#ffffff' : 'transparent',
+          border: inline ? '1.5px solid #c7a987' : 'none',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 12,
+        }}
+      >
+        {/* Header + Job Switcher */}
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10, flexWrap: 'wrap' }}>
+          <div>
+            <h4 style={{ margin: 0, color: '#3b210e', fontSize: 15.5 }}>
+              📋 Job #{job?.job_index || jobIdx + 1}: {job?.woodwork_category || order.woodwork_category} (
+              {job?.width_inches || order.width_inches}&quot; × {job?.height_inches || order.height_inches}&quot; • Qty{' '}
+              {job?.quantity || order.quantity}) — Production Process Status
+            </h4>
+            <div style={{ fontSize: 12.5, color: '#6f6256', marginTop: 3 }}>
+              Stage: <strong>{info.stageName}</strong>
+              {info.nextPending && !info.isCompleted
+                ? ` • Next Pending: #${info.nextPending.s_no} ${info.nextPending.process_name}`
+                : ' • All trackable steps completed!'}
+            </div>
+          </div>
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+            <button
+              type="button"
+              className="btn btn-outline btn-sm"
+              onClick={() => openOrderDetail(order.id, detailTab, true)}
+              disabled={detailLoading}
+            >
+              🔄 Refresh
+            </button>
+            {inline && (
+              <>
+                <button
+                  type="button"
+                  className="btn btn-outline btn-sm"
+                  onClick={() => {
+                    setSelectedJobIdx(jobIdx);
+                    setDetailTab('schedule');
+                  }}
+                >
+                  Open Full Schedule Tab →
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-outline btn-sm"
+                  onClick={() => setExpandedJobIdx(null)}
+                >
+                  ✕ Close
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+
+        {/* Multi-Job Switcher Pills */}
+        {jobsList.length > 1 && (
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            {jobsList.map((jItem, idx) => {
+              const jInfo = getJobProcessInfo(order, jItem, idx);
+              const active = idx === jobIdx;
+              return (
+                <button
+                  key={jItem.id || idx}
+                  type="button"
+                  className={`btn btn-sm ${active ? 'btn-primary' : 'btn-outline'}`}
+                  style={{
+                    fontSize: 12,
+                    padding: '5px 10px',
+                    borderColor: !active && jInfo.redAlertCount > 0 ? '#dc2626' : undefined,
+                    color: !active && jInfo.redAlertCount > 0 ? '#b91c1c' : undefined,
+                  }}
+                  onClick={() => {
+                    setSelectedJobIdx(idx);
+                    if (inline) setExpandedJobIdx(idx);
+                  }}
+                >
+                  Job #{jItem.job_index || idx + 1}: {jItem.woodwork_category} ({jInfo.doneCount}/{jInfo.total})
+                  {jInfo.redAlertCount > 0 ? ` 🔴${jInfo.redAlertCount}` : ''}
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        {/* Progress Bar & Summary Stats */}
+        <div
+          style={{
+            padding: '10px 12px',
+            borderRadius: 10,
+            background: '#faf6f0',
+            border: '1px solid #e6dfd5',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 8,
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', fontSize: 12.5 }}>
+              <span className="badge badge-active">✓ Done: {info.doneCount}/{info.total} ({info.pct}%)</span>
+              <span className="badge badge-stage">📅 Planned: {info.plannedCount}/{info.total}</span>
+              <span className="badge" style={{ background: '#f3efe9', color: '#5c4b3b' }}>
+                ⏳ Pending: {info.pendingCount}
+              </span>
+              {info.redAlertCount > 0 && (
+                <span className="badge" style={{ background: '#fee2e2', color: '#b91c1c', fontWeight: 700 }}>
+                  🔴 Red Alert: {info.redAlertCount}
+                </span>
+              )}
+              {info.dueTodayCount > 0 && (
+                <span className="badge badge-warning">⏰ Due Today: {info.dueTodayCount}</span>
+              )}
+            </div>
+            <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
+              {[
+                { key: 'all', label: `All (${info.total})` },
+                { key: 'done', label: `Done (${info.doneCount})` },
+                { key: 'planned', label: `Planned (${info.plannedCount})` },
+                ...(info.redAlertCount > 0 ? [{ key: 'red_alert', label: `Red Alert (${info.redAlertCount})` }] : []),
+                { key: 'pending', label: `Pending (${info.pendingCount})` },
+              ].map((flt) => (
+                <button
+                  key={flt.key}
+                  type="button"
+                  className={`btn btn-sm ${stepFilter === flt.key ? 'btn-primary' : 'btn-outline'}`}
+                  style={{ padding: '2px 8px', fontSize: 11.5 }}
+                  onClick={() => setStepFilter(flt.key)}
+                >
+                  {flt.label}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div style={{ height: 7, background: '#e8dfd3', borderRadius: 6, overflow: 'hidden' }}>
+            <div
+              style={{
+                width: `${info.pct}%`,
+                height: '100%',
+                background: info.isCompleted ? '#16a34a' : info.redAlertCount > 0 ? '#dc2626' : '#6b3e1d',
+                transition: 'width 0.25s ease',
+              }}
+            />
+          </div>
+        </div>
+
+        {/* 31-Step Process Table */}
+        <div className="table-wrap" style={inline ? { maxHeight: 420, overflowY: 'auto' } : undefined}>
+          <table>
+            <thead>
+              <tr>
+                <th style={{ width: 60 }}>S.No</th>
+                <th>Process Name</th>
+                <th style={{ width: 130 }}>Status</th>
+                <th style={{ width: 130 }}>Planning Date</th>
+                <th style={{ width: 130 }}>Actual Date</th>
+                <th>Updated By / Notes</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rowsToShow.length === 0 ? (
+                <tr>
+                  <td colSpan={6} style={{ textAlign: 'center', color: '#6f6256', padding: 20 }}>
+                    No process steps match this filter for Job #{job?.job_index || jobIdx + 1}.
+                  </td>
+                </tr>
+              ) : (
+                rowsToShow.map((step) => {
+                  const sNo = Number(step.s_no);
+                  const isHeader = sNo < 6;
+                  const st = evaluateStepStatus(step);
+                  const rowBg = st.isRedAlert
+                    ? '#fef2f2'
+                    : st.isDone && !isHeader
+                      ? '#f2fbf5'
+                      : st.isDueToday
+                        ? '#fffbeb'
+                        : undefined;
+                  return (
+                    <tr key={`${job?.id || jobIdx}_${step.s_no}`} style={{ background: rowBg }}>
+                      <td style={{ fontWeight: 700 }}>{step.s_no}</td>
+                      <td style={{ fontWeight: 600 }}>{step.process_name}</td>
+                      <td>
+                        {isHeader ? (
+                          <span className="badge" style={{ background: '#f3efe9', color: '#6f6256' }}>Info</span>
+                        ) : st.isDone ? (
+                          <span className="badge badge-active">✓ Done</span>
+                        ) : st.isRedAlert ? (
+                          <span className="badge" style={{ background: '#fee2e2', color: '#b91c1c', fontWeight: 700 }}>
+                            🔴 Red Alert
+                          </span>
+                        ) : st.isDueToday ? (
+                          <span className="badge badge-warning">⏰ Due Today</span>
+                        ) : st.hasPlan ? (
+                          <span className="badge badge-stage">📅 Scheduled</span>
+                        ) : (
+                          <span className="badge" style={{ background: '#f3efe9', color: '#6f6256' }}>⏳ Pending</span>
+                        )}
+                      </td>
+                      <td>{isNonEmptyStepVal(step.planning_date) ? step.planning_date : '—'}</td>
+                      <td>
+                        {isNonEmptyStepVal(step.actual_date) ? (
+                          <span className="badge badge-active">{step.actual_date}</span>
+                        ) : (
+                          '—'
+                        )}
+                      </td>
+                      <td style={{ color: '#6f6256', fontSize: 12 }}>
+                        {step.revert_reason && (
+                          <div style={{ color: '#b91c1c', fontWeight: 600 }}>
+                            Reverted: {step.revert_reason}
+                          </div>
+                        )}
+                        {step.notes && <div>{step.notes}</div>}
+                        {(step.updated_by_name || step.updated_at) && !isHeader && (
+                          <div style={{ fontSize: 11, color: '#8a7b6d' }}>
+                            {step.updated_by_name ? `By ${step.updated_by_name}` : ''}
+                            {step.updated_by_name && step.updated_at ? ' • ' : ''}
+                            {step.updated_at ? String(step.updated_at).slice(0, 16) : ''}
+                          </div>
+                        )}
+                        {!step.revert_reason && !step.notes && !step.updated_by_name && !step.updated_at && '—'}
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    );
   }
 
   // FULL-WIDTH ORDER DETAIL VIEW (Matches Approved Price & Estimate Calculation Layout)
@@ -635,6 +1035,9 @@ export default function OrdersPage() {
                   onClick={() => setDetailTab('schedule')}
                 >
                   📅 31-Step Process Schedule
+                  {Array.isArray(selectedOrder.jobs) && selectedOrder.jobs.length > 1
+                    ? ` (${selectedOrder.jobs.length} Jobs)`
+                    : ''}
                 </button>
               </div>
 
@@ -741,7 +1144,7 @@ export default function OrdersPage() {
                     </div>
                   </div>
 
-                  {/* Multi-Job Breakdown (if order contains 1 or more jobs) */}
+                  {/* Multi-Job Breakdown (Clickable cards showing Job-Wise Production Process Status) */}
                   {Array.isArray(selectedOrder.jobs) && selectedOrder.jobs.length > 0 && (
                     <div
                       style={{
@@ -754,85 +1157,220 @@ export default function OrdersPage() {
                         gap: 10,
                       }}
                     >
-                      <h4 style={{ margin: 0, color: '#3b210e' }}>
-                        Order Jobs Breakdown ({selectedOrder.jobs.length} {selectedOrder.jobs.length === 1 ? 'Job' : 'Jobs'})
-                      </h4>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                        <div>
+                          <h4 style={{ margin: 0, color: '#3b210e' }}>
+                            Order Jobs Breakdown ({selectedOrder.jobs.length} {selectedOrder.jobs.length === 1 ? 'Job' : 'Jobs'})
+                          </h4>
+                          <div style={{ fontSize: 12, color: '#6f6256', marginTop: 2 }}>
+                            Click any Job card below to view its live 31-Step Production Process Status
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          className="btn btn-outline btn-sm"
+                          onClick={() => openOrderDetail(selectedOrder.id, detailTab, true)}
+                          disabled={detailLoading}
+                        >
+                          🔄 Refresh Status
+                        </button>
+                      </div>
                       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(290px, 1fr))', gap: 10 }}>
-                        {selectedOrder.jobs.map((job, jIdx) => (
-                          <div
-                            key={job.id || jIdx}
-                            style={{
-                              background: '#fff',
-                              border: '1px solid #e6dfd5',
-                              borderRadius: 10,
-                              padding: 12,
-                              display: 'flex',
-                              gap: 10,
-                              alignItems: 'flex-start',
-                            }}
-                          >
-                            {job.ai_output_image_url ? (
-                              <img
-                                src={mediaUrl(job.ai_output_image_url)}
-                                alt={job.job_code || `Job ${jIdx + 1}`}
-                                style={{
-                                  width: 58,
-                                  height: 80,
-                                  objectFit: 'contain',
-                                  background: '#fff',
-                                  borderRadius: 6,
-                                  border: '1px solid #eee',
-                                  cursor: 'zoom-in',
-                                }}
-                                onClick={() =>
-                                  setLightboxImage({
-                                    url: mediaUrl(job.ai_output_image_url),
-                                    title: `${job.job_code || `Job #${jIdx + 1}`} • ${job.woodwork_category}`,
-                                  })
+                        {selectedOrder.jobs.map((job, jIdx) => {
+                          const jInfo = getJobProcessInfo(selectedOrder, job, jIdx);
+                          const isExpanded = expandedJobIdx === jIdx;
+                          return (
+                            <div
+                              key={job.id || jIdx}
+                              role="button"
+                              tabIndex={0}
+                              onClick={() => {
+                                const nextIdx = expandedJobIdx === jIdx ? null : jIdx;
+                                setSelectedJobIdx(jIdx);
+                                setStepFilter('all');
+                                setExpandedJobIdx(nextIdx);
+                                if (nextIdx !== null) {
+                                  setTimeout(() => {
+                                    jobProcessPanelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                                  }, 40);
                                 }
-                              />
-                            ) : (
+                              }}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter' || e.key === ' ') {
+                                  e.preventDefault();
+                                  setSelectedJobIdx(jIdx);
+                                  setStepFilter('all');
+                                  setExpandedJobIdx((prev) => (prev === jIdx ? null : jIdx));
+                                }
+                              }}
+                              style={{
+                                background: isExpanded ? '#fffaf2' : '#fff',
+                                border: isExpanded
+                                  ? '2px solid #6b3e1d'
+                                  : jInfo.redAlertCount > 0
+                                    ? '1.5px solid #ef4444'
+                                    : '1px solid #e6dfd5',
+                                borderRadius: 10,
+                                padding: 12,
+                                display: 'flex',
+                                flexDirection: 'column',
+                                gap: 10,
+                                cursor: 'pointer',
+                                transition: 'border-color 0.15s ease, box-shadow 0.15s ease',
+                                boxShadow: isExpanded ? '0 4px 14px rgba(107, 62, 29, 0.12)' : 'none',
+                              }}
+                            >
+                              <div style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
+                                {job.ai_output_image_url ? (
+                                  <img
+                                    src={mediaUrl(job.ai_output_image_url)}
+                                    alt={job.job_code || `Job ${jIdx + 1}`}
+                                    style={{
+                                      width: 58,
+                                      height: 80,
+                                      objectFit: 'contain',
+                                      background: '#fff',
+                                      borderRadius: 6,
+                                      border: '1px solid #eee',
+                                      cursor: 'zoom-in',
+                                    }}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setLightboxImage({
+                                        url: mediaUrl(job.ai_output_image_url),
+                                        title: `${job.job_code || `Job #${jIdx + 1}`} • ${job.woodwork_category}`,
+                                      });
+                                    }}
+                                  />
+                                ) : (
+                                  <div
+                                    style={{
+                                      width: 58,
+                                      height: 80,
+                                      background: isExpanded ? '#6b3e1d' : '#f6f3ee',
+                                      borderRadius: 6,
+                                      display: 'flex',
+                                      alignItems: 'center',
+                                      justifyContent: 'center',
+                                      fontSize: 12,
+                                      fontWeight: 800,
+                                      color: isExpanded ? '#ffffff' : '#6b3e1d',
+                                      flexShrink: 0,
+                                    }}
+                                  >
+                                    #{job.job_index || jIdx + 1}
+                                  </div>
+                                )}
+                                <div style={{ flex: 1, fontSize: 12.5, lineHeight: 1.45 }}>
+                                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 6 }}>
+                                    <div style={{ fontWeight: 800, color: '#3b210e' }}>
+                                      Job #{job.job_index || jIdx + 1}: {job.woodwork_category} (Qty {job.quantity})
+                                    </div>
+                                    <span
+                                      className={`badge ${
+                                        jInfo.isCompleted
+                                          ? 'badge-active'
+                                          : jInfo.redAlertCount > 0
+                                            ? ''
+                                            : jInfo.doneCount > 0 || jInfo.plannedCount > 0
+                                              ? 'badge-stage'
+                                              : ''
+                                      }`}
+                                      style={
+                                        jInfo.redAlertCount > 0 && !jInfo.isCompleted
+                                          ? { background: '#fee2e2', color: '#b91c1c', fontSize: 10.5, fontWeight: 700 }
+                                          : !jInfo.isCompleted && jInfo.doneCount === 0 && jInfo.plannedCount === 0
+                                            ? { background: '#f3efe9', color: '#6f6256', fontSize: 10.5 }
+                                            : { fontSize: 10.5 }
+                                      }
+                                    >
+                                      {jInfo.isCompleted
+                                        ? 'Completed'
+                                        : jInfo.redAlertCount > 0
+                                          ? `🔴 ${jInfo.redAlertCount} Red Alert`
+                                          : `${jInfo.doneCount}/${jInfo.total} Done`}
+                                    </span>
+                                  </div>
+                                  <div>
+                                    {[`${job.width_inches}" × ${job.height_inches}"`, job.leaf_type, job.wood_species].filter(Boolean).join(' • ')}
+                                  </div>
+                                  {[job.frame_section, job.door_thickness, job.polish_shade].filter(Boolean).length > 0 && (
+                                    <div style={{ color: '#6f6256' }}>
+                                      {[job.frame_section, job.door_thickness, job.polish_shade].filter(Boolean).join(' • ')}
+                                    </div>
+                                  )}
+                                  {job.carving_pattern && <div><strong>Carving:</strong> {job.carving_pattern}</div>}
+                                  {job.hardware && <div><strong>Hardware:</strong> {job.hardware}</div>}
+                                  {job.workshop_notes && <div><strong>Notes:</strong> {job.workshop_notes}</div>}
+                                  {(job.custom_fields || []).map((cf, cIdx) => (
+                                    <div key={`jcf_${cIdx}`}>
+                                      <strong>{cf.label}:</strong> {cf.value}
+                                    </div>
+                                  ))}
+                                </div>
+                              </div>
+
+                              {/* Live Job-Wise Production Progress Footer */}
                               <div
                                 style={{
-                                  width: 58,
-                                  height: 80,
-                                  background: '#f6f3ee',
-                                  borderRadius: 6,
+                                  borderTop: '1px solid #efe7dc',
+                                  paddingTop: 8,
                                   display: 'flex',
-                                  alignItems: 'center',
-                                  justifyContent: 'center',
-                                  fontSize: 11,
-                                  fontWeight: 700,
-                                  color: '#6b3e1d',
+                                  flexDirection: 'column',
+                                  gap: 5,
                                 }}
                               >
-                                #{job.job_index || jIdx + 1}
-                              </div>
-                            )}
-                            <div style={{ flex: 1, fontSize: 12.5, lineHeight: 1.45 }}>
-                              <div style={{ fontWeight: 800, color: '#3b210e' }}>
-                                Job #{job.job_index || jIdx + 1}: {job.woodwork_category} (Qty {job.quantity})
-                              </div>
-                              <div>
-                                {[`${job.width_inches}" × ${job.height_inches}"`, job.leaf_type, job.wood_species].filter(Boolean).join(' • ')}
-                              </div>
-                              {[job.frame_section, job.door_thickness, job.polish_shade].filter(Boolean).length > 0 && (
-                                <div style={{ color: '#6f6256' }}>
-                                  {[job.frame_section, job.door_thickness, job.polish_shade].filter(Boolean).join(' • ')}
+                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 11.5, color: '#5c4b3b' }}>
+                                  <span>
+                                    <strong>Status:</strong> {jInfo.stageName}
+                                  </span>
+                                  <span style={{ fontWeight: 700, color: jInfo.isCompleted ? '#16a34a' : '#3b210e' }}>
+                                    {jInfo.pct}%
+                                  </span>
                                 </div>
-                              )}
-                              {job.carving_pattern && <div><strong>Carving:</strong> {job.carving_pattern}</div>}
-                              {job.hardware && <div><strong>Hardware:</strong> {job.hardware}</div>}
-                              {job.workshop_notes && <div><strong>Notes:</strong> {job.workshop_notes}</div>}
-                              {(job.custom_fields || []).map((cf, cIdx) => (
-                                <div key={`jcf_${cIdx}`}>
-                                  <strong>{cf.label}:</strong> {cf.value}
+                                <div style={{ height: 5, background: '#ece4d9', borderRadius: 4, overflow: 'hidden' }}>
+                                  <div
+                                    style={{
+                                      width: `${jInfo.pct}%`,
+                                      height: '100%',
+                                      background: jInfo.isCompleted
+                                        ? '#16a34a'
+                                        : jInfo.redAlertCount > 0
+                                          ? '#dc2626'
+                                          : '#6b3e1d',
+                                    }}
+                                  />
                                 </div>
-                              ))}
+                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, flexWrap: 'wrap', fontSize: 11.5 }}>
+                                  <span style={{ color: '#6f6256' }}>
+                                    Done: <strong>{jInfo.doneCount}/{jInfo.total}</strong> • Planned: <strong>{jInfo.plannedCount}</strong>
+                                    {jInfo.latest
+                                      ? ` • Last: #${jInfo.latest.s_no} ${jInfo.latest.process_name}`
+                                      : jInfo.nextPending
+                                        ? ` • Next: #${jInfo.nextPending.s_no} ${jInfo.nextPending.process_name}`
+                                        : ''}
+                                  </span>
+                                  <span style={{ color: '#6b3e1d', fontWeight: 700 }}>
+                                    {isExpanded ? '▲ Hide Process Status' : '📋 View Process Status ▾'}
+                                  </span>
+                                </div>
+                              </div>
                             </div>
-                          </div>
-                        ))}
+                          );
+                        })}
                       </div>
+
+                      {/* Inline Expanded Job-Wise 31-Step Process Status */}
+                      {expandedJobIdx !== null && selectedOrder.jobs[expandedJobIdx] && (
+                        <div ref={jobProcessPanelRef}>
+                          {renderJobProcessStatusTable(
+                            selectedOrder,
+                            selectedOrder.jobs[expandedJobIdx],
+                            expandedJobIdx,
+                            { inline: true }
+                          )}
+                        </div>
+                      )}
                     </div>
                   )}
 
@@ -1148,8 +1686,9 @@ export default function OrdersPage() {
                     const { doneCount, total, latest } = getLatestProcessInfo(selectedOrder);
                     const pct = Math.round((doneCount / Math.max(1, total)) * 100);
                     const title = latest
-                      ? `${latest.s_no}. ${latest.process_name}`
+                      ? `${latest._jobIndex ? `Job #${latest._jobIndex} • ` : ''}${latest.s_no}. ${latest.process_name}`
                       : selectedOrder.current_stage_name || 'Pending / New Job';
+                    const jobsList = Array.isArray(selectedOrder.jobs) ? selectedOrder.jobs : [];
                     return (
                       <div
                         style={{
@@ -1159,7 +1698,7 @@ export default function OrdersPage() {
                           border: '1px solid #e6dfd5',
                         }}
                       >
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8, flexWrap: 'wrap', gap: 8 }}>
                           <h4 style={{ margin: 0, color: '#3b210e' }}>Latest Production Status</h4>
                           <span className="badge badge-stage">
                             {doneCount} / {total} Processes Done ({pct}%)
@@ -1186,6 +1725,46 @@ export default function OrdersPage() {
                         ) : (
                           <div style={{ fontSize: 12.5, color: '#6f6256' }}>
                             No production steps updated yet by workshop.
+                          </div>
+                        )}
+                        {jobsList.length > 1 && (
+                          <div style={{ marginTop: 10, paddingTop: 10, borderTop: '1px solid #e6dfd5', display: 'flex', flexDirection: 'column', gap: 6 }}>
+                            <div style={{ fontSize: 12, fontWeight: 700, color: '#3b210e' }}>Job-Wise Progress Summary (Click to open):</div>
+                            {jobsList.map((jItem, jIdx) => {
+                              const jInfo = getJobProcessInfo(selectedOrder, jItem, jIdx);
+                              return (
+                                <button
+                                  key={jItem.id || jIdx}
+                                  type="button"
+                                  onClick={() => {
+                                    setSelectedJobIdx(jIdx);
+                                    setStepFilter('all');
+                                    setDetailTab('schedule');
+                                  }}
+                                  style={{
+                                    display: 'flex',
+                                    justifyContent: 'space-between',
+                                    alignItems: 'center',
+                                    gap: 10,
+                                    padding: '7px 10px',
+                                    borderRadius: 8,
+                                    border: '1px solid #e6dfd5',
+                                    background: '#ffffff',
+                                    cursor: 'pointer',
+                                    textAlign: 'left',
+                                    fontSize: 12.5,
+                                  }}
+                                >
+                                  <span>
+                                    <strong>Job #{jItem.job_index || jIdx + 1}:</strong> {jItem.woodwork_category} ({jItem.width_inches}&quot;×{jItem.height_inches}&quot; • Qty {jItem.quantity})
+                                  </span>
+                                  <span style={{ color: '#6f6256' }}>
+                                    {jInfo.stageName} • <strong>{jInfo.doneCount}/{jInfo.total} Done</strong>
+                                    {jInfo.redAlertCount > 0 ? ` • 🔴 ${jInfo.redAlertCount}` : ''} →
+                                  </span>
+                                </button>
+                              );
+                            })}
                           </div>
                         )}
                       </div>
@@ -1239,55 +1818,25 @@ export default function OrdersPage() {
                 </div>
               )}
 
-              {/* TAB: 31-STEP PROCESS SCHEDULE */}
-              {detailTab === 'schedule' && (
-                <div className="card">
-                  <div className="pricing-card-head">
-                    <div>
-                      <h3>31-Step Workshop Process Schedule</h3>
-                      <p>Live planning &amp; actual completion dates synced from Sales &amp; Production apps</p>
+              {/* TAB: 31-STEP PROCESS SCHEDULE (Job-Wise) */}
+              {detailTab === 'schedule' && (() => {
+                const jobsList = Array.isArray(selectedOrder.jobs) && selectedOrder.jobs.length > 0
+                  ? selectedOrder.jobs
+                  : [selectedOrder];
+                const safeIdx = Math.min(selectedJobIdx, jobsList.length - 1);
+                const activeJob = jobsList[safeIdx] || selectedOrder;
+                return (
+                  <div className="card">
+                    <div className="pricing-card-head" style={{ marginBottom: 12 }}>
+                      <div>
+                        <h3>31-Step Workshop Process Schedule (Job-Wise)</h3>
+                        <p>Select any job below to view live planning dates, actual completion dates &amp; red alerts synced from Production App</p>
+                      </div>
                     </div>
+                    {renderJobProcessStatusTable(selectedOrder, activeJob, safeIdx, { inline: false })}
                   </div>
-                  <div className="table-wrap">
-                    <table>
-                      <thead>
-                        <tr>
-                          <th style={{ width: 64 }}>S.No</th>
-                          <th>Process Name</th>
-                          <th style={{ width: 150 }}>Planning Date</th>
-                          <th style={{ width: 150 }}>Actual Date</th>
-                          <th>Notes</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {(selectedOrder.process_steps || []).length === 0 ? (
-                          <tr>
-                            <td colSpan={5} style={{ textAlign: 'center', color: '#6f6256', padding: 24 }}>
-                              No process steps recorded yet for this order.
-                            </td>
-                          </tr>
-                        ) : (
-                          (selectedOrder.process_steps || []).map((step) => (
-                            <tr key={step.s_no}>
-                              <td style={{ fontWeight: 700 }}>{step.s_no}</td>
-                              <td style={{ fontWeight: 600 }}>{step.process_name}</td>
-                              <td>{step.planning_date || '—'}</td>
-                              <td>
-                                {step.actual_date && step.actual_date !== '-' ? (
-                                  <span className="badge badge-active">{step.actual_date}</span>
-                                ) : (
-                                  '—'
-                                )}
-                              </td>
-                              <td style={{ color: '#6f6256', fontSize: 12.5 }}>{step.notes || '—'}</td>
-                            </tr>
-                          ))
-                        )}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-              )}
+                );
+              })()}
             </>
           )
         )}
