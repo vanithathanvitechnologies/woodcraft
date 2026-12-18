@@ -24,11 +24,11 @@ App-இல் தெரியும் button / label பெயர்கள் �
 
 | App / Role | வீடியோ / Screen கோப்பு | தமிழ் Subtitles | உள்ளடக்கம் |
 |---|---|---|---|
-| 🖥️ **Admin Panel (Web)** | [admin_screens/01_dashboard.png ... 11_users.png](./recordings/admin_screens/01_dashboard.png) | Interactive HTML Walkthrough | 11 Screens: Dashboard, Categories, Catalog, Customers, Orders (Price Code `ST2026` + Fix Price), Order View (`Readymade Report Details`), **Readymade Division Report (`NEW ORDER` Excel)**, Branch Master, Master Settings (**Firebase FCM v1**, AI OCR, Price Code), Notifications, Staff Access |
+| 🖥️ **Admin Panel (Web)** | [admin_screens/01_dashboard.png ... 11_users.png](./recordings/admin_screens/01_dashboard.png) | Interactive HTML Walkthrough | 11 Screens: Dashboard, Categories, Catalog, Customers, Orders (Price Code `ST2026` + Fix Price), Order View (**Clickable Job-Wise 31-Step Process Status** + `Readymade Report Details`), **Readymade Division Report (`NEW ORDER` Excel)**, Branch Master, Master Settings (**4 Tabs: Branches, Dynamic Order Form Labels/Fields Live Sync, Select Masters, Price Code `ST2026`**), Notifications, Staff Access |
 | 👑 **Owner App** | [01_owner_app_walkthrough.mp4](./recordings/01_owner_app_walkthrough.mp4) | [01_owner_app_walkthrough.srt](./recordings/01_owner_app_walkthrough.srt) | Bright White UI Dashboard KPIs, Order Detail & PDF, Orders, Live Track, Reports & Excel, Roles, Firebase Push Notifications |
-| 💼 **Sales Team App** | [02_sales_app_walkthrough.mp4](./recordings/02_sales_app_walkthrough.mp4) | [02_sales_app_walkthrough.srt](./recordings/02_sales_app_walkthrough.srt) | Clean Catalog, AI Design Combiner, **Quick Bulk Multi-Job Table**, **Tamil/English Handwritten Job Sheet AI OCR Import**, Multi-Job Order Submit, Customer/Workshop PDF, My Orders, Live Track |
-| 🔨 **Production Team App** | [03_production_app_walkthrough.mp4](./recordings/03_production_app_walkthrough.mp4) | [03_production_app_walkthrough.srt](./recordings/03_production_app_walkthrough.srt) | Workshop Job Queue (5 Tabs: New / In Progress / Red Alert / Completed / **Reports Excel**), Door-Specs-Only Job Detail (31-Process Table, Photos, Blocker Flag), QR/ID Lookup, Firebase Alerts |
-| 🏠 **Customer App** | [04_customer_app_walkthrough.mp4](./recordings/04_customer_app_walkthrough.mp4) | [04_customer_app_walkthrough.srt](./recordings/04_customer_app_walkthrough.srt) | Mobile Auto-OTP Login, Customer Dashboard, Live Order Tracking (Finalized Door, 31-Process Timeline, Specs, Workshop Photos), Royal Creations, Certifications & Firebase Push Updates |
+| 💼 **Sales Team App** | [02_sales_app_walkthrough.mp4](./recordings/02_sales_app_walkthrough.mp4) | [02_sales_app_walkthrough.srt](./recordings/02_sales_app_walkthrough.srt) | Clean Catalog, **AI Design Combiner (Unlimited Designs — 1+)**, **Quick Bulk Multi-Job Table**, **Dynamic Admin-Driven Order Form (Hide Disabled Fields + Custom Labels / Date Picker)**, Multi-Job Order Submit, Customer/Workshop PDF, My Orders, Live Track |
+| 🔨 **Production Team App** | [03_production_app_walkthrough.mp4](./recordings/03_production_app_walkthrough.mp4) | [03_production_app_walkthrough.srt](./recordings/03_production_app_walkthrough.srt) | Workshop Job Queue (5 Tabs: New / In Progress / Red Alert / Completed / **Reports Excel**), Door-Specs-Only Job Detail (**Synced with Master Settings & Custom Labels**, 31-Process Table, Photos, Blocker Flag), QR/ID Lookup, Firebase Alerts |
+| 🏠 **Customer App** | [04_customer_app_walkthrough.mp4](./recordings/04_customer_app_walkthrough.mp4) | [04_customer_app_walkthrough.srt](./recordings/04_customer_app_walkthrough.srt) | Mobile Auto-OTP Login, Customer Dashboard, Live Order Tracking (Finalized Door, 31-Process Timeline, **Dynamic Specs & Custom Fields**, Workshop Photos), Royal Creations, Certifications & Firebase Push Updates |
 
 ---
 
@@ -96,10 +96,10 @@ Admin Panel என்பது முழு WoodCraft அமைப்பின�
 | 2 | 🪵 **Wooden Categories** | Door, Window, Wood Frames, Hard Wood போன்ற category-களை உருவாக்கம் / திருத்தம் |
 | 3 | 🖼️ **Design Catalog** | புதிய Reference Design படங்களை Upload & Trending செட் செய்தல் |
 | 4 | 👥 **Customers** | அனைத்து Customer பட்டியல் & புதிய Customer சேர்த்தல் (Auto-OTP தயார்) |
-| 5 | 🚪 **Orders & Tracking** | **Price Unlock Code (`ST2026`) → Total / Advance / Pending Amount + `💰 Fix Price`**, Order View (**`📋 Readymade Report Details` Entry** — Price Calculator hidden), 31-Process Scheduling |
+| 5 | 🚪 **Orders & Tracking** | **Price Unlock Code (`ST2026`) → Total / Advance / Pending Amount + `💰 Fix Price`**, Order View (**Clickable Job-Wise 31-Step Production Status**, **`📋 Readymade Report Details` Entry** — Price Calculator hidden), Multi-Job 31-Step Process Schedule |
 | 6 | 📋 **Readymade Report** | **புதிய Division Report (`NEW ORDER` Excel format)** — அனைத்து Date & Status Filter-கள், Missing Details Highlight, நேரடி `.xlsx` Export |
-| 7 | 🏢 **Branch Master** | பல கிளைகள் (Chennai, Thanjavur, Madurai...), தனி Branch Code & Order ID Prefix (`SUW`, `CHR1`...) |
-| 8 | 🛠️ **Master Settings** | Dynamic Order Form Fields, Select Masters, **Price Unlock Code (`ST2026`)**, **Firebase Push (FCM v1) Config & Test Push**, Gemini AI OCR Key |
+| 7 | 🏢 **Branch Master** | பல கிளைகள் (Chennai, Thanjavur, Madurai...), தனி Branch Code & Order ID Prefix (`SUW`, `CHR1`...) — முழு Create / Edit / Hide / Delete CRUD |
+| 8 | 🛠️ **Master Settings** | **4 Clean Tabs:** Branches & Order Prefix, **Dynamic Order Form Labels & Fields (Show/Hide + New Custom Labels Live Sync to App)**, Select Box Masters, **Price Unlock Code (`ST2026`)** *(Job Sheet OCR & Firebase Push UI sections hidden)* |
 | 9 | 🔔 **Notifications** | Firebase Push Active நிலை, 9 PM RED ALERT, 2-Day Pre-Delivery Alert, Delivery Reached Alert |
 | 10 | 🔐 **Staff & Role Access** | Admin / Owner / Sales / Production login உருவாக்கம், Edit, Password Reset, Active/Inactive, Delete |
 
@@ -131,9 +131,13 @@ Admin Panel என்பது முழு WoodCraft அமைப்பின�
    - எந்த Order வரியிலும் உள்ள **"💰 Fix Price"** button அழுத்தி Total Amount & Advance Amount-ஐ உடனடியாகப் பதிவு / மாற்றலாம்!
    - இங்கிருந்தே 31-Process Target தேதிகள் & Scheduled Alerts-ஐயும் Admin set/edit செய்யலாம்.
 
-6. **🚪 Order View — Clean Tracking + Readymade Report Details Form** (`06_order_view.png`)
-   - Order-ஐ **"View"** செய்தால் Price Calculator மறைக்கப்பட்டு சுத்தமான **Order Specs, Multi-Job Table, Uploaded Job Sheet Zoom, Production Assignment & 31-Process Timeline** தெரியும்.
-   - இதில் புதிய நீல நிற **"📋 Readymade Report Details (Division Sheet)"** card உள்ளது:
+6. **🚪 Order View — Clickable Job-Wise 31-Step Production Status + Readymade Report Details Form** (`06_order_view.png`)
+   - Order-ஐ **"View"** செய்தால் Price Calculator மறைக்கப்பட்டு சுத்தமான **Order Specs, Clickable Order Jobs Breakdown, Uploaded Job Sheet Zoom, Production Assignment & Multi-Job 31-Process Timeline** தெரியும் (Master Settings-இல் disable செய்யப்பட்ட `Leaf Type` போன்ற வெற்றுப் புலங்கள் தானாக மறைக்கப்படும்).
+   - **🆕 Clickable Job-Wise Production Status (`Order Jobs Breakdown` & `31-Step Process Schedule` Tab):**
+     - ஒவ்வொரு Job card-இலும் அதன் நேரடி நிலை (**Done X/31**, **% Progress Bar**, **Planned Count**, **🔴 Red Alert Badge**, **Last / Next Process Step**) உடனடியாகத் தெரியும்.
+     - எந்த **Job card**-ஐக் கிளிக் செய்தாலும் (உதா: `Job #1`, `Job #2`, `Job #3`, `Job #4`, `Job #5`), கீழேயே அந்த Job-க்கான முழு **31-Step Production Process Status** அட்டவணை திறக்கும் — இதில் **All / Done / Planned / Red Alert / Pending** filter button-கள், Status badges (`✓ Done`, `🔴 Red Alert`, `⏰ Due Today`, `📅 Scheduled`, `⏳ Pending`), Planning/Actual தேதிகள், Updated By/Notes மற்றும் **Multi-Job Switcher** உண்டு!
+     - **📅 31-Step Process Schedule (N Jobs)** tab-இலும் மேலே அனைத்து Job-களையும் மாற்றிப் பார்க்கும் **Job Switcher Bar** உள்ளது; **Latest Production Status** பகுதியில் மொத்த order-இன் அனைத்து job-களின் combined progress & clickable summary rows தெரியும்.
+   - இதில் நீல நிற **"📋 Readymade Report Details (Division Sheet)"** card உள்ளது:
      - **Incharge Name** (Production / Order Incharge பெயர்)
      - **Report Branch / Division** (எ.கா: `TAMBARAM`, `PALLAVARAM`, `PORUR`, `THANJAVUR`)
      - **Paper Order No** (எ.கா: `CH-184`, `CHR1-107`)
@@ -150,16 +154,17 @@ Admin Panel என்பது முழு WoodCraft அமைப்பின�
      - தகவல் விடுபட்ட (missing) Order-களுக்கு அருகில் நேரடியாக **"Fill Details"** button இருக்கும் — தொட்டால் அந்த Order View திறந்து உடனே விவரங்களை நிரப்பலாம்.
 
 8. **🏢 Branch Master** (`08_branches.png`)
-   - பல Showroom / Production கிளைகளை (Main Branch, Chennai, Thanjavur, Madurai…) தனி **Branch Code**, **Order Prefix** (`SUW`, `CHR1`...), Manager & Phone உடன் manage செய்யலாம்.
+   - பல Showroom / Production கிளைகளை (Main Branch, Chennai, Thanjavur, Madurai…) தனி **Branch Code**, **Order Prefix** (`SUW`, `CHR1`...), City, Address, Manager, Phone & Email உடன் Create / Edit / Hide / Delete செய்யலாம் (Master Settings Tab 1-உடன் நேரடியாக இணைக்கப்பட்டுள்ளது).
 
-9. **🛠️ Master Settings (4 Tabs)** (`09_master_settings.png`)
-   - **Tab 1 — Order Form Fields:** Sales Order Form-இன் field label, required/optional, active toggle மற்றும் Custom Fields (உதா: Paper Order No, Grill Model).
-   - **Tab 2 — Select Masters:** Frame Section, Door Thickness, Wood Species, Polish Shade, Production Places dropdown options.
-   - **Tab 3 — Quotation & Rules:** Default terms & workflow settings.
-   - **Tab 4 — Firebase Push (FCM v1), Price Lock Code & AI OCR:**
-     - **Firebase Cloud Messaging (FCM HTTP v1):** Service Account நிலை (`Configured`), FCM Enable/Disable switch, **"Send Test Firebase Push"** button, Registered Device Tokens பட்டியல்.
-     - **Admin Price Unlock Code:** Orders பட்டியலில் விலைகளைத் திறக்கப் பயன்படும் Code (`ST2026` — எப்போது வேண்டுமானாலும் மாற்றலாம்).
-     - **Gemini AI OCR API Key:** Tamil & English கையெழுத்து Job Sheet படங்களை auto-read செய்ய உதவும் API key.
+9. **🛠️ Master Settings (4 Clean Tabs — Live App Order Form Control)** (`09_master_settings.png`)
+   - **Tab 1 — 🏢 Branches & Order ID Prefix:** அனைத்து கிளைகள் & Order ID Prefix நிர்வாகம்; Active கிளைகள் Sales App Order Form Branch dropdown-இல் தானாகத் தோன்றும்.
+   - **Tab 2 — 📝 Order Form Labels & Fields (Live Sync to Mobile App):**
+     - Sales Order Form-இன் ஒவ்வொரு field-இன் Display Label, வரிசை (`↑` / `↓`), **Required**, **Show** (Active), மற்றும் **Workshop** visibility-ஐக் கட்டுப்படுத்தலாம்.
+     - எந்த field-ஐயும் **Show** uncheck செய்தால் (உதா: `Leaf Type`), அதன் **Required** தானாக off ஆகி Sales App Order Form, Quick Bulk Table, Production Job Details, Orders View, PDF & Customer App அனைத்திலும் மறைக்கப்படும்; மேலும் database-இலும் தவறான default மதிப்பு சேமிக்கப்படாது!
+     - **"+ Add New Label / Field"** மூலம் புதிய custom fields (`Text Input`, `Number Input`, `Multi-line Text`, `Select Box`, `Date Picker` — `Job Spec` அல்லது `Order Info` பிரிவில்) சேர்த்தவுடன் Sales App Order Form & Bulk Table-இல் தானாகத் தோன்றும்!
+     - `Production Place` field-ஐ Text Input அல்லது Select Box ஆக மாற்றலாம்.
+   - **Tab 3 — 📋 Select Box Values (Masters):** Frame Section, Door Thickness, Leaf Type, Wood Species, Color/Polish Shade, Order Priority, Production Place மற்றும் Custom Select Box dropdown values நிர்வாகம்.
+   - **Tab 4 — 🔒 Price Unlock Code:** Orders பட்டியலில் விலைகளைத் திறக்கப் பயன்படும் ரகசிய Code (`ST2026` — எப்போது வேண்டுமானாலும் மாற்றலாம்). *(Job Sheet OCR & Firebase Push config பகுதிகள் சுத்தமான UI-க்காக இங்கிருந்து மறைக்கப்பட்டுள்ளன; பின்புலத்தில் Firebase FCM v1 Push தொடர்ந்து செயல்படும்.)*
 
 10. **🔔 Notifications** (`10_notifications.png`)
     - Sidebar-இல் படிக்காத notification எண்ணிக்கை (45 வினாடிக்கு ஒருமுறை) auto-refresh ஆகும்.
@@ -205,7 +210,7 @@ Admin Panel என்பது முழு WoodCraft அமைப்பின�
 | Tab | Screen தலைப்பு | பயன் |
 |---|---|---|
 | Catalog | Design Catalog | சுத்தமான 2-column grid, படத்திற்கு கீழே `TRENDING` badge, நேரடி **`Customize in AI Mix`** button |
-| AI Mix | AI Design Combiner | 1–5 AI Design Mix + **⚡ Quick Bulk Table** + **📷 Import Job Sheet (Tamil/English AI OCR)** + Multi-Job Order Submit |
+| AI Mix | AI Design Combiner | **Unlimited Design Mix (1+ Catalog Designs)** + **⚡ Quick Bulk Multi-Job Table** + **🛠️ Admin Master Settings Dynamic Order Form (Hide Disabled Fields & Custom Labels/Date)** + Multi-Job Order Submit |
 | Orders | Orders & PDF Print | Login செய்த Salesperson create செய்த Order-கள், Live Filter Counts, Customer / Workshop PDF (A4 / A5 / 80mm) |
 | Track | Live Production Track | Live 31-Process Progress + 1-Tap WhatsApp **Notify Customer** |
 
@@ -213,19 +218,18 @@ Admin Panel என்பது முழு WoodCraft அமைப்பின�
 - Header-இல் `<Name> • Sales Team` தெரியும்; Catalog-இல் pinned red banner இல்லை.
 - `TRENDING` badge படத்தின் மேல் overlap ஆகாமல் கீழே நேர்த்தியாக இருக்கும்; எந்த design card-இலும் **`Customize in AI Mix`** அழுத்தினால் அந்த design auto-select ஆகி நேராக AI Mix திறக்கும்.
 
-### 3.2 புதிய Order உருவாக்கும் 3 எளிய வழிகள் (AI Mix Tab)
-1. **✨ AI Design Combiner (1–5 Designs Mix):**
-   - 1 முதல் 5 Reference Design-களைத் தேர்வு செய்து Frame Style, Center Carving, Border/Polish, Top Arch, Panel Layout எனப் பகுதி வாரியாக இணைத்து HD Combined Door உருவாக்கலாம்.
-   - **"+ Add Another Job to Order"** மூலம் ஒரே Order-இல் பல கதவுகள் / ஜன்னல்களைச் சேர்க்கலாம்.
-2. **⚡ Quick Bulk Multi-Job Table (NEW — வேகமான 10–15 Job Entry):**
-   - மேலே பொதுவான **Wood Species, Frame Section, Sealer/Polish, Grill Model** ஒருமுறை மட்டும் தேர்வு செய்துவிட்டு,
-   - கீழே சுத்தமான அட்டவணையில் **Type (Door / Window / Frame) + Height" × Width" + Qty + Model** rows-ஆக வேகமாக add செய்து ஒரே Order-ஆக place செய்யலாம்!
-3. **📷 Import Job Sheet — Tamil / English Handwritten AI OCR (NEW):**
-   - கையெழுத்து paper job sheet-ஐ **Camera / Gallery / PDF / Paste Text** மூலம் upload செய்தால், **Gemini Vision AI OCR** தானாகவே Customer பெயர், Mobile, ஊர், Paper Order No (உதா: `CHR1-107`), Delivery தேதி, Wood/Frame/Sealer மற்றும் உள்ளே இருக்கும் **அனைத்து 10–15 Window/Door அளவுகளையும்** தனித்தனி Editable Table row-களாகப் பிரித்து எடுத்துவிடும்!
-   - சரிபார்த்து **"⚡ Place Order (N Jobs)"** அழுத்தியவுடன் அனைத்து job-களும் **ஒரே Order-ஆக (`SUW-YYYY-NNNN`)** சேமிக்கப்பட்டு Production Team-க்கு Firebase Push Notification போய்விடும்!
+### 3.2 புதிய Order உருவாக்கும் 2 வேகமான வழிகள் (AI Mix Tab — Admin Master Settings Synced)
+1. **✨ AI Design Combiner (Unlimited Designs + Admin-Driven Order Form):**
+   - **5-பட வரம்பு நீக்கப்பட்டுள்ளது!** தேவையான **எந்த 1 அல்லது அதற்கு மேற்பட்ட** Reference Design-களைத் தேர்வு செய்து Frame Style, Center Carving, Border/Polish, Top Arch, Panel Layout எனப் பகுதி வாரியாக இணைத்து HD Combined Door உருவாக்கலாம்.
+   - **Live Master Settings Order Form:** Admin Panel → Master Settings-இல் enable செய்த fields & renamed labels மட்டுமே தோன்றும் (`Leaf Type` போன்ற disable செய்த fields மறைக்கப்படும்); Admin புதிதாகச் சேர்க்கும் எந்த **Custom Label / Field**-உம் (`Text`, `Number`, `Multi-line`, `Select Box`, `Date Picker`) உடனடியாக App-இல் தோன்றும்! (App திறக்கும்போதும், Pull-to-Refresh, Sync icon, மற்றும் App Resume-இலும் auto-sync ஆகும்.)
+   - **"+ Add Another"** மூலம் ஒரே Order-இல் பல கதவுகள் / ஜன்னல்களைச் சேர்க்கலாம்.
+2. **⚡ Quick Bulk Multi-Job Table (வேகமான 10–15 Job Entry):**
+   - மேலே பொதுவான **Wood Species, Frame Section, Door Thickness, Polish/Sealer, Grill/Hardware** மற்றும் Admin சேர்த்த **Custom Job Fields** அனைத்தையும் ஒருமுறை தேர்வு செய்துவிட்டு *(Admin disable செய்த fields இங்கேயும் மறைக்கப்படும்)*,
+   - கீழே சுத்தமான அட்டவணையில் **Type (Door / Window / Frame) + Height" × Width" + Qty + Model** rows-ஆக வேகமாக add செய்து ஒரே Order-ஆக (`SUW-YYYY-NNNN`) place செய்யலாம்!
+   - *(குறிப்பு: AI Mix form-இல் இருந்த Import Job Sheet OCR பகுதி சுத்தமான workflow-க்காக நீக்கப்பட்டுள்ளது.)*
 
 ### 3.3 PDF Print & My Orders
-- Order சேமித்தவுடன் **Customer Copy PDF** (பெயர், Mobile, Design, Specs) மற்றும் **Workshop Sheet PDF** (Customer மறைக்கப்பட்டு Technical Specs Only — A4 / A5 / 80mm Receipt) உடனடியாக print / share செய்யலாம்.
+- Order சேமித்தவுடன் **Customer Copy PDF** (பெயர், Mobile, Design, Dynamic Specs & Custom Fields) மற்றும் **Workshop Sheet PDF** (Customer மறைக்கப்பட்டு Technical Specs Only, disabled fields தவிர்த்து — A4 / A5 / 80mm Receipt) உடனடியாக print / share செய்யலாம்.
 
 ---
 
@@ -242,9 +246,10 @@ Production login செய்ததும் Bright White Header & **5 Tab-க�
 
 ### Production Job Detail Workflow
 1. **QR / Job ID Search:** மேலே Search icon அழுத்தி `SUW-2026-0001` என்று டைப் செய்தால் அந்த job நேரடியாகத் திறக்கும்.
-2. **31-Process Checklist & Multi-Job Table:** ஒவ்வொரு process-க்கும் **Done** அழுத்தியவுடன் Stage தானாக முன்னேறும், 9 PM RED ALERT நீங்கும், மேலும் **Customer App-க்கு Firebase Push Notification** உடனடியாகப் போகும்!
-3. **Flag Issue (Blocker):** Workshop-இல் மரம் பற்றாக்குறை போன்ற பிரச்சனை வந்தால் **Flag Issue → Notify Owner** அழுத்தினால் Owner & Sales-க்கு உடனடி Firebase Push Alert போகும்.
-4. **Workshop Progress Photos:** Camera / Gallery மூலம் தயாரிப்புப் படங்களை upload செய்தால் Owner, Sales மற்றும் **Customer App** மூவருக்கும் live-ஆகத் தெரியும் + Customer-க்கு Push Alert போகும்.
+2. **31-Process Checklist & Multi-Job Table:** ஒவ்வொரு job-க்கும் தனித்தனி 31-Process checklist-இல் **Done** அழுத்தியவுடன் Stage தானாக முன்னேறும், 9 PM RED ALERT நீங்கும், மேலும் **Customer App-க்கு Firebase Push Notification** உடனடியாகப் போகும்!
+3. **Dynamic Workshop Specs:** Admin Master Settings-இல் enable + `Workshop` ticked ஆன fields & custom labels மட்டுமே தோன்றும் (`Leaf Type` போன்ற disable செய்யப்பட்ட fields மறைக்கப்படும்).
+4. **Flag Issue (Blocker):** Workshop-இல் மரம் பற்றாக்குறை போன்ற பிரச்சனை வந்தால் **Flag Issue → Notify Owner** அழுத்தினால் Owner & Sales-க்கு உடனடி Firebase Push Alert போகும்.
+5. **Workshop Progress Photos:** Camera / Gallery மூலம் தயாரிப்புப் படங்களை upload செய்தால் Owner, Sales மற்றும் **Customer App** மூவருக்கும் live-ஆகத் தெரியும் + Customer-க்கு Push Alert போகும்.
 
 ---
 
@@ -256,7 +261,7 @@ Production login செய்ததும் Bright White Header & **5 Tab-க�
    - **Your Finalized Door** (Zoomable HD AI Design)
    - **Latest Process Status** (`x / 31 Processes Done` & `%`)
    - **31-Process Live Timeline** (Planned / Actual / Updated தேதிகள்)
-   - **Multi-Job & Door Specifications**
+   - **Multi-Job & Door Specifications** *(Disabled/வெற்றுப் புலங்கள் மறைக்கப்பட்டு, Admin-இல் சேர்க்கப்பட்ட Job & Order Custom Fields அனைத்தும் தெளிவாகத் தெரியும்)*
    - **Workshop Progress Photos** (Production team upload செய்த உண்மையான workshop படங்கள்)
 4. **Real-Time Firebase Push Updates:** Production team ஒவ்வொரு process-ஐயும் Done செய்யும்போதும், Workshop photo upload செய்யும்போதும், Order Ready ஆகும்போதும் Customer போனுக்கு உடனடி Push Notification வரும்!
 
@@ -266,29 +271,29 @@ Production login செய்ததும் Bright White Header & **5 Tab-க�
 
 ```mermaid
 flowchart TD
-  ADM["🖥️ Admin Panel: Branches + Master Settings (Firebase FCM v1, Price Code ST2026, AI OCR) + Categories + Catalog + Staff"] --> B["💼 Sales App: Clean Catalog → AI Mix / Quick Bulk Table / Handwritten Job Sheet AI OCR"]
+  ADM["🖥️ Admin Panel: Master Settings (Branches, Dynamic Order Form Labels/Fields, Select Masters, Price Code ST2026) + Categories + Catalog + Staff"] --> B["💼 Sales App: Clean Catalog → AI Mix (Unlimited 1+ Designs) / Quick Bulk Table (Master Settings Live Sync)"]
   B --> D["💼 Sales App: Customer Name + Mobile + Production Member → Submit Multi-Job Order"]
   D --> E["Order SUW-YYYY-NNNN உருவாக்கம் (Stage 1)"]
   E --> F["🔔 Firebase Push → Production App (Assigned Job)"]
   E --> G["Customer Mobile Auto-OTP Login-க்கு பதிவு"]
   E --> PR["🖥️ Admin Panel: Orders List → Price Unlock Code (ST2026) → Fix Total / Advance / Pending Amount"]
-  E --> RD["🖥️ Admin Panel: Order View → Readymade Report Details + 31-Process Dates Schedule"]
-  RD --> I["🔨 Production App: Door Specs Only → 31 Process Done + Workshop Photos + Blocker Flag"]
+  E --> RD["🖥️ Admin Panel: Order View → Clickable Job-Wise 31-Step Status + Readymade Report Details"]
+  RD --> I["🔨 Production App: Door Specs Only (Master Settings Synced) → Per-Job 31 Process Done + Photos + Blocker"]
   I --> J{"9 PM-க்குள் Done?"}
   J -- "இல்லை" --> K["🚨 Firebase Push RED ALERT (15-min Cron) → Admin, Owner, Sales, Production"]
   K --> I
   J -- "ஆம்" --> L["Stage தானாக 2 → 7 + 🔔 Firebase Push → Customer App"]
   L --> M["Delivery Date in Showroom Done → Stage 8 Completed"]
-  G --> N["🏠 Customer App: Auto-OTP → Finalized Door, 31-Process Timeline & Workshop Photos"]
+  G --> N["🏠 Customer App: Auto-OTP → Finalized Door, 31-Process Timeline, Dynamic Specs & Workshop Photos"]
   I --> N
-  L --> O["👑 Owner App & 🖥️ Admin Panel: Dashboard, Readymade Division Report (NEW ORDER .xlsx), Live Track"]
+  L --> O["👑 Owner App & 🖥️ Admin Panel: Dashboard, Job-Wise Status, Readymade Division Report (NEW ORDER .xlsx), Live Track"]
 ```
 
 ### சுருக்கமான வரிசை (Complete Production Workflow)
-1. **Admin Panel (Setup):** Branches, Master Settings (Dynamic Fields, Select Masters, **Firebase Push FCM v1**, **Price Unlock Code `ST2026`**, Gemini AI OCR Key), Wooden Categories, Design Catalog & Staff Access அமைக்கப்படும்.
-2. **Sales App (Fast Order Entry):** Clean Catalog → AI Design Combiner (1–5 designs), **Quick Bulk Multi-Job Table**, அல்லது **Tamil/English Handwritten Job Sheet AI OCR** மூலம் பல job-களை ஒரே Order (`SUW-YYYY-NNNN`) ஆக place செய்து Customer / Workshop PDF print எடுப்பார்.
-3. **Admin Panel (Pricing, Report Details & 31-Process Schedule):** Orders List-இல் Price Unlock Code (`ST2026`) கொடுத்து `Total / Advance / Pending Amount` Fix செய்வார்; Order View-இல் 31-Process Target தேதிகளையும் **`Readymade Report Details`** (Incharge, Division Branch, Paper Order No, Process Remarks) விவரங்களையும் சேமிப்பார்.
-4. **Production App (Workshop Execution):** Door-Specs-Only பார்வையில் 31 process-களையும் இரவு 9 மணிக்குள் Done செய்வார், Workshop Photos upload செய்வார், தேவைப்பட்டால் Blocker flag செய்வார், Reports tab-இல் Excel export எடுப்பார்.
+1. **Admin Panel (Setup & Live Order Form Control):** Master Settings (4 Tabs: **Branches & Order Prefix**, **Order Form Labels & Fields** — Show/Hide & Add New Custom Labels/Date/Select live sync, **Select Box Masters**, **Price Unlock Code `ST2026`**), Wooden Categories, Design Catalog & Staff Access (Full CRUD) அமைக்கப்படும்.
+2. **Sales App (Fast Dynamic Order Entry):** Clean Catalog → **AI Design Combiner (Unlimited 1+ designs)** அல்லது **Quick Bulk Multi-Job Table** மூலம் Admin Master Settings-க்கு ஏற்ப (disabled fields மறைக்கப்பட்டு, புதிய custom labels தோன்றி) பல job-களை ஒரே Order (`SUW-YYYY-NNNN`) ஆக place செய்து Customer / Workshop PDF print எடுப்பார்.
+3. **Admin Panel (Pricing, Clickable Job-Wise Status & Report Details):** Orders List-இல் Price Unlock Code (`ST2026`) கொடுத்து `Total / Advance / Pending Amount` Fix செய்வார்; Order View-இல் எந்த **Job card**-ஐயும் கிளிக் செய்து அதன் **Job-Wise 31-Step Production Process Status** (All / Done / Planned / Red Alert / Pending filters & Multi-Job Switcher) பார்ப்பார் மற்றும் **`Readymade Report Details`** சேமிப்பார்.
+4. **Production App (Workshop Execution):** Door-Specs-Only (Master Settings synced) பார்வையில் ஒவ்வொரு Job-இன் 31 process-களையும் இரவு 9 மணிக்குள் Done செய்வார், Workshop Photos upload செய்வார், தேவைப்பட்டால் Blocker flag செய்வார், Reports tab-இல் Excel export எடுப்பார்.
 5. **Firebase Push Notifications (Real-Time + 15-Min Cron):** Job assign, Process Done, Photo Upload, Blocker Flag, 9 PM RED ALERT, 2-Day Delivery Watch & Delivery Reached அனைத்தும் Staff App & Customer App போன்களுக்கு நேரடி Push Notification-ஆகச் செல்லும்.
-6. **Customer App (Live Transparency):** Mobile Auto-OTP மூலம் login செய்து Finalized Door, 31-Process Live Timeline & Workshop Photos பார்ப்பார்.
-7. **Owner App & Admin Readymade Division Report:** Dashboard KPIs, Live Track, Stage/Wood Analytics, மற்றும் அனைத்து Date/Branch/Incharge filter-களுடன் கூடிய **`NEW ORDER` Readymade Division Excel (`.xlsx`) Report** மூலம் முழு வணிகத்தையும் கண்காணிப்பார்கள்.
+6. **Customer App (Live Transparency):** Mobile Auto-OTP மூலம் login செய்து Finalized Door, 31-Process Live Timeline, Dynamic Specs (Custom Fields உடன்) & Workshop Photos பார்ப்பார்.
+7. **Owner App & Admin Readymade Division Report:** Dashboard KPIs, Live Track, Stage/Wood Analytics, Job-Wise Progress & அனைத்து Date/Branch/Incharge filter-களுடன் கூடிய **`NEW ORDER` Readymade Division Excel (`.xlsx`) Report** மூலம் முழு வணிகத்தையும் கண்காணிப்பார்கள்.
