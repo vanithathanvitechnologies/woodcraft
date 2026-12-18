@@ -11,13 +11,16 @@ class ApiService {
   static const _tokenKey = 'wd_staff_token';
   static const _userKey = 'wd_staff_user';
   static const _baseUrlKey = 'wd_staff_base_url';
+  static const _masterSettingsKey = 'wd_staff_master_settings';
 
   String? _token;
   Map<String, dynamic>? _user;
+  Map<String, dynamic>? _cachedMasterSettings;
   String _baseOrigin = 'https://ttbilling.in/woodcraft/api';
 
   String? get token => _token;
   Map<String, dynamic>? get user => _user;
+  Map<String, dynamic>? get cachedMasterSettings => _cachedMasterSettings;
   String get role => (_user?['role'] ?? '').toString();
   String get baseOrigin => _baseOrigin;
   String get apiBase => _baseOrigin.endsWith('/api') ? _baseOrigin : '$_baseOrigin/api';
@@ -32,6 +35,15 @@ class ApiService {
     final userJson = prefs.getString(_userKey);
     if (userJson != null) {
       _user = jsonDecode(userJson) as Map<String, dynamic>;
+    }
+    final cachedSettingsJson = prefs.getString(_masterSettingsKey);
+    if (cachedSettingsJson != null && cachedSettingsJson.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(cachedSettingsJson);
+        if (decoded is Map) {
+          _cachedMasterSettings = Map<String, dynamic>.from(decoded);
+        }
+      } catch (_) {}
     }
     if (_token != null && _token!.isNotEmpty) {
       FirebasePushService.instance.syncTokenWithServer();
@@ -89,9 +101,11 @@ class ApiService {
     await FirebasePushService.instance.unregisterTokenFromServer();
     _token = null;
     _user = null;
+    _cachedMasterSettings = null;
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(_tokenKey);
     await prefs.remove(_userKey);
+    await prefs.remove(_masterSettingsKey);
   }
 
   Future<Map<String, dynamic>> get(String endpoint) async {
@@ -176,5 +190,76 @@ class ApiService {
     final streamed = await req.send();
     final res = await http.Response.fromStream(streamed);
     return Map<String, dynamic>.from(_handleResponse(res) as Map);
+  }
+
+  Future<void> _cacheMasterSettings(Map<String, dynamic> settings) async {
+    _cachedMasterSettings = Map<String, dynamic>.from(settings);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_masterSettingsKey, jsonEncode(_cachedMasterSettings));
+    } catch (_) {}
+  }
+
+  /// Fetches Admin Master Settings (Order Form fields, labels, visibility, select masters, branches).
+  /// Automatically falls back to `/orders/master-settings` when the live server's root `index.php`
+  /// does not yet expose `/master-settings` directly.
+  Future<Map<String, dynamic>> getMasterSettings() async {
+    Map<String, dynamic>? response;
+    try {
+      final direct = await get('/master-settings');
+      if (direct['settings'] is Map) {
+        response = direct;
+      }
+    } catch (_) {}
+
+    if (response == null) {
+      try {
+        final fallback = await get('/orders/master-settings');
+        if (fallback['settings'] is Map) {
+          response = fallback;
+        }
+      } catch (_) {}
+    }
+
+    if (response != null && response['settings'] is Map) {
+      await _cacheMasterSettings(Map<String, dynamic>.from(response['settings'] as Map));
+      return response;
+    }
+
+    if (_cachedMasterSettings != null) {
+      return {'success': true, 'settings': Map<String, dynamic>.from(_cachedMasterSettings!)};
+    }
+    return <String, dynamic>{};
+  }
+
+  /// Fetches active Branches with automatic `/orders/branches` fallback.
+  Future<Map<String, dynamic>> getBranches() async {
+    try {
+      final direct = await get('/branches');
+      if (direct['branches'] is List) return direct;
+    } catch (_) {}
+    try {
+      final fallback = await get('/orders/branches');
+      if (fallback['branches'] is List) return fallback;
+    } catch (_) {}
+    final cachedBranches = _cachedMasterSettings?['branches'];
+    if (cachedBranches is List) {
+      return {'success': true, 'branches': List<dynamic>.from(cachedBranches)};
+    }
+    return <String, dynamic>{};
+  }
+
+  /// Updates Master Settings using POST with automatic `/orders/master-settings` fallback.
+  Future<Map<String, dynamic>> updateMasterSettings(Map<String, dynamic> body) async {
+    Map<String, dynamic> res;
+    try {
+      res = await post('/master-settings', body);
+    } catch (_) {
+      res = await post('/orders/master-settings', body);
+    }
+    if (res['settings'] is Map) {
+      await _cacheMasterSettings(Map<String, dynamic>.from(res['settings'] as Map));
+    }
+    return res;
   }
 }

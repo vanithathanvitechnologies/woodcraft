@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
+import '../screens/sales/order_form_helpers.dart';
 import '../widgets/door_pictorial_guide.dart';
 import 'api_service.dart';
 
@@ -2208,36 +2209,80 @@ class PdfService {
     return widgets;
   }
 
-  static List<pw.Widget> _customerSpecRows(Map<String, dynamic> order, {required bool compact}) => [
-        _specRow('Category', '${order['woodwork_category'] ?? ''}', compact: compact),
-        _specRow('Dimensions', '${order['width_inches']}" W x ${order['height_inches']}" H', compact: compact),
-        _specRow('Frame Section', '${order['frame_section'] ?? ''}', compact: compact),
-        _specRow('Door Thickness', '${order['door_thickness'] ?? ''}', compact: compact),
-        _specRow('Leaf Type', '${order['leaf_type'] ?? ''}', compact: compact),
-        _specRow('Wood Species', '${order['wood_species'] ?? ''}', compact: compact),
-        _specRow('Carving Pattern', '${order['carving_pattern'] ?? '-'}', compact: compact),
-        _specRow('Polish Shade', '${order['polish_shade'] ?? ''}', compact: compact),
-        _specRow('Hardware', '${order['hardware'] ?? '-'}', compact: compact),
-        _specRow('Quantity', '${order['quantity'] ?? 1}', compact: compact),
-      ];
+  static List<Map<String, dynamic>> _cachedOrderFormFields() {
+    final cached = ApiService.instance.cachedMasterSettings;
+    if (cached != null && cached['order_form_fields'] is List) {
+      return OrderFormHelpers.parseOrderFormFields(cached['order_form_fields']);
+    }
+    return const [];
+  }
 
-  static List<pw.Widget> _workshopSpecRows(Map<String, dynamic> job, {required bool compact}) => [
-        _specRow('Woodwork Type', '${job['woodwork_category'] ?? ''}', compact: compact),
+  static bool _hasSpecVal(dynamic v) {
+    final s = (v ?? '').toString().trim();
+    return s.isNotEmpty && s != 'null' && s != '-';
+  }
+
+  static List<pw.Widget> _customerSpecRows(Map<String, dynamic> order, {required bool compact}) {
+    final cfg = _cachedOrderFormFields();
+    bool show(String key) => OrderFormHelpers.isFieldEnabled(cfg, key);
+    String lbl(String key, String fallback) => OrderFormHelpers.fieldLabel(cfg, key, fallback);
+    return [
+      if (show('woodwork_category') && _hasSpecVal(order['woodwork_category']))
+        _specRow(lbl('woodwork_category', 'Category'), '${order['woodwork_category']}', compact: compact),
+      if (show('width_inches') || show('height_inches'))
+        _specRow('Dimensions', '${order['width_inches']}" W x ${order['height_inches']}" H', compact: compact),
+      if (show('frame_section') && _hasSpecVal(order['frame_section']))
+        _specRow(lbl('frame_section', 'Frame Section'), '${order['frame_section']}', compact: compact),
+      if (show('door_thickness') && _hasSpecVal(order['door_thickness']))
+        _specRow(lbl('door_thickness', 'Door Thickness'), '${order['door_thickness']}', compact: compact),
+      if (show('leaf_type') && _hasSpecVal(order['leaf_type']))
+        _specRow(lbl('leaf_type', 'Leaf Type'), '${order['leaf_type']}', compact: compact),
+      if (show('wood_species') && _hasSpecVal(order['wood_species']))
+        _specRow(lbl('wood_species', 'Wood Species'), '${order['wood_species']}', compact: compact),
+      if (show('carving_pattern'))
+        _specRow(lbl('carving_pattern', 'Carving Pattern'), '${order['carving_pattern'] ?? '-'}', compact: compact),
+      if (show('polish_shade') && _hasSpecVal(order['polish_shade']))
+        _specRow(lbl('polish_shade', 'Polish Shade'), '${order['polish_shade']}', compact: compact),
+      if (show('hardware'))
+        _specRow(lbl('hardware', 'Hardware'), '${order['hardware'] ?? '-'}', compact: compact),
+      if (show('quantity'))
+        _specRow(lbl('quantity', 'Quantity'), '${order['quantity'] ?? 1}', compact: compact),
+    ];
+  }
+
+  static List<pw.Widget> _workshopSpecRows(Map<String, dynamic> job, {required bool compact}) {
+    final cfg = _cachedOrderFormFields();
+    bool show(String key) => OrderFormHelpers.isFieldVisibleInWorkshop(cfg, key);
+    String lbl(String key, String fallback) => OrderFormHelpers.fieldLabel(cfg, key, fallback);
+    return [
+      if (show('woodwork_category') && _hasSpecVal(job['woodwork_category']))
+        _specRow(lbl('woodwork_category', 'Woodwork Type'), '${job['woodwork_category']}', compact: compact),
+      if (show('width_inches'))
         _specRow('Exact Width', '${job['width_inches']} inches', compact: compact),
+      if (show('height_inches'))
         _specRow('Exact Height', '${job['height_inches']} inches', compact: compact),
-        _specRow('Frame Section', '${job['frame_section'] ?? ''}', compact: compact),
-        _specRow('Door Thickness', '${job['door_thickness'] ?? ''}', compact: compact),
-        _specRow('Leaf Type', '${job['leaf_type'] ?? ''}', compact: compact),
-        _specRow('Wood Species', '${job['wood_species'] ?? ''}', compact: compact),
-        _specRow('Carving Pattern', '${job['carving_pattern'] ?? '-'}', compact: compact),
-        _specRow('Color / Polish', '${job['polish_shade'] ?? ''}', compact: compact),
-        _specRow('Hardware Cutouts', '${job['hardware'] ?? '-'}', compact: compact),
-        _specRow('Quantity', '${job['quantity'] ?? 1} Unit(s)', compact: compact),
-        if ((job['assigned_production_user_name'] ?? '').toString().trim().isNotEmpty)
-          _specRow('Production Lead', '${job['assigned_production_user_name']}', compact: compact),
-        if ((job['production_place'] ?? '').toString().trim().isNotEmpty)
-          _specRow('Production Place', '${job['production_place']}', compact: compact),
-      ];
+      if (show('frame_section') && _hasSpecVal(job['frame_section']))
+        _specRow(lbl('frame_section', 'Frame Section'), '${job['frame_section']}', compact: compact),
+      if (show('door_thickness') && _hasSpecVal(job['door_thickness']))
+        _specRow(lbl('door_thickness', 'Door Thickness'), '${job['door_thickness']}', compact: compact),
+      if (show('leaf_type') && _hasSpecVal(job['leaf_type']))
+        _specRow(lbl('leaf_type', 'Leaf Type'), '${job['leaf_type']}', compact: compact),
+      if (show('wood_species') && _hasSpecVal(job['wood_species']))
+        _specRow(lbl('wood_species', 'Wood Species'), '${job['wood_species']}', compact: compact),
+      if (show('carving_pattern'))
+        _specRow(lbl('carving_pattern', 'Carving Pattern'), '${job['carving_pattern'] ?? '-'}', compact: compact),
+      if (show('polish_shade') && _hasSpecVal(job['polish_shade']))
+        _specRow(lbl('polish_shade', 'Color / Polish'), '${job['polish_shade']}', compact: compact),
+      if (show('hardware'))
+        _specRow(lbl('hardware', 'Hardware Cutouts'), '${job['hardware'] ?? '-'}', compact: compact),
+      if (show('quantity'))
+        _specRow(lbl('quantity', 'Quantity'), '${job['quantity'] ?? 1} Unit(s)', compact: compact),
+      if ((job['assigned_production_user_name'] ?? '').toString().trim().isNotEmpty)
+        _specRow('Production Lead', '${job['assigned_production_user_name']}', compact: compact),
+      if (show('production_place') && (job['production_place'] ?? '').toString().trim().isNotEmpty)
+        _specRow(lbl('production_place', 'Production Place'), '${job['production_place']}', compact: compact),
+    ];
+  }
 
   static pw.Widget _specRow(String label, String value, {bool compact = false}) {
     return pw.Padding(

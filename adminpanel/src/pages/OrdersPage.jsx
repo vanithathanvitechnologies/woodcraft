@@ -601,9 +601,10 @@ export default function OrdersPage() {
                     <div style={{ fontSize: 11.5, color: '#6f6256' }}>{selectedOrder.woodwork_category}</div>
                   </div>
                   <div>
-                    <small>Order Size &amp; Leaf</small>
+                    <small>Order Size{selectedOrder.leaf_type ? ' & Leaf' : ''}</small>
                     <strong>
-                      {selectedOrder.width_inches}&quot; × {selectedOrder.height_inches}&quot; • {selectedOrder.leaf_type} (Qty {selectedOrder.quantity})
+                      {selectedOrder.width_inches}&quot; × {selectedOrder.height_inches}&quot;
+                      {selectedOrder.leaf_type ? ` • ${selectedOrder.leaf_type}` : ''} (Qty {selectedOrder.quantity})
                     </strong>
                     <div style={{ fontSize: 11.5, color: '#6f6256' }}>
                       Delivery: {selectedOrder.expected_delivery_date}
@@ -612,9 +613,9 @@ export default function OrdersPage() {
                   <div>
                     <small>Frame / Thick / Polish</small>
                     <strong>
-                      {selectedOrder.frame_section} • {selectedOrder.door_thickness}
+                      {[selectedOrder.frame_section, selectedOrder.door_thickness].filter(Boolean).join(' • ') || '—'}
                     </strong>
-                    <div style={{ fontSize: 11.5, color: '#6f6256' }}>{selectedOrder.polish_shade}</div>
+                    <div style={{ fontSize: 11.5, color: '#6f6256' }}>{selectedOrder.polish_shade || '—'}</div>
                   </div>
                 </div>
               </div>
@@ -671,11 +672,18 @@ export default function OrdersPage() {
                       <div><strong>Jobs in Order:</strong> {selectedOrder.job_count || (selectedOrder.jobs || []).length || 1} (Total Qty {selectedOrder.quantity})</div>
                       <div style={{ gridColumn: '1 / -1' }}><strong>Address:</strong> {selectedOrder.customer_address || '—'}</div>
                       <div><strong>Category:</strong> {selectedOrder.woodwork_category}</div>
-                      <div><strong>Wood:</strong> {selectedOrder.wood_species}</div>
+                      {selectedOrder.wood_species && <div><strong>Wood:</strong> {selectedOrder.wood_species}</div>}
                       <div><strong>Size:</strong> {selectedOrder.width_inches}&quot; × {selectedOrder.height_inches}&quot;</div>
-                      <div><strong>Frame / Thick:</strong> {selectedOrder.frame_section} / {selectedOrder.door_thickness}</div>
-                      <div><strong>Leaf / Qty:</strong> {selectedOrder.leaf_type} (Qty {selectedOrder.quantity})</div>
-                      <div><strong>Polish:</strong> {selectedOrder.polish_shade}</div>
+                      {(selectedOrder.frame_section || selectedOrder.door_thickness) && (
+                        <div>
+                          <strong>Frame / Thick:</strong> {[selectedOrder.frame_section, selectedOrder.door_thickness].filter(Boolean).join(' / ')}
+                        </div>
+                      )}
+                      <div>
+                        <strong>{selectedOrder.leaf_type ? 'Leaf / Qty:' : 'Qty:'}</strong>{' '}
+                        {selectedOrder.leaf_type ? `${selectedOrder.leaf_type} (Qty ${selectedOrder.quantity})` : selectedOrder.quantity}
+                      </div>
+                      {selectedOrder.polish_shade && <div><strong>Polish:</strong> {selectedOrder.polish_shade}</div>}
                       <div><strong>Carving:</strong> {selectedOrder.carving_pattern || '—'}</div>
                       <div><strong>Hardware:</strong> {selectedOrder.hardware || '—'}</div>
                       <div><strong>Order Date:</strong> {selectedOrder.created_at ? String(selectedOrder.created_at).slice(0, 10) : '—'}</div>
@@ -806,11 +814,13 @@ export default function OrdersPage() {
                                 Job #{job.job_index || jIdx + 1}: {job.woodwork_category} (Qty {job.quantity})
                               </div>
                               <div>
-                                {job.width_inches}&quot; × {job.height_inches}&quot; • {job.leaf_type} • {job.wood_species}
+                                {[`${job.width_inches}" × ${job.height_inches}"`, job.leaf_type, job.wood_species].filter(Boolean).join(' • ')}
                               </div>
-                              <div style={{ color: '#6f6256' }}>
-                                {job.frame_section} • {job.door_thickness} • {job.polish_shade}
-                              </div>
+                              {[job.frame_section, job.door_thickness, job.polish_shade].filter(Boolean).length > 0 && (
+                                <div style={{ color: '#6f6256' }}>
+                                  {[job.frame_section, job.door_thickness, job.polish_shade].filter(Boolean).join(' • ')}
+                                </div>
+                              )}
                               {job.carving_pattern && <div><strong>Carving:</strong> {job.carving_pattern}</div>}
                               {job.hardware && <div><strong>Hardware:</strong> {job.hardware}</div>}
                               {job.workshop_notes && <div><strong>Notes:</strong> {job.workshop_notes}</div>}
@@ -1527,7 +1537,7 @@ export default function OrdersPage() {
                           )}
                         </div>
                         <div style={{ fontSize: 12, color: '#6f6256' }}>
-                          {o.wood_species} • {o.width_inches}&quot;×{o.height_inches}&quot; • {o.leaf_type}
+                          {[o.wood_species, `${o.width_inches}"×${o.height_inches}"`, o.leaf_type].filter(Boolean).join(' • ')}
                         </div>
                       </td>
                       {!priceUnlocked ? (

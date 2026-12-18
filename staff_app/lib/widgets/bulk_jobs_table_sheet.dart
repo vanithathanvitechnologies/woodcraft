@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import '../core/app_theme.dart';
 import '../core/constants.dart';
 import '../screens/sales/order_form_helpers.dart';
@@ -17,6 +18,7 @@ Future<BulkJobsTableResult?> showBulkJobsTableSheet(
   BuildContext context, {
   required List<String> categories,
   required Map<String, List<String>> selectMasters,
+  List<Map<String, dynamic>> orderFormFields = const [],
   List<OrderJobDraft> existingDrafts = const [],
   String initialWoodSpecies = '',
   String initialFrameSection = '',
@@ -34,6 +36,7 @@ Future<BulkJobsTableResult?> showBulkJobsTableSheet(
     builder: (ctx) => _BulkJobsTableSheet(
       categories: categories,
       selectMasters: selectMasters,
+      orderFormFields: orderFormFields,
       existingDrafts: existingDrafts,
       initialWoodSpecies: initialWoodSpecies,
       initialFrameSection: initialFrameSection,
@@ -75,6 +78,7 @@ class _RowEntry {
 class _BulkJobsTableSheet extends StatefulWidget {
   final List<String> categories;
   final Map<String, List<String>> selectMasters;
+  final List<Map<String, dynamic>> orderFormFields;
   final List<OrderJobDraft> existingDrafts;
   final String initialWoodSpecies;
   final String initialFrameSection;
@@ -85,6 +89,7 @@ class _BulkJobsTableSheet extends StatefulWidget {
   const _BulkJobsTableSheet({
     required this.categories,
     required this.selectMasters,
+    required this.orderFormFields,
     required this.existingDrafts,
     required this.initialWoodSpecies,
     required this.initialFrameSection,
@@ -103,16 +108,28 @@ class _BulkJobsTableSheetState extends State<_BulkJobsTableSheet> {
   late List<String> _frameOptions;
   late List<String> _polishOptions;
   late List<String> _thickOptions;
+  late List<String> _leafOptions;
 
   late String _defaultCategory;
   late String _commonWood;
   late String _commonFrame;
   late String _commonPolish;
   late String _commonThickness;
+  late String _commonLeaf;
   late TextEditingController _commonGrillCtrl;
+
+  final Map<String, String> _commonCustomValues = {};
+  final Map<String, TextEditingController> _commonCustomCtrls = {};
 
   final List<_RowEntry> _rows = [];
   String? _error;
+
+  bool _isEnabled(String key) => OrderFormHelpers.isFieldEnabled(widget.orderFormFields, key);
+  String _label(String key, String fallback) => OrderFormHelpers.fieldLabel(widget.orderFormFields, key, fallback);
+
+  List<Map<String, dynamic>> get _enabledCustomJobFields => widget.orderFormFields
+      .where((f) => f['enabled'] != false && (f['section'] ?? 'job').toString() == 'job' && f['is_custom'] == true)
+      .toList();
 
   @override
   void initState() {
@@ -129,6 +146,7 @@ class _BulkJobsTableSheetState extends State<_BulkJobsTableSheet> {
       ...(widget.selectMasters['polish_shades'] ?? AppConstants.polishShades),
     }.toList();
     _thickOptions = List<String>.from(widget.selectMasters['door_thicknesses'] ?? AppConstants.doorThicknesses);
+    _leafOptions = List<String>.from(widget.selectMasters['leaf_types'] ?? const ['Single Leaf', 'Double Leaf']);
 
     final firstExisting = widget.existingDrafts.isNotEmpty ? widget.existingDrafts.first : null;
 
@@ -157,9 +175,27 @@ class _BulkJobsTableSheetState extends State<_BulkJobsTableSheet> {
       _thickOptions,
       fallback: _thickOptions.isNotEmpty ? _thickOptions.first : '1.75 inch (45mm)',
     );
+    _commonLeaf = _isEnabled('leaf_type')
+        ? _pickOption(
+            firstExisting?.leafType ?? '',
+            _leafOptions,
+            fallback: _leafOptions.isNotEmpty ? _leafOptions.first : 'Single Leaf',
+          )
+        : '';
     _commonGrillCtrl = TextEditingController(
       text: widget.initialGrillModel.isNotEmpty ? widget.initialGrillModel : (firstExisting?.hardware ?? ''),
     );
+
+    for (final cf in _enabledCustomJobFields) {
+      final key = (cf['field_key'] ?? '').toString();
+      final existingVal = firstExisting?.customFieldValues[key] ?? '';
+      final defVal = (cf['field_type'] ?? 'text').toString() != 'select'
+          ? (cf['default_value'] ?? '').toString().trim()
+          : '';
+      final initial = existingVal.isNotEmpty ? existingVal : defVal;
+      _commonCustomValues[key] = initial;
+      _commonCustomCtrls[key] = TextEditingController(text: initial);
+    }
 
     if (widget.existingDrafts.isNotEmpty) {
       for (final d in widget.existingDrafts) {
@@ -196,6 +232,9 @@ class _BulkJobsTableSheetState extends State<_BulkJobsTableSheet> {
   @override
   void dispose() {
     _commonGrillCtrl.dispose();
+    for (final c in _commonCustomCtrls.values) {
+      c.dispose();
+    }
     for (final r in _rows) {
       r.dispose();
     }
@@ -273,21 +312,33 @@ class _BulkJobsTableSheetState extends State<_BulkJobsTableSheet> {
       }
       final q = int.tryParse(r.qtyCtrl.text.trim()) ?? 1;
       final src = r.sourceDraft;
+      final mergedCustom = Map<String, String>.from(src?.customFieldValues ?? const {});
+      _commonCustomValues.forEach((k, v) {
+        if (v.trim().isNotEmpty) {
+          mergedCustom[k] = v.trim();
+        }
+      });
       drafts.add(
         OrderJobDraft(
           woodworkCategory: r.category,
           widthInches: wStr,
           heightInches: hStr,
-          frameSection: _commonFrame,
-          doorThickness: _commonThickness,
-          leafType: src?.leafType.isNotEmpty == true ? src!.leafType : (r.category == 'Window' ? 'Double Leaf' : 'Single Leaf'),
-          woodSpecies: _commonWood,
-          polishShade: _commonPolish,
-          carvingPattern: src?.carvingPattern ?? '',
-          hardware: commonGrill.isNotEmpty ? commonGrill : (src?.hardware ?? ''),
+          frameSection: _isEnabled('frame_section') ? _commonFrame : '',
+          doorThickness: _isEnabled('door_thickness') ? _commonThickness : '',
+          leafType: _isEnabled('leaf_type')
+              ? (_commonLeaf.isNotEmpty
+                  ? _commonLeaf
+                  : (src?.leafType.isNotEmpty == true ? src!.leafType : (r.category == 'Window' ? 'Double Leaf' : 'Single Leaf')))
+              : '',
+          woodSpecies: _isEnabled('wood_species') ? _commonWood : '',
+          polishShade: _isEnabled('polish_shade') ? _commonPolish : '',
+          carvingPattern: _isEnabled('carving_pattern') ? (src?.carvingPattern ?? '') : '',
+          hardware: _isEnabled('hardware')
+              ? (commonGrill.isNotEmpty ? commonGrill : (src?.hardware ?? ''))
+              : '',
           quantity: q > 0 ? q : 1,
-          customNotes: r.noteCtrl.text.trim(),
-          customFieldValues: Map<String, String>.from(src?.customFieldValues ?? const {}),
+          customNotes: _isEnabled('custom_notes') ? r.noteCtrl.text.trim() : '',
+          customFieldValues: mergedCustom,
           referenceElements: Map<int, String>.from(src?.referenceElements ?? const {}),
           aiOutputImageUrl: src?.aiOutputImageUrl,
           aiGuideImageUrl: src?.aiGuideImageUrl,
@@ -428,59 +479,157 @@ class _BulkJobsTableSheetState extends State<_BulkJobsTableSheet> {
                           style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: AppTheme.textDark),
                         ),
                         const SizedBox(height: 9),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: _compactDropdown(
-                                label: 'Wood (மரம்)',
-                                value: _commonWood,
-                                items: _woodOptions,
-                                onChanged: (v) => setState(() => _commonWood = v),
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: _compactDropdown(
-                                label: 'Frame (நிலை)',
-                                value: _commonFrame,
-                                items: _frameOptions,
-                                onChanged: (v) => setState(() => _commonFrame = v),
-                              ),
-                            ),
-                          ],
+                        LayoutBuilder(
+                          builder: (ctx, box) {
+                            final tileW = (box.maxWidth - 8) / 2;
+                            return Wrap(
+                              spacing: 8,
+                              runSpacing: 8,
+                              children: [
+                                if (_isEnabled('wood_species'))
+                                  SizedBox(
+                                    width: tileW,
+                                    child: _compactDropdown(
+                                      label: _label('wood_species', 'Wood (மரம்)'),
+                                      value: _commonWood,
+                                      items: _woodOptions,
+                                      onChanged: (v) => setState(() => _commonWood = v),
+                                    ),
+                                  ),
+                                if (_isEnabled('frame_section'))
+                                  SizedBox(
+                                    width: tileW,
+                                    child: _compactDropdown(
+                                      label: _label('frame_section', 'Frame (நிலை)'),
+                                      value: _commonFrame,
+                                      items: _frameOptions,
+                                      onChanged: (v) => setState(() => _commonFrame = v),
+                                    ),
+                                  ),
+                                if (_isEnabled('door_thickness'))
+                                  SizedBox(
+                                    width: tileW,
+                                    child: _compactDropdown(
+                                      label: _label('door_thickness', 'Door Thickness'),
+                                      value: _commonThickness,
+                                      items: _thickOptions,
+                                      onChanged: (v) => setState(() => _commonThickness = v),
+                                    ),
+                                  ),
+                                if (_isEnabled('leaf_type'))
+                                  SizedBox(
+                                    width: tileW,
+                                    child: _compactDropdown(
+                                      label: _label('leaf_type', 'Leaf Type'),
+                                      value: _commonLeaf,
+                                      items: _leafOptions,
+                                      onChanged: (v) => setState(() => _commonLeaf = v),
+                                    ),
+                                  ),
+                                if (_isEnabled('polish_shade'))
+                                  SizedBox(
+                                    width: tileW,
+                                    child: _compactDropdown(
+                                      label: _label('polish_shade', 'Sealer / Polish'),
+                                      value: _commonPolish,
+                                      items: _polishOptions,
+                                      onChanged: (v) => setState(() => _commonPolish = v),
+                                    ),
+                                  ),
+                                SizedBox(
+                                  width: tileW,
+                                  child: _compactDropdown(
+                                    label: 'Default ${_label('woodwork_category', 'Type')}',
+                                    value: _defaultCategory,
+                                    items: _catOptions,
+                                    onChanged: (v) => setState(() => _defaultCategory = v),
+                                  ),
+                                ),
+                              ],
+                            );
+                          },
                         ),
-                        const SizedBox(height: 8),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: _compactDropdown(
-                                label: 'Sealer / Polish',
-                                value: _commonPolish,
-                                items: _polishOptions,
-                                onChanged: (v) => setState(() => _commonPolish = v),
-                              ),
+                        if (_isEnabled('hardware')) ...[
+                          const SizedBox(height: 8),
+                          TextField(
+                            controller: _commonGrillCtrl,
+                            style: const TextStyle(fontSize: 12.5),
+                            decoration: InputDecoration(
+                              labelText: _label('hardware', 'Common Grill / Hardware'),
+                              isDense: true,
+                              contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
                             ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: _compactDropdown(
-                                label: 'Default Type',
-                                value: _defaultCategory,
-                                items: _catOptions,
-                                onChanged: (v) => setState(() => _defaultCategory = v),
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 8),
-                        TextField(
-                          controller: _commonGrillCtrl,
-                          style: const TextStyle(fontSize: 12.5),
-                          decoration: const InputDecoration(
-                            labelText: 'Common Grill / Hardware (e.g. 12mm Grill ஏணிப்படி, 1¼" ஆணி நாட்)',
-                            isDense: true,
-                            contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 10),
                           ),
-                        ),
+                        ],
+                        for (final cf in _enabledCustomJobFields) ...[
+                          const SizedBox(height: 8),
+                          Builder(builder: (context) {
+                            final key = (cf['field_key'] ?? '').toString();
+                            final lbl = (cf['label'] ?? key).toString();
+                            final fType = (cf['field_type'] ?? 'text').toString();
+                            final curVal = _commonCustomValues[key] ?? '';
+                            if (fType == 'select') {
+                              final opts = OrderFormHelpers.resolveSelectOptions(cf, widget.selectMasters, _catOptions);
+                              final safe = {...opts, if (curVal.isNotEmpty) curVal}.toList();
+                              return DropdownButtonFormField<String>(
+                                key: ValueKey('bulk_cf_${key}_$curVal'),
+                                initialValue: curVal.isNotEmpty ? curVal : null,
+                                isExpanded: true,
+                                decoration: InputDecoration(
+                                  labelText: lbl,
+                                  isDense: true,
+                                  contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+                                ),
+                                hint: const Text('Select'),
+                                items: safe.map((o) => DropdownMenuItem(value: o, child: Text(o))).toList(),
+                                onChanged: (v) => setState(() => _commonCustomValues[key] = v ?? ''),
+                              );
+                            }
+                            final ctrl = _commonCustomCtrls.putIfAbsent(key, () => TextEditingController(text: curVal));
+                            if (fType == 'date') {
+                              return TextField(
+                                controller: ctrl,
+                                readOnly: true,
+                                style: const TextStyle(fontSize: 12.5),
+                                onTap: () async {
+                                  final picked = await showDatePicker(
+                                    context: context,
+                                    initialDate: DateTime.tryParse(curVal) ?? DateTime.now(),
+                                    firstDate: DateTime(2020),
+                                    lastDate: DateTime(2035),
+                                  );
+                                  if (picked != null && mounted) {
+                                    final formatted = DateFormat('yyyy-MM-dd').format(picked);
+                                    setState(() {
+                                      _commonCustomValues[key] = formatted;
+                                      ctrl.text = formatted;
+                                    });
+                                  }
+                                },
+                                decoration: InputDecoration(
+                                  labelText: lbl,
+                                  isDense: true,
+                                  suffixIcon: const Icon(Icons.calendar_today_rounded, size: 16),
+                                  contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                                ),
+                              );
+                            }
+                            return TextField(
+                              controller: ctrl,
+                              keyboardType: fType == 'number'
+                                  ? const TextInputType.numberWithOptions(decimal: true)
+                                  : TextInputType.text,
+                              maxLines: fType == 'textarea' ? 2 : 1,
+                              style: const TextStyle(fontSize: 12.5),
+                              onChanged: (v) => _commonCustomValues[key] = v,
+                              decoration: InputDecoration(
+                                labelText: lbl,
+                                isDense: true,
+                                contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                              ),
+                            );
+                          }),
+                        ],
                       ],
                     ),
                   ),

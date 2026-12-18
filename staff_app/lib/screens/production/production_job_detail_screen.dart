@@ -19,6 +19,7 @@ class ProductionJobDetailScreen extends StatefulWidget {
 
 class _ProductionJobDetailScreenState extends State<ProductionJobDetailScreen> {
   Map<String, dynamic>? _job;
+  List<Map<String, dynamic>> _orderFormFields = [];
   bool _loading = true;
   bool _updating = false;
   int? _busyProcessSno;
@@ -85,14 +86,31 @@ class _ProductionJobDetailScreenState extends State<ProductionJobDetailScreen> {
   @override
   void initState() {
     super.initState();
+    final cached = ApiService.instance.cachedMasterSettings;
+    if (cached != null && cached['order_form_fields'] is List) {
+      _orderFormFields = OrderFormHelpers.parseOrderFormFields(cached['order_form_fields']);
+    }
     _load();
   }
 
   Future<void> _load() async {
     setState(() => _loading = true);
     try {
-      final res = await ApiService.instance.get('/production/jobs/${widget.jobId}');
-      setState(() => _job = Map<String, dynamic>.from(res['job'] as Map));
+      final results = await Future.wait([
+        ApiService.instance.get('/production/jobs/${widget.jobId}'),
+        ApiService.instance.getMasterSettings().catchError((_) => <String, dynamic>{}),
+      ]);
+      final res = results[0];
+      final settingsRes = results[1];
+      final settings = (settingsRes['settings'] is Map)
+          ? Map<String, dynamic>.from(settingsRes['settings'] as Map)
+          : <String, dynamic>{};
+      setState(() {
+        _job = Map<String, dynamic>.from(res['job'] as Map);
+        if (settings['order_form_fields'] is List) {
+          _orderFormFields = OrderFormHelpers.parseOrderFormFields(settings['order_form_fields']);
+        }
+      });
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
     } finally {
@@ -619,7 +637,11 @@ class _ProductionJobDetailScreenState extends State<ProductionJobDetailScreen> {
                                     style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13, color: AppTheme.woodDark),
                                   ),
                                   Text(
-                                    '${ji['wood_species']} • ${ji['frame_section']} • ${ji['door_thickness']} • ${ji['leaf_type']}',
+                                    OrderFormHelpers.buildJobSpecSummary(
+                                      ji,
+                                      fieldConfigs: _orderFormFields,
+                                      workshopOnly: true,
+                                    ),
                                     style: const TextStyle(fontSize: 11.5, color: AppTheme.textMuted),
                                   ),
                                 ],
@@ -991,35 +1013,70 @@ class _ProductionJobDetailScreenState extends State<ProductionJobDetailScreen> {
                       ),
                       const SizedBox(height: 12),
                       if (jobsList.length <= 1) ...[
-                        LayoutBuilder(
-                          builder: (ctx, constraints) {
-                            final cols = constraints.maxWidth > 720 ? 4 : 2;
-                            return GridView(
-                              shrinkWrap: true,
-                              physics: const NeverScrollableScrollPhysics(),
-                              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                                crossAxisCount: cols,
-                                mainAxisExtent: 82,
-                                crossAxisSpacing: 10,
-                                mainAxisSpacing: 10,
-                              ),
-                              children: [
-                                UiKit.specTile(Icons.door_front_door_rounded, 'Woodwork Type', '${job['woodwork_category']}'),
+                        Builder(
+                          builder: (ctx) {
+                            bool showKey(String key) => OrderFormHelpers.isFieldVisibleInWorkshop(_orderFormFields, key);
+                            String lbl(String key, String fallback) => OrderFormHelpers.fieldLabel(_orderFormFields, key, fallback);
+                            bool hasVal(dynamic v) {
+                              final s = (v ?? '').toString().trim();
+                              return s.isNotEmpty && s != 'null' && s != '-';
+                            }
+
+                            final tiles = <Widget>[
+                              if (showKey('woodwork_category') && hasVal(job['woodwork_category']))
+                                UiKit.specTile(Icons.door_front_door_rounded, lbl('woodwork_category', 'Woodwork Type'), '${job['woodwork_category']}'),
+                              if (showKey('width_inches') || showKey('height_inches'))
                                 UiKit.specTile(Icons.straighten_rounded, 'Dimensions', '${job['width_inches']}" W × ${job['height_inches']}" H'),
-                                UiKit.specTile(Icons.crop_square_rounded, 'Frame Section', '${job['frame_section']}'),
-                                UiKit.specTile(Icons.layers_rounded, 'Thickness', '${job['door_thickness']}'),
-                                UiKit.specTile(Icons.view_column_rounded, 'Leaf Type', '${job['leaf_type']}'),
-                                UiKit.specTile(Icons.forest_rounded, 'Wood Species', '${job['wood_species']}'),
-                                UiKit.specTile(Icons.palette_rounded, 'Polish Shade', '${job['polish_shade']}'),
-                                UiKit.specTile(Icons.inventory_2_rounded, 'Quantity', '${job['quantity']} Unit(s)'),
-                              ],
+                              if (showKey('frame_section') && hasVal(job['frame_section']))
+                                UiKit.specTile(Icons.crop_square_rounded, lbl('frame_section', 'Frame Section'), '${job['frame_section']}'),
+                              if (showKey('door_thickness') && hasVal(job['door_thickness']))
+                                UiKit.specTile(Icons.layers_rounded, lbl('door_thickness', 'Thickness'), '${job['door_thickness']}'),
+                              if (showKey('leaf_type') && hasVal(job['leaf_type']))
+                                UiKit.specTile(Icons.view_column_rounded, lbl('leaf_type', 'Leaf Type'), '${job['leaf_type']}'),
+                              if (showKey('wood_species') && hasVal(job['wood_species']))
+                                UiKit.specTile(Icons.forest_rounded, lbl('wood_species', 'Wood Species'), '${job['wood_species']}'),
+                              if (showKey('polish_shade') && hasVal(job['polish_shade']))
+                                UiKit.specTile(Icons.palette_rounded, lbl('polish_shade', 'Polish Shade'), '${job['polish_shade']}'),
+                              if (showKey('quantity'))
+                                UiKit.specTile(Icons.inventory_2_rounded, lbl('quantity', 'Quantity'), '${job['quantity']} Unit(s)'),
+                            ];
+
+                            return LayoutBuilder(
+                              builder: (ctx, constraints) {
+                                final cols = constraints.maxWidth > 720 ? 4 : 2;
+                                return GridView(
+                                  shrinkWrap: true,
+                                  physics: const NeverScrollableScrollPhysics(),
+                                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                                    crossAxisCount: cols,
+                                    mainAxisExtent: 82,
+                                    crossAxisSpacing: 10,
+                                    mainAxisSpacing: 10,
+                                  ),
+                                  children: tiles,
+                                );
+                              },
                             );
                           },
                         ),
-                        const SizedBox(height: 10),
-                        UiKit.specTile(Icons.auto_awesome_rounded, 'Carving Pattern', '${job['carving_pattern'] ?? '-'}'),
-                        const SizedBox(height: 8),
-                        UiKit.specTile(Icons.vpn_key_rounded, 'Hardware Cutouts', '${job['hardware'] ?? '-'}'),
+                        if (OrderFormHelpers.isFieldVisibleInWorkshop(_orderFormFields, 'carving_pattern') &&
+                            (job['carving_pattern'] ?? '').toString().trim().isNotEmpty) ...[
+                          const SizedBox(height: 10),
+                          UiKit.specTile(
+                            Icons.auto_awesome_rounded,
+                            OrderFormHelpers.fieldLabel(_orderFormFields, 'carving_pattern', 'Carving Pattern'),
+                            '${job['carving_pattern']}',
+                          ),
+                        ],
+                        if (OrderFormHelpers.isFieldVisibleInWorkshop(_orderFormFields, 'hardware') &&
+                            (job['hardware'] ?? '').toString().trim().isNotEmpty) ...[
+                          const SizedBox(height: 8),
+                          UiKit.specTile(
+                            Icons.vpn_key_rounded,
+                            OrderFormHelpers.fieldLabel(_orderFormFields, 'hardware', 'Hardware Cutouts'),
+                            '${job['hardware']}',
+                          ),
+                        ],
                         ...OrderFormHelpers.extractCustomFieldsList(jobsList.first['custom_fields'])
                             .where((cf) => cf['show_in_workshop'] != false)
                             .map((cf) => Padding(
@@ -1033,6 +1090,11 @@ class _ProductionJobDetailScreenState extends State<ProductionJobDetailScreen> {
                           final jCustom = OrderFormHelpers.extractCustomFieldsList(j['custom_fields'])
                               .where((cf) => cf['show_in_workshop'] != false)
                               .toList();
+                          bool showKey(String key) => OrderFormHelpers.isFieldVisibleInWorkshop(_orderFormFields, key);
+                          bool hasVal(dynamic v) {
+                            final s = (v ?? '').toString().trim();
+                            return s.isNotEmpty && s != 'null' && s != '-';
+                          }
                           return Container(
                             width: double.infinity,
                             margin: const EdgeInsets.only(bottom: 10),
@@ -1054,21 +1116,32 @@ class _ProductionJobDetailScreenState extends State<ProductionJobDetailScreen> {
                                   spacing: 6,
                                   runSpacing: 6,
                                   children: [
-                                    UiKit.iconChip(Icons.forest_rounded, '${j['wood_species']}'),
-                                    UiKit.iconChip(Icons.crop_square_rounded, '${j['frame_section']}'),
-                                    UiKit.iconChip(Icons.layers_rounded, '${j['door_thickness']}'),
-                                    UiKit.iconChip(Icons.view_column_rounded, '${j['leaf_type']}'),
-                                    UiKit.iconChip(Icons.palette_rounded, '${j['polish_shade']}'),
+                                    if (showKey('wood_species') && hasVal(j['wood_species']))
+                                      UiKit.iconChip(Icons.forest_rounded, '${j['wood_species']}'),
+                                    if (showKey('frame_section') && hasVal(j['frame_section']))
+                                      UiKit.iconChip(Icons.crop_square_rounded, '${j['frame_section']}'),
+                                    if (showKey('door_thickness') && hasVal(j['door_thickness']))
+                                      UiKit.iconChip(Icons.layers_rounded, '${j['door_thickness']}'),
+                                    if (showKey('leaf_type') && hasVal(j['leaf_type']))
+                                      UiKit.iconChip(Icons.view_column_rounded, '${j['leaf_type']}'),
+                                    if (showKey('polish_shade') && hasVal(j['polish_shade']))
+                                      UiKit.iconChip(Icons.palette_rounded, '${j['polish_shade']}'),
                                   ],
                                 ),
-                                if ((j['carving_pattern'] ?? '').toString().trim().isNotEmpty)
+                                if (showKey('carving_pattern') && hasVal(j['carving_pattern']))
                                   Padding(
                                     padding: const EdgeInsets.only(top: 6),
-                                    child: Text('Carving: ${j['carving_pattern']}', style: const TextStyle(fontSize: 12)),
+                                    child: Text(
+                                      '${OrderFormHelpers.fieldLabel(_orderFormFields, 'carving_pattern', 'Carving')}: ${j['carving_pattern']}',
+                                      style: const TextStyle(fontSize: 12),
+                                    ),
                                   ),
-                                if ((j['hardware'] ?? '').toString().trim().isNotEmpty)
-                                  Text('Hardware: ${j['hardware']}', style: const TextStyle(fontSize: 12)),
-                                if ((j['workshop_notes'] ?? j['custom_notes'] ?? '').toString().trim().isNotEmpty)
+                                if (showKey('hardware') && hasVal(j['hardware']))
+                                  Text(
+                                    '${OrderFormHelpers.fieldLabel(_orderFormFields, 'hardware', 'Hardware')}: ${j['hardware']}',
+                                    style: const TextStyle(fontSize: 12),
+                                  ),
+                                if (showKey('custom_notes') && hasVal(j['workshop_notes'] ?? j['custom_notes']))
                                   Text('Notes: ${j['workshop_notes'] ?? j['custom_notes']}',
                                       style: const TextStyle(fontSize: 12, color: AppTheme.woodPrimary)),
                                 if (jCustom.isNotEmpty)

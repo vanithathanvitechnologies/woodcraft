@@ -229,7 +229,7 @@ class _JobSheetUploadSheetState extends State<_JobSheetUploadSheet> {
 
     // Also try saving silently to server Master Settings if supported (admin/owner)
     try {
-      await ApiService.instance.put('/master-settings', {'gemini_api_key': key});
+      await ApiService.instance.updateMasterSettings({'gemini_api_key': key});
     } catch (_) {}
 
     // Immediately re-scan the already uploaded photo/PDF bytes!

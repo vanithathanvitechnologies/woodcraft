@@ -75,4 +75,93 @@ void main() {
     expect(draft.polishShade, 'Sealer');
     expect(draft.quantity, 2);
   });
+
+  test('hides disabled leaf_type from payload and summary while preserving new custom labels', () {
+    final fields = OrderFormHelpers.parseOrderFormFields([
+      {
+        'field_key': 'wood_species',
+        'label': 'Timber Type',
+        'field_type': 'select',
+        'options_key': 'wood_species',
+        'is_required': true,
+        'is_active': true,
+        'is_system': true,
+        'scope': 'job',
+        'show_in_workshop': true,
+        'sort_order': 1,
+      },
+      {
+        'field_key': 'leaf_type',
+        'label': 'Leaf Type',
+        'field_type': 'select',
+        'options_key': 'leaf_types',
+        'is_required': true,
+        'is_active': false,
+        'is_system': true,
+        'scope': 'job',
+        'show_in_workshop': true,
+        'sort_order': 2,
+      },
+      {
+        'field_key': 'custom_glass_type_1234',
+        'label': 'Glass Type',
+        'field_type': 'select',
+        'options_key': '',
+        'options': ['Clear Glass', 'Frosted Glass'],
+        'is_required': false,
+        'is_active': true,
+        'is_system': false,
+        'scope': 'job',
+        'show_in_workshop': true,
+        'sort_order': 3,
+      },
+    ]);
+
+    expect(OrderFormHelpers.isFieldEnabled(fields, 'leaf_type'), isFalse);
+    expect(OrderFormHelpers.isFieldVisibleInWorkshop(fields, 'leaf_type'), isFalse);
+    expect(OrderFormHelpers.fieldLabel(fields, 'wood_species', 'Wood Species'), 'Timber Type');
+
+    final customField = OrderFormHelpers.findField(fields, 'custom_glass_type_1234');
+    expect(customField, isNotNull);
+    expect(customField!['is_custom'], isTrue);
+    expect(
+      OrderFormHelpers.resolveSelectOptions(customField, OrderFormHelpers.defaultSelectMasters(), const ['Door']),
+      ['Clear Glass', 'Frosted Glass'],
+    );
+
+    final draft = OrderJobDraft(
+      woodworkCategory: 'Door',
+      widthInches: '42',
+      heightInches: '84',
+      frameSection: '5 x 3 inch',
+      doorThickness: '1.75 inch (45mm)',
+      leafType: 'Double Leaf',
+      woodSpecies: 'Burma Teak',
+      polishShade: 'Natural Teak Matte',
+      carvingPattern: '',
+      hardware: '',
+      quantity: 1,
+      customNotes: '',
+      customFieldValues: {'custom_glass_type_1234': 'Frosted Glass'},
+    );
+
+    final payload = draft.toPayload(fields);
+    expect(payload['leaf_type'], isEmpty);
+    expect(payload['wood_species'], 'Burma Teak');
+    final customList = payload['custom_fields'] as List;
+    expect(customList.length, 1);
+    expect(customList.first['label'], 'Glass Type');
+    expect(customList.first['value'], 'Frosted Glass');
+
+    final summary = OrderFormHelpers.buildJobSpecSummary(
+      {
+        'wood_species': 'Burma Teak',
+        'leaf_type': 'Double Leaf',
+        'polish_shade': 'Natural Teak Matte',
+      },
+      fieldConfigs: fields,
+    );
+    expect(summary, isNot(contains('Double Leaf')));
+    expect(summary, contains('Burma Teak'));
+  });
 }

@@ -924,7 +924,8 @@ export default function MasterSettingsPage({ initialTab = 'branches' }) {
                           <td style={{ textAlign: 'center' }}>
                             <input
                               type="checkbox"
-                              checked={Boolean(f.is_required)}
+                              disabled={!f.is_active}
+                              checked={Boolean(f.is_active && f.is_required)}
                               onChange={(e) => updateFormField(idx, { is_required: e.target.checked })}
                             />
                           </td>
@@ -932,7 +933,12 @@ export default function MasterSettingsPage({ initialTab = 'branches' }) {
                             <input
                               type="checkbox"
                               checked={Boolean(f.is_active)}
-                              onChange={(e) => updateFormField(idx, { is_active: e.target.checked })}
+                              onChange={(e) =>
+                                updateFormField(idx, {
+                                  is_active: e.target.checked,
+                                  ...(e.target.checked ? {} : { is_required: false }),
+                                })
+                              }
                             />
                           </td>
                           <td style={{ textAlign: 'center' }}>

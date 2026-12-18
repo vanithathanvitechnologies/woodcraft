@@ -22,11 +22,12 @@ class AiCombinerTab extends StatefulWidget {
   State<AiCombinerTab> createState() => _AiCombinerTabState();
 }
 
-class _AiCombinerTabState extends State<AiCombinerTab> {
+class _AiCombinerTabState extends State<AiCombinerTab> with WidgetsBindingObserver {
   List<dynamic> _catalog = [];
   List<Map<String, dynamic>> _productionMembers = [];
   List<String> _categories = List<String>.from(AppConstants.woodworkCategories);
   bool _loadingCatalog = true;
+  bool _settingsLoaded = false;
 
   // Master Settings: Branches, Select Masters & Admin Order Form Fields
   List<Map<String, dynamic>> _branches = [];
@@ -94,7 +95,22 @@ class _AiCombinerTabState extends State<AiCombinerTab> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    final cached = ApiService.instance.cachedMasterSettings;
+    if (cached != null) {
+      _selectMasters = OrderFormHelpers.parseSelectMasters(cached['select_masters']);
+      _orderFormFields = OrderFormHelpers.parseOrderFormFields(cached['order_form_fields']);
+      _settingsLoaded = true;
+      _applyCustomFieldDefaults();
+    }
     _loadCatalog();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _refreshMasterSettingsOnly();
+    }
   }
 
   @override
@@ -136,6 +152,7 @@ class _AiCombinerTabState extends State<AiCombinerTab> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _widthCtrl.dispose();
     _heightCtrl.dispose();
     _carvingCtrl.dispose();
@@ -166,10 +183,97 @@ class _AiCombinerTabState extends State<AiCombinerTab> {
     }
   }
 
+  void _applyCustomFieldDefaults() {
+    for (final f in _orderFormFields) {
+      if (f['enabled'] == false || f['is_custom'] != true) continue;
+      final key = (f['field_key'] ?? '').toString().trim();
+      final section = (f['section'] ?? 'job').toString();
+      final fieldType = (f['field_type'] ?? 'text').toString();
+      final defVal = (f['default_value'] ?? '').toString().trim();
+      if (key.isEmpty || defVal.isEmpty || fieldType == 'select') continue;
+      final valMap = section == 'order' ? _orderCustomValues : _jobCustomValues;
+      if ((valMap[key] ?? '').trim().isEmpty) {
+        valMap[key] = defVal;
+        final ctrlKey = '$section::$key';
+        if (_customFieldCtrls.containsKey(ctrlKey) && _customFieldCtrls[ctrlKey]!.text.trim().isEmpty) {
+          _customFieldCtrls[ctrlKey]!.text = defVal;
+        }
+      }
+    }
+  }
+
+  void _syncDisabledAndMasterValues() {
+    String syncMaster(String current, String masterKey, String fieldKey) {
+      if (!OrderFormHelpers.isFieldEnabled(_orderFormFields, fieldKey)) return '';
+      final opts = _selectMasters[masterKey] ?? const <String>[];
+      return opts.contains(current) ? current : '';
+    }
+
+    _frameSection = syncMaster(_frameSection, 'frame_sections', 'frame_section');
+    _doorThickness = syncMaster(_doorThickness, 'door_thicknesses', 'door_thickness');
+    _leafType = syncMaster(_leafType, 'leaf_types', 'leaf_type');
+    _woodSpecies = syncMaster(_woodSpecies, 'wood_species', 'wood_species');
+    _polishShade = syncMaster(_polishShade, 'polish_shades', 'polish_shade');
+    _priority = syncMaster(_priority, 'priorities', 'priority');
+
+    if (!OrderFormHelpers.isFieldEnabled(_orderFormFields, 'carving_pattern')) _carvingCtrl.clear();
+    if (!OrderFormHelpers.isFieldEnabled(_orderFormFields, 'hardware')) _hardwareCtrl.clear();
+    if (!OrderFormHelpers.isFieldEnabled(_orderFormFields, 'custom_notes')) _notesCtrl.clear();
+    if (!OrderFormHelpers.isFieldEnabled(_orderFormFields, 'production_place')) _productionPlaceCtrl.clear();
+
+    _applyCustomFieldDefaults();
+  }
+
+  Future<void> _refreshMasterSettingsOnly() async {
+    try {
+      final settingsRes = await ApiService.instance.getMasterSettings();
+      if (!mounted) return;
+      final settings = (settingsRes['settings'] is Map)
+          ? Map<String, dynamic>.from(settingsRes['settings'] as Map)
+          : <String, dynamic>{};
+      if (settings.isEmpty) return;
+
+      var rawBranches = (settings['branches'] as List?) ?? [];
+      if (rawBranches.isEmpty) {
+        final branchFallback = await ApiService.instance.getBranches();
+        rawBranches = (branchFallback['branches'] as List?) ?? [];
+      }
+      final activeBranches = rawBranches
+          .whereType<Map>()
+          .map((m) => Map<String, dynamic>.from(m))
+          .where((b) => b['is_active'] == null || b['is_active'] == 1 || b['is_active'] == true || '${b['is_active']}' == '1')
+          .toList();
+
+      final parsedMasters = OrderFormHelpers.parseSelectMasters(settings['select_masters']);
+      final parsedFields = OrderFormHelpers.parseOrderFormFields(settings['order_form_fields']);
+
+      setState(() {
+        if (activeBranches.isNotEmpty) {
+          _branches = activeBranches;
+          final stillExists = _selectedBranchId != null &&
+              _branches.any((b) => int.tryParse('${b['id']}') == _selectedBranchId);
+          if (!stillExists) {
+            final def = _branches.firstWhere(
+              (b) => b['is_default'] == 1 || b['is_default'] == true || '${b['is_default']}' == '1',
+              orElse: () => _branches.first,
+            );
+            _selectedBranchId = int.tryParse('${def['id']}');
+          }
+        }
+        _selectMasters = parsedMasters;
+        _orderFormFields = parsedFields;
+        _settingsLoaded = true;
+        _syncDisabledAndMasterValues();
+      });
+    } catch (_) {}
+  }
+
   Future<void> _loadCatalog() async {
     setState(() => _loadingCatalog = true);
     try {
-      final catalogFuture = ApiService.instance.get('/catalog');
+      final catalogFuture = ApiService.instance
+          .get('/catalog')
+          .catchError((_) => <String, dynamic>{});
       final categoriesFuture = ApiService.instance
           .get('/categories')
           .catchError((_) => <String, dynamic>{});
@@ -177,7 +281,7 @@ class _AiCombinerTabState extends State<AiCombinerTab> {
           .get('/production/team')
           .catchError((_) => <String, dynamic>{});
       final settingsFuture = ApiService.instance
-          .get('/master-settings')
+          .getMasterSettings()
           .catchError((_) => <String, dynamic>{});
       final customersFuture = ApiService.instance
           .get('/customers?limit=250')
@@ -206,7 +310,7 @@ class _AiCombinerTabState extends State<AiCombinerTab> {
       var rawBranches = (settings['branches'] as List?) ?? [];
       if (rawBranches.isEmpty) {
         final branchFallback = await ApiService.instance
-            .get('/branches')
+            .getBranches()
             .catchError((_) => <String, dynamic>{});
         rawBranches = (branchFallback['branches'] as List?) ?? [];
       }
@@ -243,11 +347,19 @@ class _AiCombinerTabState extends State<AiCombinerTab> {
       if (dynamicCats.isNotEmpty) {
         mergedCats = dynamicCats;
       } else {
-        mergedCats = List<String>.from(AppConstants.woodworkCategories);
-        for (final raw in designs) {
-          final cat = ((raw as Map)['category'] ?? '').toString().trim();
-          if (cat.isNotEmpty && !mergedCats.any((e) => e.toLowerCase() == cat.toLowerCase())) {
-            mergedCats.add(cat);
+        final settingsCats = ((settings['categories'] as List?) ?? [])
+            .map((c) => c.toString().trim())
+            .where((name) => name.isNotEmpty)
+            .toList();
+        if (settingsCats.isNotEmpty) {
+          mergedCats = settingsCats;
+        } else {
+          mergedCats = List<String>.from(AppConstants.woodworkCategories);
+          for (final raw in designs) {
+            final cat = ((raw as Map)['category'] ?? '').toString().trim();
+            if (cat.isNotEmpty && !mergedCats.any((e) => e.toLowerCase() == cat.toLowerCase())) {
+              mergedCats.add(cat);
+            }
           }
         }
       }
@@ -256,12 +368,19 @@ class _AiCombinerTabState extends State<AiCombinerTab> {
       }
 
       setState(() {
-        _catalog = designs;
-        _productionMembers = teamList;
-        _customers = custList;
+        if (designs.isNotEmpty || _catalog.isEmpty) {
+          _catalog = designs;
+        }
+        if (teamList.isNotEmpty || _productionMembers.isEmpty) {
+          _productionMembers = teamList;
+        }
+        if (custList.isNotEmpty || _customers.isEmpty) {
+          _customers = custList;
+        }
         _branches = activeBranches;
         _selectMasters = parsedMasters;
         _orderFormFields = parsedFields;
+        _settingsLoaded = true;
 
         if (_branches.isNotEmpty) {
           final stillExists = _selectedBranchId != null &&
@@ -290,21 +409,16 @@ class _AiCombinerTabState extends State<AiCombinerTab> {
           }
         }
 
-        String syncMaster(String current, String key) {
-          final opts = _selectMasters[key] ?? const <String>[];
-          return opts.contains(current) ? current : '';
-        }
-
-        _frameSection = syncMaster(_frameSection, 'frame_sections');
-        _doorThickness = syncMaster(_doorThickness, 'door_thicknesses');
-        _leafType = syncMaster(_leafType, 'leaf_types');
-        _woodSpecies = syncMaster(_woodSpecies, 'wood_species');
-        _polishShade = syncMaster(_polishShade, 'polish_shades');
-        _priority = syncMaster(_priority, 'priorities');
+        _syncDisabledAndMasterValues();
       });
       _applyInitialDesignIfNeeded();
     } catch (_) {} finally {
-      if (mounted) setState(() => _loadingCatalog = false);
+      if (mounted) {
+        setState(() {
+          _loadingCatalog = false;
+          _settingsLoaded = true;
+        });
+      }
     }
   }
 
@@ -379,6 +493,7 @@ class _AiCombinerTabState extends State<AiCombinerTab> {
       }
       return false;
     });
+    _applyCustomFieldDefaults();
   }
 
   OrderJobDraft _buildCurrentJobDraft() {
@@ -601,6 +716,7 @@ class _AiCombinerTabState extends State<AiCombinerTab> {
       context,
       categories: _categories,
       selectMasters: _selectMasters,
+      orderFormFields: _orderFormFields,
       existingDrafts: existing,
       initialWoodSpecies: _woodSpecies,
       initialFrameSection: _frameSection,
@@ -947,15 +1063,31 @@ class _AiCombinerTabState extends State<AiCombinerTab> {
         'woodwork_category': _category,
         'width_inches': double.tryParse(_widthCtrl.text) ?? 36,
         'height_inches': double.tryParse(_heightCtrl.text) ?? 84,
-        'frame_section': _frameSection.isNotEmpty ? _frameSection : '5 x 3 inch',
-        'door_thickness': _doorThickness.isNotEmpty ? _doorThickness : '1.75 inch (45mm)',
-        'leaf_type': _leafType.isNotEmpty ? _leafType : 'Single Leaf',
-        'wood_species': _woodSpecies.isNotEmpty ? _woodSpecies : 'Burma Teak',
-        'carving_pattern': _carvingCtrl.text.trim(),
-        'polish_shade': _polishShade.isNotEmpty ? _polishShade : 'Natural Teak Matte',
-        'hardware': _hardwareCtrl.text.trim(),
+        'frame_section': OrderFormHelpers.isFieldEnabled(_orderFormFields, 'frame_section')
+            ? (_frameSection.isNotEmpty ? _frameSection : '5 x 3 inch')
+            : '',
+        'door_thickness': OrderFormHelpers.isFieldEnabled(_orderFormFields, 'door_thickness')
+            ? (_doorThickness.isNotEmpty ? _doorThickness : '1.75 inch (45mm)')
+            : '',
+        'leaf_type': OrderFormHelpers.isFieldEnabled(_orderFormFields, 'leaf_type')
+            ? (_leafType.isNotEmpty ? _leafType : 'Single Leaf')
+            : '',
+        'wood_species': OrderFormHelpers.isFieldEnabled(_orderFormFields, 'wood_species')
+            ? (_woodSpecies.isNotEmpty ? _woodSpecies : 'Burma Teak')
+            : '',
+        'carving_pattern': OrderFormHelpers.isFieldEnabled(_orderFormFields, 'carving_pattern')
+            ? _carvingCtrl.text.trim()
+            : '',
+        'polish_shade': OrderFormHelpers.isFieldEnabled(_orderFormFields, 'polish_shade')
+            ? (_polishShade.isNotEmpty ? _polishShade : 'Natural Teak Matte')
+            : '',
+        'hardware': OrderFormHelpers.isFieldEnabled(_orderFormFields, 'hardware')
+            ? _hardwareCtrl.text.trim()
+            : '',
         'quantity': int.tryParse(_qtyCtrl.text) ?? 1,
-        'custom_notes': _notesCtrl.text.trim(),
+        'custom_notes': OrderFormHelpers.isFieldEnabled(_orderFormFields, 'custom_notes')
+            ? _notesCtrl.text.trim()
+            : '',
       });
 
       setState(() {
@@ -1094,13 +1226,19 @@ class _AiCombinerTabState extends State<AiCombinerTab> {
     setState(() => _savingOrder = true);
     try {
       final primary = allJobs.first;
-      final place = _productionPlaceCtrl.text.trim();
+      final place = OrderFormHelpers.isFieldEnabled(_orderFormFields, 'production_place')
+          ? _productionPlaceCtrl.text.trim()
+          : '';
       final jobPayloads = allJobs.map((j) => j.toPayload(_orderFormFields)).toList();
+      final primaryPayload = jobPayloads.first;
       final orderCustomFields = OrderFormHelpers.buildCustomFieldsPayload(
         _orderFormFields,
         _orderCustomValues,
         section: 'order',
       );
+      final priorityValue = OrderFormHelpers.isFieldEnabled(_orderFormFields, 'priority')
+          ? _priority
+          : 'Normal';
 
       final selectedBranch = _selectedBranch();
       final res = await ApiService.instance.post('/orders', {
@@ -1111,19 +1249,19 @@ class _AiCombinerTabState extends State<AiCombinerTab> {
         'customer_name': _custNameCtrl.text.trim(),
         'customer_mobile': _custMobileCtrl.text.trim(),
         'delivery_address': _custAddressCtrl.text.trim(),
-        'woodwork_category': primary.woodworkCategory,
-        'width_inches': double.tryParse(primary.widthInches) ?? 36,
-        'height_inches': double.tryParse(primary.heightInches) ?? 84,
-        'frame_section': primary.frameSection,
-        'door_thickness': primary.doorThickness,
-        'leaf_type': primary.leafType,
-        'wood_species': primary.woodSpecies,
-        'carving_pattern': primary.carvingPattern,
-        'polish_shade': primary.polishShade,
-        'hardware': primary.hardware,
-        'quantity': primary.quantity,
-        'custom_notes': primary.customNotes,
-        'workshop_notes': primary.customNotes,
+        'woodwork_category': primaryPayload['woodwork_category'],
+        'width_inches': primaryPayload['width_inches'],
+        'height_inches': primaryPayload['height_inches'],
+        'frame_section': primaryPayload['frame_section'],
+        'door_thickness': primaryPayload['door_thickness'],
+        'leaf_type': primaryPayload['leaf_type'],
+        'wood_species': primaryPayload['wood_species'],
+        'carving_pattern': primaryPayload['carving_pattern'],
+        'polish_shade': primaryPayload['polish_shade'],
+        'hardware': primaryPayload['hardware'],
+        'quantity': primaryPayload['quantity'],
+        'custom_notes': primaryPayload['custom_notes'],
+        'workshop_notes': primaryPayload['workshop_notes'],
         'reference_design_ids': primary.referenceElements.keys.toList(),
         'reference_elements': primary.referenceElements.entries
             .map((e) => {'design_id': e.key, 'element': e.value})
@@ -1132,7 +1270,7 @@ class _AiCombinerTabState extends State<AiCombinerTab> {
         'assigned_production_user_id': _selectedProductionUserId,
         'production_place': place,
         'expected_delivery_date': DateFormat('yyyy-MM-dd').format(_deliveryDate),
-        'priority': _priority,
+        'priority': priorityValue,
         'is_dispatched': true,
         'custom_fields': orderCustomFields,
         'jobs': jobPayloads,
@@ -1520,7 +1658,22 @@ class _AiCombinerTabState extends State<AiCombinerTab> {
           decoration: InputDecoration(label: _fieldLabel(rawLabel, required: isRequired), hintText: placeholder.isNotEmpty ? placeholder : null),
         );
       case 'production_place':
-        final places = _selectMasters['production_places'] ?? const [];
+        final places = options.isNotEmpty ? options : (_selectMasters['production_places'] ?? const <String>[]);
+        if (fieldType == 'select' && places.isNotEmpty) {
+          final currentPlace = _productionPlaceCtrl.text.trim();
+          final items = {...places, if (currentPlace.isNotEmpty) currentPlace}.toList();
+          return DropdownButtonFormField<String>(
+            key: ValueKey('place_${currentPlace}_${items.length}'),
+            initialValue: currentPlace.isNotEmpty ? currentPlace : null,
+            decoration: InputDecoration(
+              label: _fieldLabel(rawLabel, required: isRequired),
+              prefixIcon: const Icon(Icons.location_city_rounded),
+            ),
+            hint: const Text('Select'),
+            items: items.map((p) => DropdownMenuItem(value: p, child: Text(p))).toList(),
+            onChanged: (v) => setState(() => _productionPlaceCtrl.text = v ?? ''),
+          );
+        }
         return Padding(
           padding: const EdgeInsets.only(bottom: 4),
           child: TextField(
@@ -1563,7 +1716,7 @@ class _AiCombinerTabState extends State<AiCombinerTab> {
       final safeItems = <String>[...options];
       if (currentVal.isNotEmpty && !safeItems.contains(currentVal)) safeItems.add(currentVal);
       return DropdownButtonFormField<String>(
-        key: ValueKey('cf_${section}_${key}_$currentVal'),
+        key: ValueKey('cf_${section}_${key}_${currentVal}_${safeItems.length}'),
         initialValue: currentVal.isNotEmpty ? currentVal : null,
         decoration: InputDecoration(label: _fieldLabel(rawLabel, required: isRequired)),
         hint: const Text('Select'),
@@ -1574,6 +1727,50 @@ class _AiCombinerTabState extends State<AiCombinerTab> {
             valMap[key] = v ?? '';
           });
         },
+      );
+    }
+    if (fieldType == 'date') {
+      final ctrl = _customCtrlFor(section, key);
+      if (ctrl.text != currentVal) {
+        ctrl.text = currentVal;
+      }
+      return TextField(
+        controller: ctrl,
+        readOnly: true,
+        onTap: () async {
+          final existing = DateTime.tryParse(currentVal);
+          final picked = await showDatePicker(
+            context: context,
+            initialDate: existing ?? DateTime.now(),
+            firstDate: DateTime(2020),
+            lastDate: DateTime(2035),
+          );
+          if (picked != null && mounted) {
+            final formatted = DateFormat('yyyy-MM-dd').format(picked);
+            setState(() {
+              if (section == 'job') _markActiveEdited();
+              valMap[key] = formatted;
+              ctrl.text = formatted;
+            });
+          }
+        },
+        decoration: InputDecoration(
+          label: _fieldLabel(rawLabel, required: isRequired),
+          hintText: placeholder.isNotEmpty ? placeholder : 'YYYY-MM-DD',
+          suffixIcon: currentVal.isNotEmpty
+              ? IconButton(
+                  tooltip: 'Clear date',
+                  icon: const Icon(Icons.close_rounded, size: 18),
+                  onPressed: () {
+                    setState(() {
+                      if (section == 'job') _markActiveEdited();
+                      valMap[key] = '';
+                      ctrl.clear();
+                    });
+                  },
+                )
+              : const Icon(Icons.calendar_today_rounded, size: 18),
+        ),
       );
     }
     if (fieldType == 'checkbox') {
@@ -1681,7 +1878,24 @@ class _AiCombinerTabState extends State<AiCombinerTab> {
                             style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
                           ),
                           Text(
-                            '${j.woodSpecies} • ${j.leafType} • ${j.polishShade}',
+                            () {
+                              final baseSummary = OrderFormHelpers.buildJobSpecSummary(
+                                {
+                                  'wood_species': j.woodSpecies,
+                                  'frame_section': j.frameSection,
+                                  'door_thickness': j.doorThickness,
+                                  'leaf_type': j.leafType,
+                                  'polish_shade': j.polishShade,
+                                },
+                                fieldConfigs: _orderFormFields,
+                              );
+                              final customParts = OrderFormHelpers.buildCustomFieldsPayload(
+                                _orderFormFields,
+                                j.customFieldValues,
+                                section: 'job',
+                              ).map((cf) => '${cf['label']}: ${cf['value']}').toList();
+                              return [if (baseSummary.isNotEmpty) baseSummary, ...customParts].join(' • ');
+                            }(),
                             style: const TextStyle(fontSize: 11.5, color: Colors.black54),
                           ),
                         ],
@@ -1746,13 +1960,23 @@ class _AiCombinerTabState extends State<AiCombinerTab> {
     );
   }
 
+  String _previewSubtitle() {
+    return [
+      if (OrderFormHelpers.isFieldEnabled(_orderFormFields, 'wood_species') && _woodSpecies.isNotEmpty) _woodSpecies,
+      if (OrderFormHelpers.isFieldEnabled(_orderFormFields, 'polish_shade') && _polishShade.isNotEmpty) _polishShade,
+      if (OrderFormHelpers.isFieldEnabled(_orderFormFields, 'leaf_type') && _leafType.isNotEmpty) _leafType,
+    ].join(' • ');
+  }
+
   @override
   Widget build(BuildContext context) {
     final filteredCatalog = _filteredCatalog;
 
-    return ListView(
-      padding: const EdgeInsets.all(14),
-      children: [
+    return RefreshIndicator(
+      onRefresh: _loadCatalog,
+      child: ListView(
+        padding: const EdgeInsets.all(14),
+        children: [
         _buildQuickBulkBannerCard(),
         const SizedBox(height: 10),
         // Step 1: Select Woodwork Category & Combine Catalog Designs
@@ -2083,6 +2307,12 @@ class _AiCombinerTabState extends State<AiCombinerTab> {
                         style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: AppTheme.woodDark),
                       ),
                     ),
+                    IconButton(
+                      tooltip: 'Sync Order Form Fields',
+                      onPressed: _refreshMasterSettingsOnly,
+                      icon: const Icon(Icons.sync_rounded, size: 19, color: AppTheme.woodPrimary),
+                      visualDensity: VisualDensity.compact,
+                    ),
                     if (_editingJobIndex != null)
                       TextButton(
                         onPressed: () => setState(() {
@@ -2095,11 +2325,17 @@ class _AiCombinerTabState extends State<AiCombinerTab> {
                   ],
                 ),
                 const SizedBox(height: 12),
-                _buildFieldGrid(
-                  _orderFormFields
-                      .where((f) => f['enabled'] != false && (f['section'] ?? 'job').toString() == 'job')
-                      .toList(),
-                ),
+                if (!_settingsLoaded && _loadingCatalog)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 20),
+                    child: Center(child: CircularProgressIndicator()),
+                  )
+                else
+                  _buildFieldGrid(
+                    _orderFormFields
+                        .where((f) => f['enabled'] != false && (f['section'] ?? 'job').toString() == 'job')
+                        .toList(),
+                  ),
                 const SizedBox(height: 4),
                 Row(
                   children: [
@@ -2170,7 +2406,7 @@ class _AiCombinerTabState extends State<AiCombinerTab> {
                           context,
                           imageUrl: ApiService.instance.mediaUrl(_aiImageUrl),
                           title: 'Final Combined $_category Design',
-                          subtitle: '$_woodSpecies • $_polishShade • $_leafType',
+                          subtitle: _previewSubtitle(),
                           badge: 'FINAL OUTPUT',
                         ),
                         icon: const Icon(Icons.fullscreen_rounded, size: 17),
@@ -2190,7 +2426,7 @@ class _AiCombinerTabState extends State<AiCombinerTab> {
                             context,
                             imageUrl: ApiService.instance.mediaUrl(_aiImageUrl),
                             title: 'Final Combined $_category Design',
-                            subtitle: '$_woodSpecies • $_polishShade • $_leafType',
+                            subtitle: _previewSubtitle(),
                             badge: 'FINAL OUTPUT',
                           ),
                           child: Container(
@@ -2276,7 +2512,7 @@ class _AiCombinerTabState extends State<AiCombinerTab> {
                             context,
                             imageUrl: ApiService.instance.mediaUrl(_aiGuideImageUrl),
                             title: 'AI Combined $_category — Selected Elements Breakdown',
-                            subtitle: '$_woodSpecies • $_polishShade • $_leafType',
+                            subtitle: _previewSubtitle(),
                             badge: 'HD PICTORIAL GUIDE',
                           ),
                           icon: const Icon(Icons.account_tree_rounded, size: 16),
@@ -2300,7 +2536,7 @@ class _AiCombinerTabState extends State<AiCombinerTab> {
                             : _aiImageUrl,
                       ),
                       title: 'AI Combined $_category — Selected Elements Breakdown',
-                      subtitle: '$_woodSpecies • $_polishShade • $_leafType',
+                      subtitle: _previewSubtitle(),
                       badge: 'HD PICTORIAL GUIDE',
                     ),
                   ),
@@ -2564,10 +2800,10 @@ class _AiCombinerTabState extends State<AiCombinerTab> {
                 ),
                 const SizedBox(height: 14),
 
-                // Built-in Paper Order No, Grill Model & Order Notes (if not already configured as Admin custom fields)
+                // Built-in Paper Order No, Grill Model & Order Notes (if not already configured in Admin Master Settings)
                 Builder(builder: (context) {
                   final configuredOrderKeys = _orderFormFields
-                      .where((f) => f['enabled'] != false && (f['section'] ?? 'job').toString() == 'order')
+                      .where((f) => (f['section'] ?? 'job').toString() == 'order')
                       .map((f) => (f['field_key'] ?? '').toString())
                       .toSet();
                   final showPaperNo = !configuredOrderKeys.contains('paper_order_no');
@@ -2726,6 +2962,7 @@ class _AiCombinerTabState extends State<AiCombinerTab> {
           ),
         ),
       ],
+      ),
     );
   }
 }

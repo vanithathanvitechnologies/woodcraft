@@ -198,13 +198,14 @@ class OrderFormHelpers {
     if (raw is Map) {
       raw.forEach((key, value) {
         if (value is List) {
+          final k = key.toString();
           final clean = value
               .map((e) => e.toString().trim())
               .where((s) => s.isNotEmpty)
               .toSet()
               .toList();
-          if (clean.isNotEmpty) {
-            result[key.toString()] = clean;
+          if (clean.isNotEmpty || k == 'production_places') {
+            result[k] = clean;
           }
         }
       });
@@ -218,11 +219,19 @@ class OrderFormHelpers {
     for (final item in source) {
       if (item is Map) {
         final m = Map<String, dynamic>.from(item);
-        if ((m['field_key'] ?? '').toString().trim().isNotEmpty) {
+        final fieldKey = (m['field_key'] ?? '').toString().trim();
+        if (fieldKey.isNotEmpty) {
+          m['field_key'] = fieldKey;
+          final rawLabel = (m['label'] ?? '').toString().trim();
+          m['label'] = rawLabel.isNotEmpty ? rawLabel : fieldKey;
+          m['field_type'] = (m['field_type'] ?? 'text').toString().trim().toLowerCase();
           m['required'] = _asBool(m['required'] ?? m['is_required']);
           m['enabled'] = _asBool(m['enabled'] ?? m['is_active'], fallback: true);
-          m['section'] = (m['section'] ?? m['scope'] ?? 'job').toString();
-          m['select_key'] = (m['select_key'] ?? m['options_key'] ?? '').toString();
+          m['show_in_workshop'] = _asBool(m['show_in_workshop'], fallback: true);
+          m['section'] = (m['section'] ?? m['scope'] ?? 'job').toString().trim().toLowerCase();
+          m['select_key'] = (m['select_key'] ?? m['options_key'] ?? '').toString().trim();
+          m['default_value'] = (m['default_value'] ?? '').toString().trim();
+          m['placeholder'] = (m['placeholder'] ?? '').toString().trim();
           m['display_order'] = m['display_order'] ?? m['sort_order'] ?? 999;
           m['is_custom'] = _asBool(
             m['is_custom'],
@@ -243,6 +252,80 @@ class OrderFormHelpers {
     return list;
   }
 
+  static Map<String, dynamic>? findField(
+    List<Map<String, dynamic>> fields,
+    String fieldKey,
+  ) {
+    for (final f in fields) {
+      if ((f['field_key'] ?? '').toString() == fieldKey) {
+        return f;
+      }
+    }
+    return null;
+  }
+
+  static bool isFieldEnabled(
+    List<Map<String, dynamic>> fields,
+    String fieldKey,
+  ) {
+    final f = findField(fields, fieldKey);
+    if (f == null) return true;
+    return f['enabled'] != false;
+  }
+
+  static bool isFieldVisibleInWorkshop(
+    List<Map<String, dynamic>> fields,
+    String fieldKey,
+  ) {
+    final f = findField(fields, fieldKey);
+    if (f == null) return true;
+    return f['enabled'] != false && f['show_in_workshop'] != false;
+  }
+
+  static String fieldLabel(
+    List<Map<String, dynamic>> fields,
+    String fieldKey,
+    String fallback,
+  ) {
+    final f = findField(fields, fieldKey);
+    final lbl = (f?['label'] ?? '').toString().trim();
+    return lbl.isNotEmpty ? lbl : fallback;
+  }
+
+  static List<Map<String, dynamic>> enabledFieldsForSection(
+    List<Map<String, dynamic>> fields,
+    String section,
+  ) {
+    return fields
+        .where((f) => f['enabled'] != false && (f['section'] ?? 'job').toString() == section)
+        .toList();
+  }
+
+  static String buildJobSpecSummary(
+    Map<String, dynamic> job, {
+    List<Map<String, dynamic>> fieldConfigs = const [],
+    bool workshopOnly = false,
+  }) {
+    bool allowed(String key) => workshopOnly
+        ? isFieldVisibleInWorkshop(fieldConfigs, key)
+        : isFieldEnabled(fieldConfigs, key);
+
+    final parts = <String>[];
+    void addPart(String key, dynamic rawVal, {String prefix = ''}) {
+      if (!allowed(key)) return;
+      final v = (rawVal ?? '').toString().trim();
+      if (v.isEmpty || v == '-' || v == 'null') return;
+      parts.add(prefix.isNotEmpty ? '$prefix$v' : v);
+    }
+
+    addPart('wood_species', job['wood_species']);
+    addPart('frame_section', job['frame_section']);
+    addPart('door_thickness', job['door_thickness']);
+    addPart('leaf_type', job['leaf_type']);
+    addPart('polish_shade', job['polish_shade']);
+    return parts.join(' • ');
+  }
+
   static bool _asBool(dynamic value, {bool fallback = false}) {
     if (value is bool) return value;
     if (value is num) return value != 0;
@@ -257,7 +340,7 @@ class OrderFormHelpers {
   ) {
     final key = (field['field_key'] ?? '').toString();
     final selectKey = (field['select_key'] ?? '').toString().trim();
-    if (key == 'woodwork_category' || selectKey == 'woodwork_categories') {
+    if (key == 'woodwork_category' || selectKey == 'woodwork_categories' || selectKey == 'categories') {
       return categories.isNotEmpty ? categories : List<String>.from(AppConstants.woodworkCategories);
     }
     final rawInline = field['options'];
@@ -266,9 +349,6 @@ class OrderFormHelpers {
     }
     if (selectKey.isNotEmpty && selectMasters.containsKey(selectKey)) {
       return selectMasters[selectKey]!;
-    }
-    if (selectKey == 'production_places' && selectMasters.containsKey('production_places')) {
-      return selectMasters['production_places']!;
     }
     return const [];
   }
@@ -352,12 +432,12 @@ class OrderFormHelpers {
         'woodwork_category': order['woodwork_category'] ?? 'Door',
         'width_inches': order['width_inches'] ?? 36,
         'height_inches': order['height_inches'] ?? 84,
-        'frame_section': order['frame_section'] ?? '5" x 3"',
-        'door_thickness': order['door_thickness'] ?? '35mm',
-        'leaf_type': order['leaf_type'] ?? 'Single Leaf',
-        'wood_species': order['wood_species'] ?? 'Teak Wood',
+        'frame_section': order['frame_section'] ?? '',
+        'door_thickness': order['door_thickness'] ?? '',
+        'leaf_type': order['leaf_type'] ?? '',
+        'wood_species': order['wood_species'] ?? '',
         'carving_pattern': order['carving_pattern'] ?? '',
-        'polish_shade': order['polish_shade'] ?? 'Natural Glossy',
+        'polish_shade': order['polish_shade'] ?? '',
         'hardware': order['hardware'] ?? '',
         'quantity': order['quantity'] ?? 1,
         'custom_notes': order['custom_notes'] ?? '',
@@ -433,20 +513,21 @@ class OrderJobDraft {
     final refEls = referenceElements.entries
         .map((e) => {'design_id': e.key, 'element': e.value})
         .toList();
+    bool enabled(String key) => OrderFormHelpers.isFieldEnabled(fieldConfigs, key);
     return {
-      'woodwork_category': woodworkCategory,
-      'width_inches': double.tryParse(widthInches) ?? 36,
-      'height_inches': double.tryParse(heightInches) ?? 84,
-      'frame_section': frameSection,
-      'door_thickness': doorThickness,
-      'leaf_type': leafType,
-      'wood_species': woodSpecies,
-      'polish_shade': polishShade,
-      'carving_pattern': carvingPattern,
-      'hardware': hardware,
-      'quantity': quantity < 1 ? 1 : quantity,
-      'custom_notes': customNotes,
-      'workshop_notes': customNotes,
+      'woodwork_category': enabled('woodwork_category') ? woodworkCategory : '',
+      'width_inches': enabled('width_inches') ? (double.tryParse(widthInches) ?? 36) : 0,
+      'height_inches': enabled('height_inches') ? (double.tryParse(heightInches) ?? 84) : 0,
+      'frame_section': enabled('frame_section') ? frameSection : '',
+      'door_thickness': enabled('door_thickness') ? doorThickness : '',
+      'leaf_type': enabled('leaf_type') ? leafType : '',
+      'wood_species': enabled('wood_species') ? woodSpecies : '',
+      'polish_shade': enabled('polish_shade') ? polishShade : '',
+      'carving_pattern': enabled('carving_pattern') ? carvingPattern : '',
+      'hardware': enabled('hardware') ? hardware : '',
+      'quantity': enabled('quantity') ? (quantity < 1 ? 1 : quantity) : 1,
+      'custom_notes': enabled('custom_notes') ? customNotes : '',
+      'workshop_notes': enabled('custom_notes') ? customNotes : '',
       'reference_design_ids': referenceElements.keys.toList(),
       'reference_elements': refEls,
       'ai_output_image_url': aiOutputImageUrl ?? '',

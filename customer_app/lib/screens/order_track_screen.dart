@@ -467,39 +467,88 @@ class _OrderTrackScreenState extends State<OrderTrackScreen> {
                       ],
                       const SizedBox(height: 12),
                       if (jobsList.length <= 1) ...[
-                        LayoutBuilder(
-                          builder: (ctx, constraints) {
-                            final cols = constraints.maxWidth > 720 ? 4 : 2;
-                            return GridView(
-                              shrinkWrap: true,
-                              physics: const NeverScrollableScrollPhysics(),
-                              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                                crossAxisCount: cols,
-                                mainAxisExtent: 80,
-                                crossAxisSpacing: 10,
-                                mainAxisSpacing: 10,
-                              ),
-                              children: [
+                        Builder(
+                          builder: (ctx) {
+                            bool hasVal(dynamic v) {
+                              final s = (v ?? '').toString().trim();
+                              return s.isNotEmpty && s != 'null' && s != '-';
+                            }
+
+                            final tiles = <Widget>[
+                              if (hasVal(o['woodwork_category']))
                                 _specTile(Icons.door_front_door_rounded, 'Category', '${o['woodwork_category']}'),
-                                _specTile(Icons.straighten_rounded, 'Dimensions', '${o['width_inches']}" × ${o['height_inches']}"'),
+                              _specTile(Icons.straighten_rounded, 'Dimensions', '${o['width_inches']}" × ${o['height_inches']}"'),
+                              if (hasVal(o['wood_species']))
                                 _specTile(Icons.forest_rounded, 'Wood Species', '${o['wood_species']}'),
+                              if (hasVal(o['polish_shade']))
                                 _specTile(Icons.palette_rounded, 'Polish Shade', '${o['polish_shade']}'),
+                              if (hasVal(o['frame_section']))
                                 _specTile(Icons.crop_square_rounded, 'Frame Section', '${o['frame_section']}'),
+                              if (hasVal(o['door_thickness']))
                                 _specTile(Icons.layers_rounded, 'Thickness', '${o['door_thickness']}'),
+                              if (hasVal(o['leaf_type']))
                                 _specTile(Icons.view_column_rounded, 'Leaf Type', '${o['leaf_type']}'),
-                                _specTile(Icons.inventory_2_rounded, 'Quantity', '${o['quantity']} Unit(s)'),
-                              ],
+                              _specTile(Icons.inventory_2_rounded, 'Quantity', '${o['quantity']} Unit(s)'),
+                            ];
+
+                            return LayoutBuilder(
+                              builder: (ctx, constraints) {
+                                final cols = constraints.maxWidth > 720 ? 4 : 2;
+                                return GridView(
+                                  shrinkWrap: true,
+                                  physics: const NeverScrollableScrollPhysics(),
+                                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                                    crossAxisCount: cols,
+                                    mainAxisExtent: 80,
+                                    crossAxisSpacing: 10,
+                                    mainAxisSpacing: 10,
+                                  ),
+                                  children: tiles,
+                                );
+                              },
                             );
                           },
                         ),
-                        const SizedBox(height: 10),
-                        _specTile(Icons.auto_awesome_rounded, 'Carving Pattern', '${o['carving_pattern'] ?? '-'}'),
-                        const SizedBox(height: 8),
-                        _specTile(Icons.vpn_key_rounded, 'Hardware & Locks', '${o['hardware'] ?? '-'}'),
+                        if ((o['carving_pattern'] ?? '').toString().trim().isNotEmpty) ...[
+                          const SizedBox(height: 10),
+                          _specTile(Icons.auto_awesome_rounded, 'Carving Pattern', '${o['carving_pattern']}'),
+                        ],
+                        if ((o['hardware'] ?? '').toString().trim().isNotEmpty) ...[
+                          const SizedBox(height: 8),
+                          _specTile(Icons.vpn_key_rounded, 'Hardware & Locks', '${o['hardware']}'),
+                        ],
+                        if (jobsList.isNotEmpty && jobsList.first['custom_fields'] is List)
+                          ...(jobsList.first['custom_fields'] as List).whereType<Map>().map((cf) {
+                            final lbl = (cf['label'] ?? cf['field_key'] ?? '').toString().trim();
+                            final val = (cf['value'] ?? '').toString().trim();
+                            if (lbl.isEmpty || val.isEmpty) return const SizedBox.shrink();
+                            return Padding(
+                              padding: const EdgeInsets.only(top: 8),
+                              child: _specTile(Icons.tune_rounded, lbl, val),
+                            );
+                          }),
                       ] else ...[
                         ...jobsList.asMap().entries.map((entry) {
                           final idx = entry.key + 1;
                           final j = entry.value;
+                          final specLine = [
+                            j['wood_species'],
+                            j['frame_section'],
+                            j['door_thickness'],
+                            j['leaf_type'],
+                            j['polish_shade'],
+                          ]
+                              .map((e) => (e ?? '').toString().trim())
+                              .where((s) => s.isNotEmpty && s != 'null' && s != '-')
+                              .join(' • ');
+                          final jCustom = (j['custom_fields'] is List)
+                              ? (j['custom_fields'] as List)
+                                  .whereType<Map>()
+                                  .where((cf) =>
+                                      (cf['label'] ?? cf['field_key'] ?? '').toString().trim().isNotEmpty &&
+                                      (cf['value'] ?? '').toString().trim().isNotEmpty)
+                                  .toList()
+                              : const <Map>[];
                           return Container(
                             width: double.infinity,
                             margin: const EdgeInsets.only(bottom: 10),
@@ -516,15 +565,23 @@ class _OrderTrackScreenState extends State<OrderTrackScreen> {
                                   'Job #$idx • ${j['woodwork_category']} (${j['width_inches']}" × ${j['height_inches']}") • Qty ${j['quantity'] ?? 1}',
                                   style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5, color: _woodDark),
                                 ),
-                                const SizedBox(height: 4),
-                                Text(
-                                  '${j['wood_species']} • ${j['frame_section']} • ${j['door_thickness']} • ${j['leaf_type']} • ${j['polish_shade']}',
-                                  style: const TextStyle(fontSize: 12, color: Colors.black54),
-                                ),
+                                if (specLine.isNotEmpty) ...[
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    specLine,
+                                    style: const TextStyle(fontSize: 12, color: Colors.black54),
+                                  ),
+                                ],
                                 if ((j['carving_pattern'] ?? '').toString().trim().isNotEmpty)
                                   Padding(
                                     padding: const EdgeInsets.only(top: 4),
                                     child: Text('Carving: ${j['carving_pattern']}', style: const TextStyle(fontSize: 12)),
+                                  ),
+                                for (final cf in jCustom)
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: 3),
+                                    child: Text('${cf['label'] ?? cf['field_key']}: ${cf['value']}',
+                                        style: const TextStyle(fontSize: 12)),
                                   ),
                               ],
                             ),

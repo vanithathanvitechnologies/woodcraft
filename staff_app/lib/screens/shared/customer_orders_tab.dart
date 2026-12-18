@@ -19,12 +19,17 @@ class _CustomerOrdersTabState extends State<CustomerOrdersTab> {
   final _searchCtrl = TextEditingController();
   late String _statusFilter;
   List<Map<String, dynamic>> _allOrders = [];
+  List<Map<String, dynamic>> _orderFormFields = [];
   bool _loading = true;
 
   @override
   void initState() {
     super.initState();
     _statusFilter = widget.initialFilter;
+    final cached = ApiService.instance.cachedMasterSettings;
+    if (cached != null && cached['order_form_fields'] is List) {
+      _orderFormFields = OrderFormHelpers.parseOrderFormFields(cached['order_form_fields']);
+    }
     _load();
   }
 
@@ -71,11 +76,22 @@ class _CustomerOrdersTabState extends State<CustomerOrdersTab> {
       final q = _searchCtrl.text.trim();
       final qs = q.isNotEmpty ? '?search=${Uri.encodeQueryComponent(q)}' : '';
 
-      final res = await ApiService.instance.get('/orders$qs');
+      final results = await Future.wait([
+        ApiService.instance.get('/orders$qs'),
+        ApiService.instance.getMasterSettings().catchError((_) => <String, dynamic>{}),
+      ]);
+      final res = results[0];
+      final settingsRes = results[1];
       if (!mounted) return;
       final raw = (res['orders'] as List?) ?? [];
+      final settings = (settingsRes['settings'] is Map)
+          ? Map<String, dynamic>.from(settingsRes['settings'] as Map)
+          : <String, dynamic>{};
       setState(() {
         _allOrders = raw.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+        if (settings['order_form_fields'] is List) {
+          _orderFormFields = OrderFormHelpers.parseOrderFormFields(settings['order_form_fields']);
+        }
       });
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
@@ -281,14 +297,29 @@ class _CustomerOrdersTabState extends State<CustomerOrdersTab> {
                             ],
                           ),
                           const SizedBox(height: 2),
-                          Text(
-                            '${j['wood_species']} • Frame ${j['frame_section']} • ${j['door_thickness']} • ${j['leaf_type']} • ${j['polish_shade']}',
-                            style: const TextStyle(fontSize: 11.5, color: AppTheme.textMuted),
-                          ),
-                          if ((j['carving_pattern'] ?? '').toString().trim().isNotEmpty)
-                            Text('Carving: ${j['carving_pattern']}', style: const TextStyle(fontSize: 11.5)),
-                          if ((j['hardware'] ?? '').toString().trim().isNotEmpty)
-                            Text('Hardware: ${j['hardware']}', style: const TextStyle(fontSize: 11.5)),
+                          Builder(builder: (_) {
+                            final specLine = OrderFormHelpers.buildJobSpecSummary(
+                              j,
+                              fieldConfigs: _orderFormFields,
+                            );
+                            if (specLine.isEmpty) return const SizedBox.shrink();
+                            return Text(
+                              specLine,
+                              style: const TextStyle(fontSize: 11.5, color: AppTheme.textMuted),
+                            );
+                          }),
+                          if (OrderFormHelpers.isFieldEnabled(_orderFormFields, 'carving_pattern') &&
+                              (j['carving_pattern'] ?? '').toString().trim().isNotEmpty)
+                            Text(
+                              '${OrderFormHelpers.fieldLabel(_orderFormFields, 'carving_pattern', 'Carving')}: ${j['carving_pattern']}',
+                              style: const TextStyle(fontSize: 11.5),
+                            ),
+                          if (OrderFormHelpers.isFieldEnabled(_orderFormFields, 'hardware') &&
+                              (j['hardware'] ?? '').toString().trim().isNotEmpty)
+                            Text(
+                              '${OrderFormHelpers.fieldLabel(_orderFormFields, 'hardware', 'Hardware')}: ${j['hardware']}',
+                              style: const TextStyle(fontSize: 11.5),
+                            ),
                           if (jCustom.isNotEmpty)
                             Padding(
                               padding: const EdgeInsets.only(top: 4),

@@ -1201,26 +1201,44 @@ function handleOrdersRoutes(string $method, array $segments): void {
                 $jobId = sprintf('%s-%s-%04d', $orderPrefix, $year, $nextNum);
             }
 
-            // Normalize Jobs array (multi-job order OR single-job fallback)
+            // Normalize Jobs array (multi-job order OR single-job fallback) while honoring Admin Master Settings
+            $masterSettings = getMasterSettingsPhp($pdo, false, false);
+            $activeFieldMap = [];
+            foreach (($masterSettings['order_form_fields'] ?? []) as $mf) {
+                if (is_array($mf) && !empty($mf['field_key'])) {
+                    $activeFieldMap[(string)$mf['field_key']] = !empty($mf['is_active']);
+                }
+            }
+            $isFieldActive = fn(string $key): bool => !array_key_exists($key, $activeFieldMap) || $activeFieldMap[$key];
+            $pickJobField = function (array $jobArr, string $key, string $fallback = '') use ($isFieldActive): string {
+                if (!$isFieldActive($key)) {
+                    return '';
+                }
+                if (array_key_exists($key, $jobArr)) {
+                    return trim((string)($jobArr[$key] ?? ''));
+                }
+                return $fallback;
+            };
+
             $rawJobs = is_array($body['jobs'] ?? null) && count($body['jobs']) > 0 ? $body['jobs'] : [$body];
             $normalizedJobs = [];
             foreach ($rawJobs as $idx => $j) {
                 if (!is_array($j)) continue;
-                $jNotes = trim((string)($j['custom_notes'] ?? ''));
-                $jWNotes = trim((string)($j['workshop_notes'] ?? $jNotes));
+                $jNotes = $isFieldActive('custom_notes') ? trim((string)($j['custom_notes'] ?? '')) : '';
+                $jWNotes = $isFieldActive('custom_notes') ? trim((string)($j['workshop_notes'] ?? $jNotes)) : '';
                 $jCustomFields = sanitizeCustomFieldEntriesPhp($j['custom_fields'] ?? [], false);
                 $normalizedJobs[] = [
                     'job_index' => count($normalizedJobs) + 1,
                     'woodwork_category' => trim((string)($j['woodwork_category'] ?? 'Door')) ?: 'Door',
                     'width_inches' => (float)($j['width_inches'] ?? 36),
                     'height_inches' => (float)($j['height_inches'] ?? 84),
-                    'frame_section' => trim((string)($j['frame_section'] ?? '5 x 3 inch')) ?: '5 x 3 inch',
-                    'door_thickness' => trim((string)($j['door_thickness'] ?? '1.75 inch (45mm)')) ?: '1.75 inch (45mm)',
-                    'leaf_type' => trim((string)($j['leaf_type'] ?? 'Single Leaf')) ?: 'Single Leaf',
-                    'wood_species' => trim((string)($j['wood_species'] ?? 'Burma Teak')) ?: 'Burma Teak',
-                    'carving_pattern' => trim((string)($j['carving_pattern'] ?? '')),
-                    'polish_shade' => trim((string)($j['polish_shade'] ?? 'Natural Teak Matte')) ?: 'Natural Teak Matte',
-                    'hardware' => trim((string)($j['hardware'] ?? '')),
+                    'frame_section' => $pickJobField($j, 'frame_section', '5 x 3 inch'),
+                    'door_thickness' => $pickJobField($j, 'door_thickness', '1.75 inch (45mm)'),
+                    'leaf_type' => $pickJobField($j, 'leaf_type', 'Single Leaf'),
+                    'wood_species' => $pickJobField($j, 'wood_species', 'Burma Teak'),
+                    'carving_pattern' => $pickJobField($j, 'carving_pattern', ''),
+                    'polish_shade' => $pickJobField($j, 'polish_shade', 'Natural Teak Matte'),
+                    'hardware' => $pickJobField($j, 'hardware', ''),
                     'quantity' => max(1, (int)($j['quantity'] ?? 1)),
                     'custom_notes' => $jNotes,
                     'workshop_notes' => $jWNotes,
