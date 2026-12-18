@@ -69,7 +69,10 @@ void main() {
 
     // Chapter 2: Order Detail, Red Alert, Process Dates & PDF Print
     mark('2. Order Detail Sheet, Red Alert & PDF Print');
-    final orderCard = find.textContaining('#SUW-');
+    var orderCard = find.textContaining('#SUW-');
+    if (orderCard.evaluate().isEmpty) {
+      orderCard = find.textContaining('Steps ');
+    }
     if (orderCard.evaluate().isNotEmpty) {
       await tester.tap(orderCard.first);
       await hold(tester, 3.2);
@@ -102,7 +105,10 @@ void main() {
 
     // Chapter 5: Live Production Status Sheet
     mark('5. Live Production Status & Workshop Photos Sheet');
-    final trackCard = find.textContaining('SUW-');
+    var trackCard = find.textContaining('SUW-');
+    if (trackCard.evaluate().isEmpty) {
+      trackCard = find.textContaining('Process ');
+    }
     if (trackCard.evaluate().isNotEmpty) {
       await tester.tap(trackCard.first);
       await hold(tester, 3.2);
@@ -114,7 +120,10 @@ void main() {
     mark('6. Reports & History — 4-Metric Strip & Order Table Excel');
     await tester.tap(find.text('Reports').last);
     await hold(tester, 3.8);
-    final woodRow = find.text('Burma Teak');
+    var woodRow = find.text('Burma Teak');
+    if (woodRow.evaluate().isEmpty) {
+      woodRow = find.text('Nilambur Teak');
+    }
     if (woodRow.evaluate().isNotEmpty) {
       await tester.tap(woodRow.first);
       await hold(tester, 2.5);

@@ -1,31 +1,31 @@
 1
-00:00:00,000 --> 00:00:05,100
+00:00:00,000 --> 00:00:05,000
 1. Owner Dashboard (Bright White UI) — 4-Col KPI Strip & Pending Order Card
 
 2
-00:00:05,100 --> 00:00:20,800
+00:00:05,000 --> 00:00:14,000
 2. Order Detail Sheet, Multi-Job Specs, 9 PM Red Alert & PDF Print
 
 3
-00:00:20,800 --> 00:00:30,000
+00:00:14,000 --> 00:00:22,000
 3. Orders & Search — Live Filter Counts & 2×2 Metadata Grid
 
 4
-00:00:30,000 --> 00:00:34,100
+00:00:22,000 --> 00:00:25,000
 4. Live Production Tracking — Counts, Door Preview & Blue Progress Bar
 
 5
-00:00:34,100 --> 00:00:39,700
+00:00:25,000 --> 00:00:31,000
 5. Live Production Status & Workshop Progress Photos Sheet
 
 6
-00:00:39,700 --> 00:00:52,400
+00:00:31,000 --> 00:00:43,000
 6. Reports & History — 4-Metric Strip, Wood Drill-Down & Order Table Excel
 
 7
-00:00:52,400 --> 00:01:00,000
+00:00:43,000 --> 00:00:50,000
 7. Role Management — Soft Role Badges & Royal-Blue + Add Staff
 
 8
-00:01:00,000 --> 00:01:12,000
+00:00:50,000 --> 00:00:56,100
 8. Alerts & Firebase Push Notifications (9 PM Red Alert & Delivery Alerts)
