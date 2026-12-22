@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -58,45 +59,61 @@ class CustomerApiService {
   }
 
   Map<String, dynamic> _parse(http.Response res) {
-    final data = res.body.isNotEmpty ? jsonDecode(res.body) : {};
-    if (res.statusCode >= 200 && res.statusCode < 300 && data['success'] != false) {
-      return Map<String, dynamic>.from(data as Map);
+    dynamic data = {};
+    if (res.body.isNotEmpty) {
+      try {
+        data = jsonDecode(res.body);
+      } catch (_) {
+        throw Exception('Unexpected server response (${res.statusCode})');
+      }
     }
-    throw Exception(data['message'] ?? 'Request failed (${res.statusCode})');
+    if (res.statusCode >= 200 && res.statusCode < 300 && data is Map && data['success'] != false) {
+      return Map<String, dynamic>.from(data);
+    }
+    final msg = data is Map ? data['message'] : null;
+    throw Exception(msg ?? 'Request failed (${res.statusCode})');
   }
 
   Future<Map<String, dynamic>> requestOtp(String mobile) async {
-    final res = await http.post(
-      Uri.parse('$apiBase/auth/customer/request-otp'),
-      headers: _headers(),
-      body: jsonEncode({'mobile': mobile.trim()}),
-    );
+    final res = await http
+        .post(
+          Uri.parse('$apiBase/auth/customer/request-otp'),
+          headers: _headers(),
+          body: jsonEncode({'mobile': mobile.trim()}),
+        )
+        .timeout(const Duration(seconds: 20));
     return _parse(res);
   }
 
   Future<Map<String, dynamic>> verifyOtp(String mobile, String otp) async {
-    final res = await http.post(
-      Uri.parse('$apiBase/auth/customer/verify-otp'),
-      headers: _headers(),
-      body: jsonEncode({'mobile': mobile.trim(), 'otp': otp.trim()}),
-    );
+    final res = await http
+        .post(
+          Uri.parse('$apiBase/auth/customer/verify-otp'),
+          headers: _headers(),
+          body: jsonEncode({'mobile': mobile.trim(), 'otp': otp.trim()}),
+        )
+        .timeout(const Duration(seconds: 20));
     final data = _parse(res);
     _token = data['token'] as String;
     _customer = Map<String, dynamic>.from(data['customer'] as Map);
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_tokenKey, _token!);
     await prefs.setString(_customerKey, jsonEncode(_customer));
-    await CustomerFirebasePushService.instance.syncTokenWithServer();
+    unawaited(CustomerFirebasePushService.instance.syncTokenWithServer());
     return _customer!;
   }
 
   Future<Map<String, dynamic>> getDashboard() async {
-    final res = await http.get(Uri.parse('$apiBase/customer/dashboard'), headers: _headers());
+    final res = await http
+        .get(Uri.parse('$apiBase/customer/dashboard'), headers: _headers())
+        .timeout(const Duration(seconds: 20));
     return _parse(res);
   }
 
   Future<Map<String, dynamic>> getOrderDetail(int orderId) async {
-    final res = await http.get(Uri.parse('$apiBase/customer/orders/$orderId'), headers: _headers());
+    final res = await http
+        .get(Uri.parse('$apiBase/customer/orders/$orderId'), headers: _headers())
+        .timeout(const Duration(seconds: 20));
     return _parse(res);
   }
 

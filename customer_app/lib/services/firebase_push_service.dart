@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
@@ -57,7 +58,7 @@ class CustomerFirebasePushService {
 
     try {
       if (Firebase.apps.isEmpty) {
-        await Firebase.initializeApp();
+        await Firebase.initializeApp().timeout(const Duration(seconds: 5));
       }
       _firebaseReady = true;
     } catch (e) {
@@ -68,30 +69,43 @@ class CustomerFirebasePushService {
 
     try {
       FirebaseMessaging.onBackgroundMessage(customerFirebaseBackgroundHandler);
+    } catch (e) {
+      debugPrint('[FCM Customer] Background handler registration warning: $e');
+    }
+
+    unawaited(_configureMessaging());
+  }
+
+  Future<void> _configureMessaging() async {
+    try {
       await _initLocalNotifications();
 
       final messaging = FirebaseMessaging.instance;
-      await messaging.requestPermission(alert: true, badge: true, sound: true);
+      FirebaseMessaging.onMessage.listen(_handleForegroundMessage);
+      FirebaseMessaging.onMessageOpenedApp.listen((msg) => _handleNotificationTapData(msg.data));
+
+      messaging.onTokenRefresh.listen((newToken) {
+        _currentToken = newToken;
+        registerTokenWithServer(newToken);
+      });
+
       await messaging.setForegroundNotificationPresentationOptions(
         alert: true,
         badge: true,
         sound: true,
       );
 
-      FirebaseMessaging.onMessage.listen(_handleForegroundMessage);
-      FirebaseMessaging.onMessageOpenedApp.listen((msg) => _handleNotificationTapData(msg.data));
-
-      final initialMsg = await messaging.getInitialMessage();
+      final initialMsg = await messaging
+          .getInitialMessage()
+          .timeout(const Duration(seconds: 5), onTimeout: () => null);
       if (initialMsg != null) {
         Future.delayed(const Duration(milliseconds: 900), () {
           _handleNotificationTapData(initialMsg.data);
         });
       }
 
-      messaging.onTokenRefresh.listen((newToken) {
-        _currentToken = newToken;
-        registerTokenWithServer(newToken);
-      });
+      await Future.delayed(const Duration(milliseconds: 600));
+      await messaging.requestPermission(alert: true, badge: true, sound: true);
     } catch (e) {
       debugPrint('[FCM Customer] Init warning: $e');
     }
@@ -138,7 +152,9 @@ class CustomerFirebasePushService {
   Future<void> syncTokenWithServer() async {
     if (!_firebaseReady || CustomerApiService.instance.token == null) return;
     try {
-      final token = await FirebaseMessaging.instance.getToken();
+      final token = await FirebaseMessaging.instance
+          .getToken()
+          .timeout(const Duration(seconds: 6), onTimeout: () => null);
       if (token != null && token.isNotEmpty) {
         _currentToken = token;
         await registerTokenWithServer(token);
@@ -160,9 +176,14 @@ class CustomerFirebasePushService {
   Future<void> unregisterTokenFromServer() async {
     if (!_firebaseReady || CustomerApiService.instance.token == null) return;
     try {
-      final token = _currentToken ?? await FirebaseMessaging.instance.getToken();
+      final token = _currentToken ??
+          await FirebaseMessaging.instance
+              .getToken()
+              .timeout(const Duration(seconds: 4), onTimeout: () => null);
       if (token != null && token.isNotEmpty) {
-        await CustomerApiService.instance.unregisterFcmToken(token);
+        await CustomerApiService.instance
+            .unregisterFcmToken(token)
+            .timeout(const Duration(seconds: 4));
       }
     } catch (_) {}
   }

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
@@ -73,7 +74,7 @@ class FirebasePushService {
 
     try {
       if (Firebase.apps.isEmpty) {
-        await Firebase.initializeApp();
+        await Firebase.initializeApp().timeout(const Duration(seconds: 5));
       }
       _firebaseReady = true;
     } catch (e) {
@@ -84,15 +85,30 @@ class FirebasePushService {
 
     try {
       FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
+    } catch (e) {
+      debugPrint('[FCM Staff] Background handler registration warning: $e');
+    }
+
+    // Run local notification channel creation, permission prompt, and listeners
+    // asynchronously after Firebase core init so runApp() is never blocked on
+    // cold start (especially Android 13+ POST_NOTIFICATIONS runtime dialog).
+    unawaited(_configureMessaging());
+  }
+
+  Future<void> _configureMessaging() async {
+    try {
       await _initLocalNotifications();
 
       final messaging = FirebaseMessaging.instance;
-      await messaging.requestPermission(
-        alert: true,
-        badge: true,
-        sound: true,
-        provisional: false,
-      );
+      FirebaseMessaging.onMessage.listen(_handleForegroundMessage);
+      FirebaseMessaging.onMessageOpenedApp.listen((msg) {
+        _handleNotificationTapData(msg.data);
+      });
+
+      messaging.onTokenRefresh.listen((newToken) {
+        _currentToken = newToken;
+        registerTokenWithServer(newToken);
+      });
 
       await messaging.setForegroundNotificationPresentationOptions(
         alert: true,
@@ -100,22 +116,24 @@ class FirebasePushService {
         sound: true,
       );
 
-      FirebaseMessaging.onMessage.listen(_handleForegroundMessage);
-      FirebaseMessaging.onMessageOpenedApp.listen((msg) {
-        _handleNotificationTapData(msg.data);
-      });
-
-      final initialMessage = await messaging.getInitialMessage();
+      final initialMessage = await messaging
+          .getInitialMessage()
+          .timeout(const Duration(seconds: 5), onTimeout: () => null);
       if (initialMessage != null) {
         Future.delayed(const Duration(milliseconds: 900), () {
           _handleNotificationTapData(initialMessage.data);
         });
       }
 
-      messaging.onTokenRefresh.listen((newToken) {
-        _currentToken = newToken;
-        registerTokenWithServer(newToken);
-      });
+      // Delay runtime notification permission slightly so the Flutter UI frame
+      // is already mounted and visible before Android shows the system prompt.
+      await Future.delayed(const Duration(milliseconds: 600));
+      await messaging.requestPermission(
+        alert: true,
+        badge: true,
+        sound: true,
+        provisional: false,
+      );
     } catch (e) {
       debugPrint('[FCM Staff] Init warning: $e');
     }
@@ -173,7 +191,9 @@ class FirebasePushService {
   Future<void> syncTokenWithServer() async {
     if (!_firebaseReady || ApiService.instance.token == null) return;
     try {
-      final token = await FirebaseMessaging.instance.getToken();
+      final token = await FirebaseMessaging.instance
+          .getToken()
+          .timeout(const Duration(seconds: 6), onTimeout: () => null);
       if (token != null && token.isNotEmpty) {
         _currentToken = token;
         await registerTokenWithServer(token);
@@ -199,11 +219,14 @@ class FirebasePushService {
   Future<void> unregisterTokenFromServer() async {
     if (!_firebaseReady || ApiService.instance.token == null) return;
     try {
-      final token = _currentToken ?? await FirebaseMessaging.instance.getToken();
+      final token = _currentToken ??
+          await FirebaseMessaging.instance
+              .getToken()
+              .timeout(const Duration(seconds: 4), onTimeout: () => null);
       if (token != null && token.isNotEmpty) {
         await ApiService.instance.post('/notifications/unregister-token', {
           'fcm_token': token,
-        });
+        }).timeout(const Duration(seconds: 4));
       }
     } catch (_) {
       // Ignore logout network failures

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 import 'package:http/http.dart' as http;
@@ -73,19 +74,29 @@ class ApiService {
   }
 
   dynamic _handleResponse(http.Response res) {
-    final data = res.body.isNotEmpty ? jsonDecode(res.body) : {};
-    if (res.statusCode >= 200 && res.statusCode < 300 && data['success'] != false) {
+    dynamic data = {};
+    if (res.body.isNotEmpty) {
+      try {
+        data = jsonDecode(res.body);
+      } catch (_) {
+        throw Exception('Unexpected server response (${res.statusCode})');
+      }
+    }
+    if (res.statusCode >= 200 && res.statusCode < 300 && (data is! Map || data['success'] != false)) {
       return data;
     }
-    throw Exception(data['message'] ?? 'Request failed (${res.statusCode})');
+    final msg = data is Map ? data['message'] : null;
+    throw Exception(msg ?? 'Request failed (${res.statusCode})');
   }
 
   Future<Map<String, dynamic>> login(String email, String password) async {
-    final res = await http.post(
-      Uri.parse('$apiBase/auth/login'),
-      headers: _headers(),
-      body: jsonEncode({'email': email.trim(), 'password': password}),
-    );
+    final res = await http
+        .post(
+          Uri.parse('$apiBase/auth/login'),
+          headers: _headers(),
+          body: jsonEncode({'email': email.trim(), 'password': password}),
+        )
+        .timeout(const Duration(seconds: 20));
     final data = _handleResponse(res) as Map<String, dynamic>;
     _token = data['token'] as String;
     _user = Map<String, dynamic>.from(data['user'] as Map);
@@ -93,7 +104,7 @@ class ApiService {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_tokenKey, _token!);
     await prefs.setString(_userKey, jsonEncode(_user));
-    await FirebasePushService.instance.syncTokenWithServer();
+    unawaited(FirebasePushService.instance.syncTokenWithServer());
     return _user!;
   }
 

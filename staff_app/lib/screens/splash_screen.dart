@@ -405,13 +405,16 @@ class _SplashScreenState extends State<SplashScreen> with TickerProviderStateMix
                               ),
                             ),
                             const SizedBox(width: 9),
-                            Text(
-                              'Loading workspace...',
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                                color: Colors.white.withValues(alpha: 0.65),
-                                letterSpacing: 0.3,
+                            Flexible(
+                              child: Text(
+                                'Loading workspace...',
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  color: Colors.white.withValues(alpha: 0.65),
+                                  letterSpacing: 0.3,
+                                ),
                               ),
                             ),
                           ],

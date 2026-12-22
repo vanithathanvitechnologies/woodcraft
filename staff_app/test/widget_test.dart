@@ -5,5 +5,7 @@ void main() {
   testWidgets('Staff app smoke test', (WidgetTester tester) async {
     await tester.pumpWidget(const WoodenStaffApp());
     expect(find.text('WoodCraft'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pump(const Duration(milliseconds: 600));
   });
 }
