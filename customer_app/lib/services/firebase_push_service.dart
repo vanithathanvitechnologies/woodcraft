@@ -26,7 +26,7 @@ class CustomerFirebasePushService {
   final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
   final ValueNotifier<int> incomingPushCounter = ValueNotifier<int>(0);
 
-  final FlutterLocalNotificationsPlugin _localPlugin = FlutterLocalNotificationsPlugin();
+  FlutterLocalNotificationsPlugin? _localPlugin;
   bool _initialized = false;
   bool _firebaseReady = false;
   String? _currentToken;
@@ -112,13 +112,14 @@ class CustomerFirebasePushService {
   }
 
   Future<void> _initLocalNotifications() async {
+    final localPlugin = _localPlugin ??= FlutterLocalNotificationsPlugin();
     const androidInit = AndroidInitializationSettings('@mipmap/ic_launcher');
     const darwinInit = DarwinInitializationSettings(
       requestAlertPermission: true,
       requestBadgePermission: true,
       requestSoundPermission: true,
     );
-    await _localPlugin.initialize(
+    await localPlugin.initialize(
       const InitializationSettings(android: androidInit, iOS: darwinInit),
       onDidReceiveNotificationResponse: (resp) {
         final payload = resp.payload;
@@ -133,7 +134,7 @@ class CustomerFirebasePushService {
       },
     );
 
-    final androidPlugin = _localPlugin
+    final androidPlugin = localPlugin
         .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
     if (androidPlugin != null) {
       await androidPlugin.createNotificationChannel(
@@ -150,7 +151,7 @@ class CustomerFirebasePushService {
   }
 
   Future<void> syncTokenWithServer() async {
-    if (!_firebaseReady || CustomerApiService.instance.token == null) return;
+    if (kIsWeb || !_firebaseReady || CustomerApiService.instance.token == null) return;
     try {
       final token = await FirebaseMessaging.instance
           .getToken()
@@ -165,7 +166,7 @@ class CustomerFirebasePushService {
   }
 
   Future<void> registerTokenWithServer(String token) async {
-    if (token.isEmpty || CustomerApiService.instance.token == null) return;
+    if (kIsWeb || token.isEmpty || CustomerApiService.instance.token == null) return;
     try {
       await CustomerApiService.instance.registerFcmToken(token, platform: _platformName());
     } catch (e) {
@@ -174,7 +175,7 @@ class CustomerFirebasePushService {
   }
 
   Future<void> unregisterTokenFromServer() async {
-    if (!_firebaseReady || CustomerApiService.instance.token == null) return;
+    if (kIsWeb || !_firebaseReady || CustomerApiService.instance.token == null) return;
     try {
       final token = _currentToken ??
           await FirebaseMessaging.instance
@@ -197,7 +198,7 @@ class CustomerFirebasePushService {
     final body = (notif?.body ?? data['body'] ?? data['message'] ?? '').toString();
 
     try {
-      await _localPlugin.show(
+      await _localPlugin?.show(
         DateTime.now().millisecondsSinceEpoch.remainder(100000),
         title,
         body,

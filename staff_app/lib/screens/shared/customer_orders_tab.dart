@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../core/app_theme.dart';
@@ -353,7 +354,11 @@ class _CustomerOrdersTabState extends State<CustomerOrdersTab> {
                       onPressed: () {
                         final full = ApiService.instance.mediaUrl(jobSheetUrl);
                         if (full.toLowerCase().endsWith('.pdf')) {
-                          launchUrl(Uri.parse(full), mode: LaunchMode.externalApplication);
+                          launchUrl(
+                            Uri.parse(full),
+                            mode: kIsWeb ? LaunchMode.platformDefault : LaunchMode.externalApplication,
+                            webOnlyWindowName: '_blank',
+                          );
                         } else {
                           UiKit.showFullImagePopup(context, imageUrl: full, title: 'Uploaded Job Sheet');
                         }

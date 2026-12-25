@@ -1,4 +1,5 @@
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../../core/app_theme.dart';
@@ -88,11 +89,15 @@ class _OrdersReportTableTabState extends State<OrdersReportTableTab> {
         mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
       );
       if (!mounted) return;
-      if (savedUri != null) {
+      if (kIsWeb || savedUri != null) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             backgroundColor: AppTheme.success,
-            content: Text('Excel report saved: woodcraft-orders-report-$dateStr.xlsx'),
+            content: Text(
+              kIsWeb
+                  ? 'Excel report downloaded: woodcraft-orders-report-$dateStr.xlsx'
+                  : 'Excel report saved: woodcraft-orders-report-$dateStr.xlsx',
+            ),
           ),
         );
       }

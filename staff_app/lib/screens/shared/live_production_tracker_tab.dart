@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../core/app_theme.dart';
@@ -69,9 +70,13 @@ class _LiveProductionTrackerTabState extends State<LiveProductionTrackerTab> {
       'Expected Delivery: ${order['expected_delivery_date']}.',
     );
     final url = Uri.parse('https://wa.me/91$mobile?text=$msg');
-    if (await canLaunchUrl(url)) {
-      await launchUrl(url, mode: LaunchMode.externalApplication);
-    }
+    try {
+      if (kIsWeb) {
+        await launchUrl(url, mode: LaunchMode.platformDefault, webOnlyWindowName: '_blank');
+      } else if (await canLaunchUrl(url)) {
+        await launchUrl(url, mode: LaunchMode.externalApplication);
+      }
+    } catch (_) {}
   }
 
   Future<void> _openTimeline(int orderId) async {

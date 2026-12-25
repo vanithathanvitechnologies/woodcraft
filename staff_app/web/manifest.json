@@ -1,11 +1,11 @@
 {
-    "name": "wooden_staff_app",
-    "short_name": "wooden_staff_app",
+    "name": "WoodCraft — Business Portal",
+    "short_name": "WoodCraft",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#2D180A",
+    "theme_color": "#4A2611",
+    "description": "WoodCraft Customiser — Owner, Sales & Production Web Portal",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

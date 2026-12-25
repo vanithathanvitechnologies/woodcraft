@@ -1,11 +1,11 @@
 {
-    "name": "wooden_customer_app",
-    "short_name": "wooden_customer_app",
+    "name": "Suresh Timbers — Customer Portal",
+    "short_name": "Suresh Timbers",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#2D180A",
+    "theme_color": "#4A2611",
+    "description": "Suresh Timbers — Live Order & Production Tracker",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

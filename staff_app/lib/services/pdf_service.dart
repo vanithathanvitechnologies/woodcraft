@@ -1,4 +1,5 @@
 import 'dart:typed_data';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:http/http.dart' as http;
@@ -16,6 +17,28 @@ class PdfService {
     required String fileName,
     required Future<Uint8List> Function(PdfPageFormat format) builder,
   }) async {
+    // On Web, PdfPreview uses eval() + cross-origin pdf.js worker from unpkg.com
+    // which can crash or hang in browsers. Use native browser Blob Download/Print instead
+    // while keeping the mobile PdfPreview workflow 100% unchanged.
+    if (kIsWeb) {
+      if (context != null && context.mounted) {
+        await showDialog<void>(
+          context: context,
+          builder: (_) => _WebPdfActionDialog(
+            title: title,
+            fileName: fileName,
+            builder: builder,
+          ),
+        );
+      } else {
+        try {
+          final bytes = await builder(PdfPageFormat.a4);
+          await Printing.sharePdf(bytes: bytes, filename: fileName);
+        } catch (_) {}
+      }
+      return;
+    }
+
     if (context != null && context.mounted) {
       await Navigator.of(context).push(
         MaterialPageRoute(
@@ -2341,4 +2364,153 @@ class _PdfElementGuideItem {
     required this.isExplicit,
     required this.description,
   });
+}
+
+class _WebPdfActionDialog extends StatefulWidget {
+  final String title;
+  final String fileName;
+  final Future<Uint8List> Function(PdfPageFormat format) builder;
+
+  const _WebPdfActionDialog({
+    required this.title,
+    required this.fileName,
+    required this.builder,
+  });
+
+  @override
+  State<_WebPdfActionDialog> createState() => _WebPdfActionDialogState();
+}
+
+class _WebPdfActionDialogState extends State<_WebPdfActionDialog> {
+  static const Map<String, PdfPageFormat> _formats = {
+    'A4': PdfPageFormat.a4,
+    'A5': PdfPageFormat.a5,
+    '80mm Receipt': PdfPageFormat.roll80,
+  };
+
+  String _selectedFormat = 'A4';
+  bool _busy = false;
+  String? _error;
+
+  Future<void> _downloadPdf() async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final format = _formats[_selectedFormat] ?? PdfPageFormat.a4;
+      final bytes = await widget.builder(format);
+      await Printing.sharePdf(bytes: bytes, filename: widget.fileName);
+      if (!mounted) return;
+      Navigator.of(context).pop();
+    } catch (e) {
+      if (mounted) {
+        setState(() => _error = 'Failed to download PDF: $e');
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _printPdf() async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final format = _formats[_selectedFormat] ?? PdfPageFormat.a4;
+      await Printing.layoutPdf(
+        format: format,
+        name: widget.fileName,
+        onLayout: widget.builder,
+      );
+      if (!mounted) return;
+      Navigator.of(context).pop();
+    } catch (e) {
+      if (mounted) {
+        setState(() => _error = 'Failed to open print dialog: $e');
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Row(
+        children: [
+          const Icon(Icons.picture_as_pdf_rounded, color: Color(0xFF5C2E14)),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              widget.title,
+              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+            ),
+          ),
+        ],
+      ),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            widget.fileName,
+            style: const TextStyle(fontSize: 12, color: Colors.black54),
+          ),
+          const SizedBox(height: 14),
+          const Text(
+            'Paper Size',
+            style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: _formats.keys.map((label) {
+              final selected = _selectedFormat == label;
+              return ChoiceChip(
+                label: Text(label),
+                selected: selected,
+                onSelected: _busy ? null : (_) => setState(() => _selectedFormat = label),
+              );
+            }).toList(),
+          ),
+          if (_error != null) ...[
+            const SizedBox(height: 12),
+            Text(
+              _error!,
+              style: TextStyle(color: Colors.red.shade700, fontSize: 12),
+            ),
+          ],
+          if (_busy) ...[
+            const SizedBox(height: 14),
+            const Row(
+              children: [
+                SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2.2)),
+                SizedBox(width: 10),
+                Text('Preparing PDF...', style: TextStyle(fontSize: 13)),
+              ],
+            ),
+          ],
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: _busy ? null : () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        OutlinedButton.icon(
+          onPressed: _busy ? null : _printPdf,
+          icon: const Icon(Icons.print_rounded, size: 18),
+          label: const Text('Print'),
+        ),
+        ElevatedButton.icon(
+          onPressed: _busy ? null : _downloadPdf,
+          icon: const Icon(Icons.download_rounded, size: 18),
+          label: const Text('Download PDF'),
+        ),
+      ],
+    );
+  }
 }

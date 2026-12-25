@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
@@ -587,7 +588,11 @@ CRITICAL RULES FOR TAMIL / SURESH TIMBERS HANDWRITTEN JOB SHEETS:
   Future<void> _openGeminiKeyPage() async {
     final uri = Uri.parse('https://aistudio.google.com/apikey');
     try {
-      await launchUrl(uri, mode: LaunchMode.externalApplication);
+      await launchUrl(
+        uri,
+        mode: kIsWeb ? LaunchMode.platformDefault : LaunchMode.externalApplication,
+        webOnlyWindowName: '_blank',
+      );
     } catch (_) {}
   }
 
@@ -936,15 +941,16 @@ CRITICAL RULES FOR TAMIL / SURESH TIMBERS HANDWRITTEN JOB SHEETS:
                     spacing: 8,
                     runSpacing: 8,
                     children: [
-                      ElevatedButton.icon(
-                        onPressed: _parsing ? null : () => _pickImage(ImageSource.camera),
-                        icon: const Icon(Icons.camera_alt_rounded, size: 17),
-                        label: const Text('Camera'),
-                      ),
+                      if (!kIsWeb)
+                        ElevatedButton.icon(
+                          onPressed: _parsing ? null : () => _pickImage(ImageSource.camera),
+                          icon: const Icon(Icons.camera_alt_rounded, size: 17),
+                          label: const Text('Camera'),
+                        ),
                       OutlinedButton.icon(
                         onPressed: _parsing ? null : () => _pickImage(ImageSource.gallery),
                         icon: const Icon(Icons.photo_library_rounded, size: 17),
-                        label: const Text('Gallery'),
+                        label: Text(kIsWeb ? 'Upload Image' : 'Gallery'),
                       ),
                       OutlinedButton.icon(
                         onPressed: _parsing ? null : _pickPdf,

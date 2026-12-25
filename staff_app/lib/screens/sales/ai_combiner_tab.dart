@@ -2232,7 +2232,11 @@ class _AiCombinerTabState extends State<AiCombinerTab> with WidgetsBindingObserv
                               color: Colors.white,
                               padding: const EdgeInsets.all(2),
                               child: thumbUrl.isNotEmpty
-                                  ? Image.network(thumbUrl, fit: BoxFit.contain)
+                                  ? Image.network(
+                                      thumbUrl,
+                                      fit: BoxFit.contain,
+                                      errorBuilder: (_, __, ___) => const Icon(Icons.door_front_door_rounded, size: 18),
+                                    )
                                   : const Icon(Icons.door_front_door_rounded, size: 18),
                             ),
                           ),

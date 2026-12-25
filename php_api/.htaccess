@@ -10,7 +10,7 @@
 </FilesMatch>
 
 <IfModule mod_headers.c>
-  <FilesMatch "\.(png|jpg|jpeg|webp|gif|svg)$">
+  <FilesMatch "\.(png|jpg|jpeg|webp|gif|svg|PNG|JPG|JPEG|WEBP|GIF|SVG)$">
     Header set Access-Control-Allow-Origin "*"
   </FilesMatch>
 </IfModule>

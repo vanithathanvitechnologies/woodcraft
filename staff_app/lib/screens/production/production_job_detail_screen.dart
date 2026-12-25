@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
@@ -397,8 +398,18 @@ class _ProductionJobDetailScreenState extends State<ProductionJobDetailScreen> {
   }
 
   Future<void> _uploadProgressPhoto(ImageSource source) async {
-    final picker = ImagePicker();
-    final file = await picker.pickImage(source: source, imageQuality: 80);
+    XFile? file;
+    try {
+      final picker = ImagePicker();
+      file = await picker.pickImage(source: source, imageQuality: 80);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Unable to open photo picker: $e')),
+        );
+      }
+      return;
+    }
     if (file == null) return;
 
     final captionCtrl = TextEditingController(text: 'Completed ${_job?['current_stage_name'] ?? ''}');
@@ -451,7 +462,13 @@ class _ProductionJobDetailScreenState extends State<ProductionJobDetailScreen> {
             InteractiveViewer(
               minScale: 0.8,
               maxScale: 4.5,
-              child: Center(child: Image.network(imageUrl, fit: BoxFit.contain)),
+              child: Center(
+                child: Image.network(
+                  imageUrl,
+                  fit: BoxFit.contain,
+                  errorBuilder: (_, __, ___) => const Icon(Icons.broken_image_outlined, color: Colors.white70, size: 48),
+                ),
+              ),
             ),
             Positioned(
               top: 8,
@@ -1231,7 +1248,12 @@ class _ProductionJobDetailScreenState extends State<ProductionJobDetailScreen> {
                                     child: Stack(
                                       fit: StackFit.expand,
                                       children: [
-                                        Image.network(rUrl, fit: BoxFit.contain),
+                                        Image.network(
+                                          rUrl,
+                                          fit: BoxFit.contain,
+                                          errorBuilder: (_, __, ___) =>
+                                              const Icon(Icons.door_front_door_rounded, size: 32, color: AppTheme.woodPrimary),
+                                        ),
                                         if (meta != null)
                                           Positioned(
                                             top: 0,
@@ -1285,19 +1307,21 @@ class _ProductionJobDetailScreenState extends State<ProductionJobDetailScreen> {
                   const SizedBox(height: 12),
                   Row(
                     children: [
-                      Expanded(
-                        child: ElevatedButton.icon(
-                          onPressed: _updating ? null : () => _uploadProgressPhoto(ImageSource.camera),
-                          icon: const Icon(Icons.camera_alt_rounded, size: 18),
-                          label: const Text('Capture'),
+                      if (!kIsWeb) ...[
+                        Expanded(
+                          child: ElevatedButton.icon(
+                            onPressed: _updating ? null : () => _uploadProgressPhoto(ImageSource.camera),
+                            icon: const Icon(Icons.camera_alt_rounded, size: 18),
+                            label: const Text('Capture'),
+                          ),
                         ),
-                      ),
-                      const SizedBox(width: 10),
+                        const SizedBox(width: 10),
+                      ],
                       Expanded(
                         child: OutlinedButton.icon(
                           onPressed: _updating ? null : () => _uploadProgressPhoto(ImageSource.gallery),
                           icon: const Icon(Icons.photo_library_rounded, size: 18),
-                          label: const Text('Gallery'),
+                          label: Text(kIsWeb ? 'Upload Photo' : 'Gallery'),
                         ),
                       ),
                     ],
@@ -1319,7 +1343,18 @@ class _ProductionJobDetailScreenState extends State<ProductionJobDetailScreen> {
                               children: [
                                 ClipRRect(
                                   borderRadius: BorderRadius.circular(10),
-                                  child: Image.network(pUrl, width: 112, height: 95, fit: BoxFit.cover),
+                                  child: Image.network(
+                                    pUrl,
+                                    width: 112,
+                                    height: 95,
+                                    fit: BoxFit.cover,
+                                    errorBuilder: (_, __, ___) => Container(
+                                      width: 112,
+                                      height: 95,
+                                      color: AppTheme.softSlateBg,
+                                      child: const Icon(Icons.broken_image_outlined, color: AppTheme.textMuted),
+                                    ),
+                                  ),
                                 ),
                                 const SizedBox(height: 4),
                                 Text('${p['stage_name']}', style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600)),
