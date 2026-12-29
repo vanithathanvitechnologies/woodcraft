@@ -1,7 +1,7 @@
 name: wooden_staff_app
 description: "Wooden Door & Frame Customizer - Staff App (Owner, Sales Team, Production Team)"
 publish_to: 'none'
-version: 1.0.0+1
+version: 1.0.1+2
 
 environment:
   sdk: ^3.13.2

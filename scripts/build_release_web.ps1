@@ -42,33 +42,95 @@ function Write-SpaHtaccess {
   <FilesMatch "^(index\.html|flutter_bootstrap\.js|flutter_service_worker\.js|version\.json)$">
     Header set Cache-Control "no-cache, no-store, must-revalidate"
   </FilesMatch>
+  <FilesMatch "^main\.dart\.js$">
+    Header set Cache-Control "no-cache, must-revalidate"
+  </FilesMatch>
 </IfModule>
 "@
     $htaccessPath = Join-Path $WebDir '.htaccess'
     [System.IO.File]::WriteAllText($htaccessPath, $htaccessContent, (New-Object System.Text.UTF8Encoding($false)))
 }
 
-function Test-FlutterWebOutput {
-    param([string]$WebDir)
+function Add-WebCacheBust {
+    param(
+        [string]$WebDir,
+        [string]$CacheTag
+    )
 
-    $requiredFiles = @('index.html', 'flutter_bootstrap.js', 'main.dart.js', '.htaccess')
+    $indexPath = Join-Path $WebDir 'index.html'
+    $bootstrapPath = Join-Path $WebDir 'flutter_bootstrap.js'
+
+    $indexContent = [System.IO.File]::ReadAllText($indexPath)
+    $indexUpdated = $indexContent -replace 'src="flutter_bootstrap\.js(\?v=[^"]*)?"', "src=`"flutter_bootstrap.js?v=$CacheTag`""
+    [System.IO.File]::WriteAllText($indexPath, $indexUpdated, (New-Object System.Text.UTF8Encoding($false)))
+
+    $bootstrapContent = [System.IO.File]::ReadAllText($bootstrapPath)
+    $bootstrapUpdated = $bootstrapContent -replace '"mainJsPath":"main\.dart\.js(\?v=[^"]*)?"', "`"mainJsPath`":`"main.dart.js?v=$CacheTag`""
+    [System.IO.File]::WriteAllText($bootstrapPath, $bootstrapUpdated, (New-Object System.Text.UTF8Encoding($false)))
+}
+
+function New-WebUploadZip {
+    param(
+        [string]$WebDir,
+        [string]$ZipPath
+    )
+
+    Add-Type -AssemblyName System.IO.Compression
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+
+    if (Test-Path $ZipPath) {
+        Remove-Item -Force $ZipPath
+    }
+
+    $baseFull = (Resolve-Path $WebDir).Path.TrimEnd('\') + '\'
+    $zip = [System.IO.Compression.ZipFile]::Open($ZipPath, [System.IO.Compression.ZipArchiveMode]::Create)
+    try {
+        $files = Get-ChildItem -Path $WebDir -Recurse -File -Force | Where-Object { $_.Name -ne '.last_build_id' }
+        foreach ($file in $files) {
+            $relPath = $file.FullName.Substring($baseFull.Length).Replace('\', '/')
+            [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile(
+                $zip,
+                $file.FullName,
+                $relPath,
+                [System.IO.Compression.CompressionLevel]::Optimal
+            ) | Out-Null
+        }
+    } finally {
+        $zip.Dispose()
+    }
+}
+
+function Test-FlutterWebOutput {
+    param(
+        [string]$WebDir,
+        [string]$BaseHref
+    )
+
+    $requiredFiles = @('index.html', 'flutter_bootstrap.js', 'main.dart.js', 'version.json', '.htaccess')
     foreach ($f in $requiredFiles) {
         $p = Join-Path $WebDir $f
         if (-not (Test-Path $p)) {
             throw "Web build verification failed ($WebDir): missing $f"
         }
     }
+    $indexText = [System.IO.File]::ReadAllText((Join-Path $WebDir 'index.html'))
+    if (-not $indexText.Contains("<base href=`"$BaseHref`">")) {
+        throw "Web build verification failed ($WebDir): index.html missing expected <base href=`"$BaseHref`">"
+    }
 }
 
 function Build-FlutterWebApp {
     param(
         [string]$AppDirName,
-        [string]$BaseHref
+        [string]$BaseHref,
+        [string]$ZipFileName
     )
 
     $normHref = Normalize-BaseHref -Href $BaseHref
     $appDir = Join-Path $RepoRoot $AppDirName
     $webDir = Join-Path $appDir 'build\web'
+    $zipPath = Join-Path $appDir ("build\" + $ZipFileName)
+    $cacheTag = (Get-Date).ToString('yyyyMMddHHmmss')
 
     Write-Host "=== Building Flutter Web release for $AppDirName (base-href: $normHref) ==="
     Push-Location $appDir
@@ -79,10 +141,14 @@ function Build-FlutterWebApp {
         }
 
         Write-SpaHtaccess -WebDir $webDir -BaseHref $normHref
-        Test-FlutterWebOutput -WebDir $webDir
+        Add-WebCacheBust -WebDir $webDir -CacheTag $cacheTag
+        Test-FlutterWebOutput -WebDir $webDir -BaseHref $normHref
+        New-WebUploadZip -WebDir $webDir -ZipPath $zipPath
 
         $mainJs = Get-Item (Join-Path $webDir 'main.dart.js')
-        Write-Host "Verified web build: $webDir (main.dart.js: $([Math]::Round($mainJs.Length / 1MB, 2)) MB, base-href: $normHref)"
+        $zipItem = Get-Item $zipPath
+        Write-Host "Verified web build: $webDir (main.dart.js: $([Math]::Round($mainJs.Length / 1MB, 2)) MB, base-href: $normHref, cache-tag: $cacheTag)"
+        Write-Host "Created cPanel upload ZIP: $zipPath ($([Math]::Round($zipItem.Length / 1MB, 2)) MB)"
     } finally {
         Pop-Location
     }
@@ -115,10 +181,10 @@ if ($Target -eq 'all' -or $Target -eq 'admin') {
     Build-AdminPanelWeb
 }
 if ($Target -eq 'all' -or $Target -eq 'staff') {
-    Build-FlutterWebApp -AppDirName 'staff_app' -BaseHref $StaffBaseHref
+    Build-FlutterWebApp -AppDirName 'staff_app' -BaseHref $StaffBaseHref -ZipFileName 'staff_web_upload.zip'
 }
 if ($Target -eq 'all' -or $Target -eq 'customer') {
-    Build-FlutterWebApp -AppDirName 'customer_app' -BaseHref $CustomerBaseHref
+    Build-FlutterWebApp -AppDirName 'customer_app' -BaseHref $CustomerBaseHref -ZipFileName 'customer_web_upload.zip'
 }
 
 Write-Host ""
