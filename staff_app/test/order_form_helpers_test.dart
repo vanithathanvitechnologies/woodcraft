@@ -164,4 +164,76 @@ void main() {
     expect(summary, isNot(contains('Double Leaf')));
     expect(summary, contains('Burma Teak'));
   });
+
+  test('absorbs newly typed Other values into select masters, categories, and custom select fields', () {
+    final masters = OrderFormHelpers.defaultSelectMasters();
+    final categories = <String>['Door', 'Window'];
+    final fields = OrderFormHelpers.parseOrderFormFields([
+      ...OrderFormHelpers.defaultOrderFormFields,
+      {
+        'field_key': 'custom_glass_type_9999',
+        'label': 'Glass Type',
+        'field_type': 'select',
+        'options_key': '',
+        'options': ['Clear Glass', 'Frosted Glass'],
+        'is_required': false,
+        'is_active': true,
+        'is_system': false,
+        'scope': 'job',
+        'show_in_workshop': true,
+        'sort_order': 99,
+      },
+    ]);
+
+    expect(OrderFormHelpers.isValidCustomOption('Other'), isFalse);
+    expect(OrderFormHelpers.isValidCustomOption('__other__'), isFalse);
+    expect(OrderFormHelpers.isValidCustomOption('Jackfruit Wood'), isTrue);
+
+    final draft = OrderJobDraft(
+      woodworkCategory: 'Pooja Mandapam',
+      widthInches: '48',
+      heightInches: '84',
+      frameSection: '7 x 4 inch',
+      doorThickness: '2.25 inch (57mm)',
+      leafType: 'Triple Leaf',
+      woodSpecies: 'Jackfruit Wood',
+      polishShade: 'Matte Teak Oil',
+      carvingPattern: '',
+      hardware: '',
+      quantity: 1,
+      customNotes: '',
+      customFieldValues: {'custom_glass_type_9999': 'Stained Glass'},
+    );
+
+    OrderFormHelpers.absorbDraftIntoMasters(
+      draft,
+      selectMasters: masters,
+      categories: categories,
+      orderFormFields: fields,
+    );
+
+    expect(categories, contains('Pooja Mandapam'));
+    expect(masters['frame_sections'], contains('7 x 4 inch'));
+    expect(masters['door_thicknesses'], contains('2.25 inch (57mm)'));
+    expect(masters['leaf_types'], contains('Triple Leaf'));
+    expect(masters['wood_species'], contains('Jackfruit Wood'));
+    expect(masters['polish_shades'], contains('Matte Teak Oil'));
+
+    final customField = OrderFormHelpers.findField(fields, 'custom_glass_type_9999')!;
+    expect(
+      OrderFormHelpers.resolveSelectOptions(customField, masters, categories),
+      contains('Stained Glass'),
+    );
+
+    // Duplicate (case-insensitive) should not be added twice
+    final beforeLen = masters['wood_species']!.length;
+    OrderFormHelpers.mergeCustomValueIntoMasters(
+      fieldKey: 'wood_species',
+      value: 'jackfruit wood',
+      selectMasters: masters,
+      categories: categories,
+      orderFormFields: fields,
+    );
+    expect(masters['wood_species']!.length, beforeLen);
+  });
 }

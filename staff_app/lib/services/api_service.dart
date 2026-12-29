@@ -203,13 +203,15 @@ class ApiService {
     return Map<String, dynamic>.from(_handleResponse(res) as Map);
   }
 
-  Future<void> _cacheMasterSettings(Map<String, dynamic> settings) async {
+  Future<void> cacheMasterSettings(Map<String, dynamic> settings) async {
     _cachedMasterSettings = Map<String, dynamic>.from(settings);
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(_masterSettingsKey, jsonEncode(_cachedMasterSettings));
     } catch (_) {}
   }
+
+  Future<void> _cacheMasterSettings(Map<String, dynamic> settings) => cacheMasterSettings(settings);
 
   /// Fetches Admin Master Settings (Order Form fields, labels, visibility, select masters, branches).
   /// Automatically falls back to `/orders/master-settings` when the live server's root `index.php`
@@ -267,6 +269,29 @@ class ApiService {
       res = await post('/master-settings', body);
     } catch (_) {
       res = await post('/orders/master-settings', body);
+    }
+    if (res['settings'] is Map) {
+      await _cacheMasterSettings(Map<String, dynamic>.from(res['settings'] as Map));
+    }
+    return res;
+  }
+
+  /// Adds a single new Select Box option entered via "Other" under its Master Settings label.
+  Future<Map<String, dynamic>> addMasterSelectOption({
+    required String fieldKey,
+    required String value,
+    String branchOrderPrefix = '',
+  }) async {
+    final payload = <String, dynamic>{
+      'field_key': fieldKey,
+      'value': value,
+      if (branchOrderPrefix.trim().isNotEmpty) 'branch_order_prefix': branchOrderPrefix.trim(),
+    };
+    Map<String, dynamic> res;
+    try {
+      res = await post('/master-settings/add-option', payload);
+    } catch (_) {
+      res = await post('/orders/master-settings/add-option', payload);
     }
     if (res['settings'] is Map) {
       await _cacheMasterSettings(Map<String, dynamic>.from(res['settings'] as Map));

@@ -1161,6 +1161,8 @@ function handleOrdersRoutes(string $method, array $segments): void {
             // Resolve Branch & Per-Branch Order ID Prefix
             $branchId = !empty($body['branch_id']) ? (int)$body['branch_id'] : null;
             $reqBranchName = trim((string)($body['branch_name'] ?? ''));
+            $reqBranchPrefix = trim((string)($body['branch_order_prefix'] ?? ''));
+            $createBranchIfMissing = !empty($body['create_branch_if_missing']);
             $branchName = null;
             $orderPrefix = 'SUW';
             $bRow = null;
@@ -1173,6 +1175,9 @@ function handleOrdersRoutes(string $method, array $segments): void {
                 $bNameStmt = $pdo->prepare('SELECT id, name, order_prefix FROM branches WHERE LOWER(TRIM(name)) = LOWER(?) LIMIT 1');
                 $bNameStmt->execute([$reqBranchName]);
                 $bRow = $bNameStmt->fetch();
+                if (!$bRow && $createBranchIfMissing) {
+                    $bRow = ensureBranchByNamePhp($pdo, $reqBranchName, $reqBranchPrefix, (int)($authUser['id'] ?? 0));
+                }
             }
             if (!$bRow) {
                 $bRow = $pdo->query('SELECT id, name, order_prefix FROM branches WHERE is_active = 1 ORDER BY sort_order ASC, id ASC LIMIT 1')->fetch();
@@ -1375,6 +1380,24 @@ function handleOrdersRoutes(string $method, array $segments): void {
 
             $pdo->commit();
 
+            // Auto-register any newly entered "Other" select box values into Master Settings / Categories
+            $addedMasterValues = [];
+            $updatedMasterSettings = null;
+            try {
+                $addedMasterValues = registerMasterSelectValuesFromOrderPhp(
+                    $pdo,
+                    $normalizedJobs,
+                    $body,
+                    $orderCustomFields,
+                    (int)($authUser['id'] ?? 0)
+                );
+                if (!empty($addedMasterValues) || $createBranchIfMissing) {
+                    $updatedMasterSettings = getMasterSettingsPhp($pdo, false, false);
+                }
+            } catch (Throwable $msErr) {
+                // Order is already saved; never fail the order creation response if master sync encounters an error
+            }
+
             $get = $pdo->prepare(
                 'SELECT o.*, c.name AS customer_name, c.mobile AS customer_mobile, c.delivery_address AS customer_address,
                         pu.name AS assigned_production_user_name
@@ -1392,7 +1415,17 @@ function handleOrdersRoutes(string $method, array $segments): void {
                 }
                 syncDeliveryNotificationsPhp($pdo);
             }
-            jsonResponse(['success' => true, 'order' => attachOrderRelationsPhp($pdo, $createdOrder)], 201);
+            $respPayload = [
+                'success' => true,
+                'order' => attachOrderRelationsPhp($pdo, $createdOrder),
+            ];
+            if (!empty($addedMasterValues)) {
+                $respPayload['added_master_values'] = $addedMasterValues;
+            }
+            if ($updatedMasterSettings !== null) {
+                $respPayload['master_settings'] = $updatedMasterSettings;
+            }
+            jsonResponse($respPayload, 201);
         } catch (Throwable $e) {
             if ($pdo->inTransaction()) $pdo->rollBack();
             jsonResponse(['success' => false, 'message' => 'Failed to create order: ' . $e->getMessage()], 500);

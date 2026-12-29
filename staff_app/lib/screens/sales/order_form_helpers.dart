@@ -5,6 +5,160 @@ import '../../widgets/door_pictorial_guide.dart';
 /// Shared helpers for Admin-driven Order Form fields, Select Masters,
 /// Multi-Job drafts, and Multi-Job order normalization across Sales & Staff UI.
 class OrderFormHelpers {
+  static const String otherOptionValue = '__other__';
+  static const String otherOptionLabel = 'Other';
+  static const int otherBranchId = -1;
+
+  static const Map<String, String> builtinFieldToMasterKey = {
+    'frame_section': 'frame_sections',
+    'door_thickness': 'door_thicknesses',
+    'leaf_type': 'leaf_types',
+    'wood_species': 'wood_species',
+    'polish_shade': 'polish_shades',
+    'priority': 'priorities',
+    'production_place': 'production_places',
+  };
+
+  static bool isValidCustomOption(String raw) {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty || trimmed.length > 120) return false;
+    final low = trimmed.toLowerCase();
+    return !const {'-', 'null', 'none', 'n/a', 'other', '__other__'}.contains(low);
+  }
+
+  static bool appendUniqueOption(List<String> target, String value) {
+    final trimmed = value.trim();
+    if (!isValidCustomOption(trimmed)) return false;
+    final low = trimmed.toLowerCase();
+    if (target.any((e) => e.trim().toLowerCase() == low)) return false;
+    target.add(trimmed);
+    return true;
+  }
+
+  static bool mergeCustomValueIntoMasters({
+    required String fieldKey,
+    required String value,
+    required Map<String, List<String>> selectMasters,
+    required List<String> categories,
+    required List<Map<String, dynamic>> orderFormFields,
+  }) {
+    final trimmed = value.trim();
+    if (!isValidCustomOption(trimmed)) return false;
+    final key = fieldKey.trim();
+    if (key.isEmpty) return false;
+
+    final field = findField(orderFormFields, key);
+    if (field != null && field['enabled'] == false) return false;
+
+    if (key == 'woodwork_category' || key == 'categories' || key == 'woodwork_categories') {
+      final changed = appendUniqueOption(categories, trimmed);
+      if (field != null && field['options'] is List) {
+        final opts = (field['options'] as List).map((e) => e.toString().trim()).where((s) => s.isNotEmpty).toList();
+        if (appendUniqueOption(opts, trimmed)) {
+          field['options'] = opts;
+        }
+      }
+      return changed;
+    }
+
+    final builtinMaster = builtinFieldToMasterKey[key];
+    if (builtinMaster != null) {
+      if (key == 'production_place' && (field?['field_type'] ?? 'text').toString() != 'select') {
+        return false;
+      }
+      final list = selectMasters.putIfAbsent(builtinMaster, () => <String>[]);
+      final changed = appendUniqueOption(list, trimmed);
+      if (field != null && field['options'] is List) {
+        final opts = (field['options'] as List).map((e) => e.toString().trim()).where((s) => s.isNotEmpty).toList();
+        if (appendUniqueOption(opts, trimmed)) {
+          field['options'] = opts;
+        }
+      }
+      return changed;
+    }
+
+    if (field != null && (field['field_type'] ?? '').toString() == 'select') {
+      final selectKey = (field['select_key'] ?? field['options_key'] ?? '').toString().trim();
+      var changed = false;
+      if (selectKey == 'categories' || selectKey == 'woodwork_categories') {
+        return appendUniqueOption(categories, trimmed);
+      }
+      if (selectKey.isNotEmpty && selectKey != 'branches') {
+        final list = selectMasters.putIfAbsent(selectKey, () => <String>[]);
+        changed = appendUniqueOption(list, trimmed) || changed;
+      }
+      final inline = field['options'] is List
+          ? (field['options'] as List).map((e) => e.toString().trim()).where((s) => s.isNotEmpty).toList()
+          : <String>[];
+      if (appendUniqueOption(inline, trimmed)) {
+        field['options'] = inline;
+        changed = true;
+      }
+      return changed;
+    }
+
+    return false;
+  }
+
+  static void absorbDraftIntoMasters(
+    OrderJobDraft draft, {
+    required Map<String, List<String>> selectMasters,
+    required List<String> categories,
+    required List<Map<String, dynamic>> orderFormFields,
+  }) {
+    mergeCustomValueIntoMasters(
+      fieldKey: 'woodwork_category',
+      value: draft.woodworkCategory,
+      selectMasters: selectMasters,
+      categories: categories,
+      orderFormFields: orderFormFields,
+    );
+    mergeCustomValueIntoMasters(
+      fieldKey: 'frame_section',
+      value: draft.frameSection,
+      selectMasters: selectMasters,
+      categories: categories,
+      orderFormFields: orderFormFields,
+    );
+    mergeCustomValueIntoMasters(
+      fieldKey: 'door_thickness',
+      value: draft.doorThickness,
+      selectMasters: selectMasters,
+      categories: categories,
+      orderFormFields: orderFormFields,
+    );
+    mergeCustomValueIntoMasters(
+      fieldKey: 'leaf_type',
+      value: draft.leafType,
+      selectMasters: selectMasters,
+      categories: categories,
+      orderFormFields: orderFormFields,
+    );
+    mergeCustomValueIntoMasters(
+      fieldKey: 'wood_species',
+      value: draft.woodSpecies,
+      selectMasters: selectMasters,
+      categories: categories,
+      orderFormFields: orderFormFields,
+    );
+    mergeCustomValueIntoMasters(
+      fieldKey: 'polish_shade',
+      value: draft.polishShade,
+      selectMasters: selectMasters,
+      categories: categories,
+      orderFormFields: orderFormFields,
+    );
+    draft.customFieldValues.forEach((k, v) {
+      mergeCustomValueIntoMasters(
+        fieldKey: k,
+        value: v,
+        selectMasters: selectMasters,
+        categories: categories,
+        orderFormFields: orderFormFields,
+      );
+    });
+  }
+
   static const List<Map<String, dynamic>> defaultOrderFormFields = [
     {
       'field_key': 'woodwork_category',
@@ -342,6 +496,12 @@ class OrderFormHelpers {
     final selectKey = (field['select_key'] ?? '').toString().trim();
     if (key == 'woodwork_category' || selectKey == 'woodwork_categories' || selectKey == 'categories') {
       return categories.isNotEmpty ? categories : List<String>.from(AppConstants.woodworkCategories);
+    }
+    if (selectKey.isNotEmpty && selectMasters.containsKey(selectKey)) {
+      final masterList = selectMasters[selectKey]!;
+      if (masterList.isNotEmpty) {
+        return masterList;
+      }
     }
     final rawInline = field['options'];
     if (rawInline is List && rawInline.isNotEmpty) {

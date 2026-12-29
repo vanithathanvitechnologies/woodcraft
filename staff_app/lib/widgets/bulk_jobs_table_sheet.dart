@@ -49,6 +49,8 @@ Future<BulkJobsTableResult?> showBulkJobsTableSheet(
 
 class _RowEntry {
   String category;
+  bool otherCategoryMode;
+  final TextEditingController otherCategoryCtrl;
   final TextEditingController heightCtrl;
   final TextEditingController widthCtrl;
   final TextEditingController qtyCtrl;
@@ -57,17 +59,21 @@ class _RowEntry {
 
   _RowEntry({
     required this.category,
+    this.otherCategoryMode = false,
+    String otherCategory = '',
     String height = '',
     String width = '',
     String qty = '1',
     String note = '',
     this.sourceDraft,
-  })  : heightCtrl = TextEditingController(text: height),
+  })  : otherCategoryCtrl = TextEditingController(text: otherCategory),
+        heightCtrl = TextEditingController(text: height),
         widthCtrl = TextEditingController(text: width),
         qtyCtrl = TextEditingController(text: qty),
         noteCtrl = TextEditingController(text: note);
 
   void dispose() {
+    otherCategoryCtrl.dispose();
     heightCtrl.dispose();
     widthCtrl.dispose();
     qtyCtrl.dispose();
@@ -120,9 +126,14 @@ class _BulkJobsTableSheetState extends State<_BulkJobsTableSheet> {
 
   final Map<String, String> _commonCustomValues = {};
   final Map<String, TextEditingController> _commonCustomCtrls = {};
+  final Set<String> _otherModeKeys = {};
+  final Map<String, TextEditingController> _otherTextCtrls = {};
 
   final List<_RowEntry> _rows = [];
   String? _error;
+
+  TextEditingController _otherCtrlFor(String key) =>
+      _otherTextCtrls.putIfAbsent(key, () => TextEditingController());
 
   bool _isEnabled(String key) => OrderFormHelpers.isFieldEnabled(widget.orderFormFields, key);
   String _label(String key, String fallback) => OrderFormHelpers.fieldLabel(widget.orderFormFields, key, fallback);
@@ -235,6 +246,9 @@ class _BulkJobsTableSheetState extends State<_BulkJobsTableSheet> {
     for (final c in _commonCustomCtrls.values) {
       c.dispose();
     }
+    for (final c in _otherTextCtrls.values) {
+      c.dispose();
+    }
     for (final r in _rows) {
       r.dispose();
     }
@@ -257,10 +271,16 @@ class _BulkJobsTableSheetState extends State<_BulkJobsTableSheet> {
 
   void _addEmptyRow() {
     final last = _rows.isNotEmpty ? _rows.last : null;
+    final useOther = last != null ? last.otherCategoryMode : _otherModeKeys.contains('default_category');
+    final catText = last != null
+        ? (last.otherCategoryMode ? last.otherCategoryCtrl.text.trim() : last.category)
+        : _defaultCategory;
     setState(() {
       _rows.add(
         _RowEntry(
-          category: last?.category ?? _defaultCategory,
+          category: catText.isNotEmpty ? catText : (_catOptions.isNotEmpty ? _catOptions.first : 'Window'),
+          otherCategoryMode: useOther,
+          otherCategory: useOther ? catText : '',
           qty: '1',
           note: last?.noteCtrl.text.trim() ?? '',
         ),
@@ -279,6 +299,8 @@ class _BulkJobsTableSheetState extends State<_BulkJobsTableSheet> {
       _rows.add(
         _RowEntry(
           category: last.category,
+          otherCategoryMode: last.otherCategoryMode,
+          otherCategory: last.otherCategoryCtrl.text.trim(),
           height: last.heightCtrl.text.trim(),
           width: last.widthCtrl.text.trim(),
           qty: last.qtyCtrl.text.trim().isNotEmpty ? last.qtyCtrl.text.trim() : '1',
@@ -298,6 +320,30 @@ class _BulkJobsTableSheetState extends State<_BulkJobsTableSheet> {
   }
 
   void _applyAndClose() {
+    // Validate any active "Other" common dropdowns first
+    final commonOtherLabels = <String, String>{
+      'wood_species': _label('wood_species', 'Wood'),
+      'frame_section': _label('frame_section', 'Frame'),
+      'door_thickness': _label('door_thickness', 'Door Thickness'),
+      'leaf_type': _label('leaf_type', 'Leaf Type'),
+      'polish_shade': _label('polish_shade', 'Sealer / Polish'),
+      'default_category': _label('woodwork_category', 'Type'),
+    };
+    for (final cf in _enabledCustomJobFields) {
+      final k = (cf['field_key'] ?? '').toString();
+      if (k.isNotEmpty) {
+        commonOtherLabels['cf::$k'] = (cf['label'] ?? k).toString();
+      }
+    }
+    for (final otherKey in _otherModeKeys) {
+      final typed = (_otherTextCtrls[otherKey]?.text ?? '').trim();
+      if (!OrderFormHelpers.isValidCustomOption(typed)) {
+        final lbl = commonOtherLabels[otherKey] ?? otherKey;
+        setState(() => _error = 'Please enter a valid value for $lbl (Other).');
+        return;
+      }
+    }
+
     final drafts = <OrderJobDraft>[];
     final commonGrill = _commonGrillCtrl.text.trim();
     for (final r in _rows) {
@@ -310,6 +356,11 @@ class _BulkJobsTableSheetState extends State<_BulkJobsTableSheet> {
         setState(() => _error = 'Please enter valid Height and Width (in inches) for every filled row.');
         return;
       }
+      final rowCategory = r.otherCategoryMode ? r.otherCategoryCtrl.text.trim() : r.category.trim();
+      if (!OrderFormHelpers.isValidCustomOption(rowCategory)) {
+        setState(() => _error = 'Please enter a valid ${_label('woodwork_category', 'Type')} (Other) for every filled row.');
+        return;
+      }
       final q = int.tryParse(r.qtyCtrl.text.trim()) ?? 1;
       final src = r.sourceDraft;
       final mergedCustom = Map<String, String>.from(src?.customFieldValues ?? const {});
@@ -320,7 +371,7 @@ class _BulkJobsTableSheetState extends State<_BulkJobsTableSheet> {
       });
       drafts.add(
         OrderJobDraft(
-          woodworkCategory: r.category,
+          woodworkCategory: rowCategory,
           widthInches: wStr,
           heightInches: hStr,
           frameSection: _isEnabled('frame_section') ? _commonFrame : '',
@@ -365,31 +416,102 @@ class _BulkJobsTableSheetState extends State<_BulkJobsTableSheet> {
   }
 
   Widget _compactDropdown({
+    required String otherKey,
     required String label,
     required String value,
     required List<String> items,
     required ValueChanged<String> onChanged,
+    bool allowEmpty = false,
   }) {
-    final safeItems = {...items, value}.toList();
-    return DropdownButtonFormField<String>(
-      key: ValueKey('bulk_${label}_$value'),
-      initialValue: value,
-      isExpanded: true,
-      decoration: InputDecoration(
-        labelText: label,
-        isDense: true,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
-      ),
-      style: const TextStyle(fontSize: 12.2, fontWeight: FontWeight.w700, color: AppTheme.textDark),
-      items: safeItems
-          .map((e) => DropdownMenuItem<String>(
-                value: e,
-                child: Text(e, maxLines: 1, overflow: TextOverflow.ellipsis),
-              ))
-          .toList(),
-      onChanged: (v) {
-        if (v != null) onChanged(v);
-      },
+    final isOther = _otherModeKeys.contains(otherKey);
+    final safeItems = <String>[];
+    for (final raw in items) {
+      final s = raw.trim();
+      if (s.isEmpty ||
+          s == OrderFormHelpers.otherOptionValue ||
+          s.toLowerCase() == OrderFormHelpers.otherOptionLabel.toLowerCase()) {
+        continue;
+      }
+      if (!safeItems.contains(s)) safeItems.add(s);
+    }
+    if (!isOther && value.isNotEmpty && !safeItems.contains(value)) {
+      safeItems.add(value);
+    }
+    final dropdownVal = isOther
+        ? OrderFormHelpers.otherOptionValue
+        : (value.isNotEmpty ? value : (allowEmpty ? null : (safeItems.isNotEmpty ? safeItems.first : null)));
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        DropdownButtonFormField<String>(
+          key: ValueKey('bulk_${otherKey}_${dropdownVal ?? ''}_${safeItems.length}'),
+          initialValue: dropdownVal,
+          isExpanded: true,
+          decoration: InputDecoration(
+            labelText: label,
+            isDense: true,
+            contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+          ),
+          hint: allowEmpty ? const Text('Select') : null,
+          style: const TextStyle(fontSize: 12.2, fontWeight: FontWeight.w700, color: AppTheme.textDark),
+          items: [
+            ...safeItems.map((e) => DropdownMenuItem<String>(
+                  value: e,
+                  child: Text(e, maxLines: 1, overflow: TextOverflow.ellipsis),
+                )),
+            const DropdownMenuItem<String>(
+              value: OrderFormHelpers.otherOptionValue,
+              child: Row(
+                children: [
+                  Icon(Icons.add_circle_outline_rounded, size: 14, color: AppTheme.woodPrimary),
+                  SizedBox(width: 4),
+                  Text(
+                    OrderFormHelpers.otherOptionLabel,
+                    style: TextStyle(fontSize: 12.2, fontWeight: FontWeight.w700, color: AppTheme.woodPrimary),
+                  ),
+                ],
+              ),
+            ),
+          ],
+          onChanged: (v) {
+            if (v == OrderFormHelpers.otherOptionValue) {
+              setState(() {
+                _otherModeKeys.add(otherKey);
+                _otherCtrlFor(otherKey).clear();
+                _error = null;
+              });
+              onChanged('');
+            } else if (v != null) {
+              setState(() {
+                _otherModeKeys.remove(otherKey);
+                _otherTextCtrls[otherKey]?.clear();
+                _error = null;
+              });
+              onChanged(v);
+            }
+          },
+        ),
+        if (isOther) ...[
+          const SizedBox(height: 6),
+          TextField(
+            controller: _otherCtrlFor(otherKey),
+            textCapitalization: TextCapitalization.words,
+            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+            onChanged: (txt) {
+              setState(() => _error = null);
+              onChanged(txt.trim());
+            },
+            decoration: InputDecoration(
+              labelText: 'Enter $label',
+              hintText: 'New value (adds to Master)',
+              isDense: true,
+              contentPadding: const EdgeInsets.symmetric(horizontal: 9, vertical: 8),
+            ),
+          ),
+        ],
+      ],
     );
   }
 
@@ -490,6 +612,7 @@ class _BulkJobsTableSheetState extends State<_BulkJobsTableSheet> {
                                   SizedBox(
                                     width: tileW,
                                     child: _compactDropdown(
+                                      otherKey: 'wood_species',
                                       label: _label('wood_species', 'Wood (மரம்)'),
                                       value: _commonWood,
                                       items: _woodOptions,
@@ -500,6 +623,7 @@ class _BulkJobsTableSheetState extends State<_BulkJobsTableSheet> {
                                   SizedBox(
                                     width: tileW,
                                     child: _compactDropdown(
+                                      otherKey: 'frame_section',
                                       label: _label('frame_section', 'Frame (நிலை)'),
                                       value: _commonFrame,
                                       items: _frameOptions,
@@ -510,6 +634,7 @@ class _BulkJobsTableSheetState extends State<_BulkJobsTableSheet> {
                                   SizedBox(
                                     width: tileW,
                                     child: _compactDropdown(
+                                      otherKey: 'door_thickness',
                                       label: _label('door_thickness', 'Door Thickness'),
                                       value: _commonThickness,
                                       items: _thickOptions,
@@ -520,6 +645,7 @@ class _BulkJobsTableSheetState extends State<_BulkJobsTableSheet> {
                                   SizedBox(
                                     width: tileW,
                                     child: _compactDropdown(
+                                      otherKey: 'leaf_type',
                                       label: _label('leaf_type', 'Leaf Type'),
                                       value: _commonLeaf,
                                       items: _leafOptions,
@@ -530,6 +656,7 @@ class _BulkJobsTableSheetState extends State<_BulkJobsTableSheet> {
                                   SizedBox(
                                     width: tileW,
                                     child: _compactDropdown(
+                                      otherKey: 'polish_shade',
                                       label: _label('polish_shade', 'Sealer / Polish'),
                                       value: _commonPolish,
                                       items: _polishOptions,
@@ -539,6 +666,7 @@ class _BulkJobsTableSheetState extends State<_BulkJobsTableSheet> {
                                 SizedBox(
                                   width: tileW,
                                   child: _compactDropdown(
+                                    otherKey: 'default_category',
                                     label: 'Default ${_label('woodwork_category', 'Type')}',
                                     value: _defaultCategory,
                                     items: _catOptions,
@@ -570,19 +698,13 @@ class _BulkJobsTableSheetState extends State<_BulkJobsTableSheet> {
                             final curVal = _commonCustomValues[key] ?? '';
                             if (fType == 'select') {
                               final opts = OrderFormHelpers.resolveSelectOptions(cf, widget.selectMasters, _catOptions);
-                              final safe = {...opts, if (curVal.isNotEmpty) curVal}.toList();
-                              return DropdownButtonFormField<String>(
-                                key: ValueKey('bulk_cf_${key}_$curVal'),
-                                initialValue: curVal.isNotEmpty ? curVal : null,
-                                isExpanded: true,
-                                decoration: InputDecoration(
-                                  labelText: lbl,
-                                  isDense: true,
-                                  contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
-                                ),
-                                hint: const Text('Select'),
-                                items: safe.map((o) => DropdownMenuItem(value: o, child: Text(o))).toList(),
-                                onChanged: (v) => setState(() => _commonCustomValues[key] = v ?? ''),
+                              return _compactDropdown(
+                                otherKey: 'cf::$key',
+                                label: lbl,
+                                value: curVal,
+                                items: opts,
+                                allowEmpty: true,
+                                onChanged: (v) => setState(() => _commonCustomValues[key] = v),
                               );
                             }
                             final ctrl = _commonCustomCtrls.putIfAbsent(key, () => TextEditingController(text: curVal));
@@ -694,22 +816,44 @@ class _BulkJobsTableSheetState extends State<_BulkJobsTableSheet> {
                                     Expanded(
                                       flex: 3,
                                       child: DropdownButtonFormField<String>(
-                                        key: ValueKey('row_${i}_${r.category}'),
-                                        initialValue: r.category,
+                                        key: ValueKey('row_${i}_${r.otherCategoryMode ? 'other' : r.category}_${_catOptions.length}'),
+                                        initialValue: r.otherCategoryMode
+                                            ? OrderFormHelpers.otherOptionValue
+                                            : (_catOptions.contains(r.category) ? r.category : (_catOptions.isNotEmpty ? _catOptions.first : null)),
                                         isExpanded: true,
                                         decoration: const InputDecoration(
                                           isDense: true,
                                           contentPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 7),
                                         ),
                                         style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: AppTheme.textDark),
-                                        items: _catOptions
-                                            .map((c) => DropdownMenuItem(
-                                                  value: c,
-                                                  child: Text(c, maxLines: 1, overflow: TextOverflow.ellipsis),
-                                                ))
-                                            .toList(),
+                                        items: [
+                                          ..._catOptions.map((c) => DropdownMenuItem<String>(
+                                                value: c,
+                                                child: Text(c, maxLines: 1, overflow: TextOverflow.ellipsis),
+                                              )),
+                                          const DropdownMenuItem<String>(
+                                            value: OrderFormHelpers.otherOptionValue,
+                                            child: Text(
+                                              OrderFormHelpers.otherOptionLabel,
+                                              style: TextStyle(fontWeight: FontWeight.w700, color: AppTheme.woodPrimary),
+                                            ),
+                                          ),
+                                        ],
                                         onChanged: (v) {
-                                          if (v != null) setState(() => r.category = v);
+                                          if (v == OrderFormHelpers.otherOptionValue) {
+                                            setState(() {
+                                              r.otherCategoryMode = true;
+                                              r.otherCategoryCtrl.clear();
+                                              _error = null;
+                                            });
+                                          } else if (v != null) {
+                                            setState(() {
+                                              r.otherCategoryMode = false;
+                                              r.otherCategoryCtrl.clear();
+                                              r.category = v;
+                                              _error = null;
+                                            });
+                                          }
                                         },
                                       ),
                                     ),
@@ -775,6 +919,24 @@ class _BulkJobsTableSheetState extends State<_BulkJobsTableSheet> {
                                       ),
                                   ],
                                 ),
+                                if (r.otherCategoryMode) ...[
+                                  const SizedBox(height: 6),
+                                  TextField(
+                                    controller: r.otherCategoryCtrl,
+                                    textCapitalization: TextCapitalization.words,
+                                    style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600),
+                                    onChanged: (txt) => setState(() {
+                                      r.category = txt.trim();
+                                      _error = null;
+                                    }),
+                                    decoration: InputDecoration(
+                                      labelText: 'Enter new ${_label('woodwork_category', 'Type')}',
+                                      hintText: 'Type new category (adds to Master)',
+                                      isDense: true,
+                                      contentPadding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7),
+                                    ),
+                                  ),
+                                ],
                                 const SizedBox(height: 6),
                                 TextField(
                                   controller: r.noteCtrl,

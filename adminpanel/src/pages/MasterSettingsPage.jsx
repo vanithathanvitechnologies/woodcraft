@@ -986,35 +986,59 @@ export default function MasterSettingsPage({ initialTab = 'branches' }) {
                 </button>
               </div>
 
-              <div className="card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
-                <div>
-                  <h3 style={{ margin: 0, color: 'var(--wood-dark)' }}>Woodwork Categories (Woodwork Type Select Box)</h3>
-                  <p style={{ margin: 0, fontSize: 13, color: 'var(--muted)' }}>
-                    Door, Window, Wood Frames, Hard Wood and any custom categories are managed in Wooden Categories.
-                  </p>
-                </div>
-                <button type="button" className="btn btn-outline" onClick={() => navigate('/categories')}>
-                  🪵 Manage Wooden Categories
-                </button>
-              </div>
+              {(() => {
+                const catField = formFields.find((f) => f.field_key === 'woodwork_category');
+                const catLabel = catField?.label || 'Woodwork Type';
+                const catOpts = catField?.options || [];
+                return (
+                  <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
+                      <div>
+                        <h3 style={{ margin: 0, color: 'var(--wood-dark)' }}>
+                          {catLabel} ({catOpts.length})
+                        </h3>
+                        <p style={{ margin: 0, fontSize: 13, color: 'var(--muted)' }}>
+                          Managed in Wooden Categories — new values entered via &ldquo;Other&rdquo; in the Order Form are also added here automatically.
+                        </p>
+                      </div>
+                      <button type="button" className="btn btn-outline" onClick={() => navigate('/categories')}>
+                        🪵 Manage Wooden Categories
+                      </button>
+                    </div>
+                    {catOpts.length > 0 && (
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                        {catOpts.map((opt, i) => (
+                          <span key={i} className="badge badge-stage">
+                            {opt}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
 
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))', gap: 16 }}>
                 {MASTER_LIST_META.map((meta) => {
                   const list = selectMasters[meta.key] || [];
+                  const linkedField = formFields.find((f) => f.options_key === meta.key);
+                  const displayTitle = linkedField?.label || meta.title;
                   return (
                     <div className="card" key={meta.key} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                       <div>
                         <h3 style={{ margin: 0, fontSize: 16, color: 'var(--wood-dark)' }}>
-                          {meta.title} ({list.length})
+                          {displayTitle} ({list.length})
                         </h3>
-                        <p style={{ margin: 0, fontSize: 12, color: 'var(--muted)' }}>{meta.hint}</p>
+                        <p style={{ margin: 0, fontSize: 12, color: 'var(--muted)' }}>
+                          {displayTitle !== meta.title ? `${meta.title} • ` : ''}{meta.hint}
+                        </p>
                       </div>
 
                       <div style={{ display: 'flex', gap: 6 }}>
                         <input
                           className="input"
                           style={{ flex: 1 }}
-                          placeholder={`Add new ${meta.title}...`}
+                          placeholder={`Add new ${displayTitle}...`}
                           value={newOptionInputs[meta.key] || ''}
                           onChange={(e) => setNewOptionInputs((prev) => ({ ...prev, [meta.key]: e.target.value }))}
                           onKeyDown={(e) => {

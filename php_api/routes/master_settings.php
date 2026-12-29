@@ -556,6 +556,371 @@ function getMasterSettingsPhp(PDO $pdo, bool $includeInactiveBranches = false, b
     return $result;
 }
 
+function normalizeOptionComparePhp(string $val): string {
+    $trimmed = trim($val);
+    return function_exists('mb_strtolower') ? mb_strtolower($trimmed, 'UTF-8') : strtolower($trimmed);
+}
+
+function isValidMasterSelectOptionValuePhp(string $val): bool {
+    $trimmed = trim($val);
+    if ($trimmed === '') return false;
+    $len = function_exists('mb_strlen') ? mb_strlen($trimmed, 'UTF-8') : strlen($trimmed);
+    if ($len > 120) return false;
+    $low = normalizeOptionComparePhp($trimmed);
+    return !in_array($low, ['-', 'null', 'none', 'n/a', 'other', '__other__'], true);
+}
+
+function appendUniqueOptionCaseInsensitivePhp(array &$list, string $value): bool {
+    $trimmed = trim($value);
+    if (!isValidMasterSelectOptionValuePhp($trimmed)) return false;
+    $target = normalizeOptionComparePhp($trimmed);
+    foreach ($list as $existing) {
+        if (normalizeOptionComparePhp((string)$existing) === $target) {
+            return false;
+        }
+    }
+    $list[] = $trimmed;
+    return true;
+}
+
+function ensureWoodenCategoryValuePhp(PDO $pdo, string $name, ?int $userId = null): bool {
+    $trimmed = trim($name);
+    if (!isValidMasterSelectOptionValuePhp($trimmed)) return false;
+    $trimmed = function_exists('mb_substr') ? mb_substr($trimmed, 0, 100, 'UTF-8') : substr($trimmed, 0, 100);
+    ensureWoodenCategoriesTable($pdo);
+
+    $chk = $pdo->prepare('SELECT id, is_active FROM wooden_categories WHERE LOWER(TRIM(name)) = LOWER(?) LIMIT 1');
+    $chk->execute([$trimmed]);
+    $existing = $chk->fetch();
+    if ($existing) {
+        if (empty($existing['is_active'])) {
+            $pdo->prepare('UPDATE wooden_categories SET is_active = 1 WHERE id = ?')->execute([(int)$existing['id']]);
+            return true;
+        }
+        return false;
+    }
+
+    $maxOrder = (int)$pdo->query('SELECT COALESCE(MAX(sort_order), 0) FROM wooden_categories')->fetchColumn();
+    $ins = $pdo->prepare(
+        'INSERT INTO wooden_categories (name, description, is_active, sort_order, created_by) VALUES (?, ?, 1, ?, ?)'
+    );
+    $ins->execute([$trimmed, 'Added from Order Form', $maxOrder + 1, $userId ?: null]);
+    return true;
+}
+
+function ensureBranchByNamePhp(PDO $pdo, string $name, string $requestedPrefix = '', ?int $userId = null): ?array {
+    $trimmed = trim($name);
+    if (!isValidMasterSelectOptionValuePhp($trimmed)) return null;
+    $trimmed = function_exists('mb_substr') ? mb_substr($trimmed, 0, 120, 'UTF-8') : substr($trimmed, 0, 120);
+    ensureMasterSettingsAndBranchesPhp($pdo);
+
+    $chk = $pdo->prepare('SELECT id, name, order_prefix, is_active FROM branches WHERE LOWER(TRIM(name)) = LOWER(?) LIMIT 1');
+    $chk->execute([$trimmed]);
+    $existing = $chk->fetch();
+    if ($existing) {
+        if (empty($existing['is_active'])) {
+            $pdo->prepare('UPDATE branches SET is_active = 1 WHERE id = ?')->execute([(int)$existing['id']]);
+            $existing['is_active'] = 1;
+        }
+        return $existing;
+    }
+
+    $basePrefix = normalizeBranchOrderPrefixPhp($requestedPrefix);
+    if ($basePrefix === '') {
+        $ascii = strtoupper((string)preg_replace('/[^A-Za-z0-9]/', '', $trimmed));
+        $basePrefix = substr($ascii, 0, 3);
+        if (strlen($basePrefix) < 2) {
+            $basePrefix = 'BR';
+        }
+    }
+
+    $prefix = $basePrefix;
+    $suffix = 2;
+    $pfxChk = $pdo->prepare('SELECT id FROM branches WHERE UPPER(TRIM(order_prefix)) = ? LIMIT 1');
+    while (true) {
+        $pfxChk->execute([$prefix]);
+        if (!$pfxChk->fetch()) break;
+        $prefix = substr($basePrefix, 0, 16) . $suffix;
+        $suffix++;
+    }
+
+    $maxOrder = (int)$pdo->query('SELECT COALESCE(MAX(sort_order), 0) FROM branches')->fetchColumn();
+    $ins = $pdo->prepare(
+        'INSERT INTO branches (name, branch_code, order_prefix, city, address, phone, manager_name, email, is_active, sort_order, created_by)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)'
+    );
+    $ins->execute([$trimmed, $prefix, $prefix, '', '', '', '', '', $maxOrder + 1, $userId ?: null]);
+    $newId = (int)$pdo->lastInsertId();
+
+    $get = $pdo->prepare('SELECT id, name, order_prefix, is_active FROM branches WHERE id = ? LIMIT 1');
+    $get->execute([$newId]);
+    return $get->fetch() ?: null;
+}
+
+function addSingleMasterSelectOptionPhp(PDO $pdo, string $fieldKey, string $value, ?int $userId = null, string $branchPrefix = ''): array {
+    ensureMasterSettingsAndBranchesPhp($pdo);
+    $trimmedVal = trim($value);
+    $key = trim($fieldKey);
+
+    if ($key === 'woodwork_category' || $key === 'categories' || $key === 'woodwork_categories') {
+        $added = ensureWoodenCategoryValuePhp($pdo, $trimmedVal, $userId);
+        return ['added' => $added, 'value' => $trimmedVal];
+    }
+    if ($key === 'branch_id' || $key === 'branches') {
+        $existingChk = $pdo->prepare('SELECT id FROM branches WHERE LOWER(TRIM(name)) = LOWER(?) LIMIT 1');
+        $existingChk->execute([$trimmedVal]);
+        $alreadyExisted = (bool)$existingChk->fetch();
+        $branch = ensureBranchByNamePhp($pdo, $trimmedVal, $branchPrefix, $userId);
+        return [
+            'added' => !$alreadyExisted && $branch !== null,
+            'value' => $branch ? (string)$branch['name'] : $trimmedVal,
+            'branch' => $branch,
+        ];
+    }
+
+    $row = $pdo->query('SELECT order_form_fields_json, select_masters_json FROM master_settings WHERE id = 1 LIMIT 1')->fetch();
+    $selectMasters = sanitizeSelectMastersPhp(
+        parseJsonField($row['select_masters_json'] ?? null, getDefaultSelectMastersPhp())
+    );
+    $orderFormFields = sanitizeOrderFormFieldsPhp(
+        parseJsonField($row['order_form_fields_json'] ?? null, getDefaultOrderFormFieldsPhp()),
+        $selectMasters
+    );
+
+    $builtinKeyToMaster = [
+        'frame_section' => 'frame_sections',
+        'door_thickness' => 'door_thicknesses',
+        'leaf_type' => 'leaf_types',
+        'wood_species' => 'wood_species',
+        'polish_shade' => 'polish_shades',
+        'priority' => 'priorities',
+        'production_place' => 'production_places',
+    ];
+
+    $changed = false;
+    if (isset($builtinKeyToMaster[$key])) {
+        $masterKey = $builtinKeyToMaster[$key];
+        if (!isset($selectMasters[$masterKey]) || !is_array($selectMasters[$masterKey])) {
+            $selectMasters[$masterKey] = [];
+        }
+        $changed = appendUniqueOptionCaseInsensitivePhp($selectMasters[$masterKey], $trimmedVal);
+    } elseif (array_key_exists($key, $selectMasters)) {
+        $changed = appendUniqueOptionCaseInsensitivePhp($selectMasters[$key], $trimmedVal);
+    } else {
+        foreach ($orderFormFields as &$f) {
+            if ((string)($f['field_key'] ?? '') !== $key) continue;
+            if (strtolower((string)($f['field_type'] ?? '')) !== 'select') break;
+            $optKey = trim((string)($f['options_key'] ?? ''));
+            if ($optKey === 'categories') {
+                $added = ensureWoodenCategoryValuePhp($pdo, $trimmedVal, $userId);
+                return ['added' => $added, 'value' => $trimmedVal];
+            } elseif ($optKey !== '' && $optKey !== 'branches') {
+                if (!isset($selectMasters[$optKey]) || !is_array($selectMasters[$optKey])) {
+                    $selectMasters[$optKey] = [];
+                }
+                $changed = appendUniqueOptionCaseInsensitivePhp($selectMasters[$optKey], $trimmedVal);
+            } else {
+                if (!isset($f['options']) || !is_array($f['options'])) {
+                    $f['options'] = [];
+                }
+                $changed = appendUniqueOptionCaseInsensitivePhp($f['options'], $trimmedVal);
+            }
+            break;
+        }
+        unset($f);
+    }
+
+    if ($changed) {
+        $pdo->prepare(
+            'UPDATE master_settings SET order_form_fields_json = ?, select_masters_json = ?, updated_by = ? WHERE id = 1'
+        )->execute([
+            json_encode($orderFormFields, JSON_UNESCAPED_UNICODE),
+            json_encode($selectMasters, JSON_UNESCAPED_UNICODE),
+            $userId ?: null,
+        ]);
+    }
+
+    return ['added' => $changed, 'value' => $trimmedVal];
+}
+
+function registerMasterSelectValuesFromOrderPhp(
+    PDO $pdo,
+    array $normalizedJobs,
+    array $body,
+    array $orderCustomFields,
+    ?int $userId = null
+): array {
+    ensureMasterSettingsAndBranchesPhp($pdo);
+    $row = $pdo->query('SELECT order_form_fields_json, select_masters_json FROM master_settings WHERE id = 1 LIMIT 1')->fetch();
+    $selectMasters = sanitizeSelectMastersPhp(
+        parseJsonField($row['select_masters_json'] ?? null, getDefaultSelectMastersPhp())
+    );
+    $orderFormFields = sanitizeOrderFormFieldsPhp(
+        parseJsonField($row['order_form_fields_json'] ?? null, getDefaultOrderFormFieldsPhp()),
+        $selectMasters
+    );
+
+    $fieldIdxByKey = [];
+    $fieldIdxByLabel = [];
+    foreach ($orderFormFields as $idx => $f) {
+        $fk = trim((string)($f['field_key'] ?? ''));
+        if ($fk !== '') {
+            $fieldIdxByKey[$fk] = $idx;
+        }
+        $lbl = normalizeOptionComparePhp((string)($f['label'] ?? ''));
+        if ($lbl !== '' && !isset($fieldIdxByLabel[$lbl])) {
+            $fieldIdxByLabel[$lbl] = $idx;
+        }
+    }
+
+    $isFieldSelectActive = function (string $key) use ($orderFormFields, $fieldIdxByKey): bool {
+        if (!isset($fieldIdxByKey[$key])) return true;
+        $f = $orderFormFields[$fieldIdxByKey[$key]];
+        return !empty($f['is_active']) && strtolower((string)($f['field_type'] ?? '')) === 'select';
+    };
+
+    $added = [];
+    $masterChanged = false;
+
+    $addForMasterKey = function (string $fieldKey, string $masterKey, string $val) use (&$selectMasters, &$masterChanged, &$added, $orderFormFields, $fieldIdxByKey): void {
+        if (!isset($selectMasters[$masterKey]) || !is_array($selectMasters[$masterKey])) {
+            $selectMasters[$masterKey] = [];
+        }
+        if (appendUniqueOptionCaseInsensitivePhp($selectMasters[$masterKey], $val)) {
+            $masterChanged = true;
+            $lbl = isset($fieldIdxByKey[$fieldKey]) ? (string)$orderFormFields[$fieldIdxByKey[$fieldKey]]['label'] : $fieldKey;
+            $added[] = ['field_key' => $fieldKey, 'label' => $lbl, 'value' => trim($val)];
+        }
+    };
+
+    $builtinJobSelects = [
+        'frame_section' => 'frame_sections',
+        'door_thickness' => 'door_thicknesses',
+        'leaf_type' => 'leaf_types',
+        'wood_species' => 'wood_species',
+        'polish_shade' => 'polish_shades',
+    ];
+
+    $processCustomEntries = function (array $entries) use (
+        $pdo,
+        $userId,
+        &$orderFormFields,
+        &$selectMasters,
+        &$masterChanged,
+        &$added,
+        $fieldIdxByKey,
+        $fieldIdxByLabel
+    ): void {
+        foreach ($entries as $cf) {
+            if (!is_array($cf)) continue;
+            $val = trim((string)($cf['value'] ?? ''));
+            if (!isValidMasterSelectOptionValuePhp($val)) continue;
+
+            $fk = trim((string)($cf['field_key'] ?? ''));
+            $idx = null;
+            if ($fk !== '' && isset($fieldIdxByKey[$fk])) {
+                $idx = $fieldIdxByKey[$fk];
+            } else {
+                $lblNorm = normalizeOptionComparePhp((string)($cf['label'] ?? ''));
+                if ($lblNorm !== '' && isset($fieldIdxByLabel[$lblNorm])) {
+                    $idx = $fieldIdxByLabel[$lblNorm];
+                }
+            }
+            if ($idx === null) continue;
+
+            $fieldDef = $orderFormFields[$idx];
+            if (empty($fieldDef['is_active']) || strtolower((string)($fieldDef['field_type'] ?? '')) !== 'select') {
+                continue;
+            }
+
+            $optKey = trim((string)($fieldDef['options_key'] ?? ''));
+            $resolvedKey = (string)$fieldDef['field_key'];
+            $resolvedLabel = (string)$fieldDef['label'];
+
+            if ($optKey === 'categories') {
+                if (ensureWoodenCategoryValuePhp($pdo, $val, $userId)) {
+                    $added[] = ['field_key' => $resolvedKey, 'label' => $resolvedLabel, 'value' => $val];
+                }
+            } elseif ($optKey !== '' && $optKey !== 'branches') {
+                if (!isset($selectMasters[$optKey]) || !is_array($selectMasters[$optKey])) {
+                    $selectMasters[$optKey] = [];
+                }
+                if (appendUniqueOptionCaseInsensitivePhp($selectMasters[$optKey], $val)) {
+                    $masterChanged = true;
+                    $added[] = ['field_key' => $resolvedKey, 'label' => $resolvedLabel, 'value' => $val];
+                }
+            } else {
+                if (!isset($orderFormFields[$idx]['options']) || !is_array($orderFormFields[$idx]['options'])) {
+                    $orderFormFields[$idx]['options'] = [];
+                }
+                if (appendUniqueOptionCaseInsensitivePhp($orderFormFields[$idx]['options'], $val)) {
+                    $masterChanged = true;
+                    $added[] = ['field_key' => $resolvedKey, 'label' => $resolvedLabel, 'value' => $val];
+                }
+            }
+        }
+    };
+
+    foreach ($normalizedJobs as $nj) {
+        if (!is_array($nj)) continue;
+
+        $catVal = trim((string)($nj['woodwork_category'] ?? ''));
+        if ($isFieldSelectActive('woodwork_category') && isValidMasterSelectOptionValuePhp($catVal)) {
+            if (ensureWoodenCategoryValuePhp($pdo, $catVal, $userId)) {
+                $catLbl = isset($fieldIdxByKey['woodwork_category'])
+                    ? (string)$orderFormFields[$fieldIdxByKey['woodwork_category']]['label']
+                    : 'Woodwork Type';
+                $added[] = ['field_key' => 'woodwork_category', 'label' => $catLbl, 'value' => $catVal];
+            }
+        }
+
+        foreach ($builtinJobSelects as $fKey => $mKey) {
+            if (!$isFieldSelectActive($fKey)) continue;
+            $val = trim((string)($nj[$fKey] ?? ''));
+            if (isValidMasterSelectOptionValuePhp($val)) {
+                $addForMasterKey($fKey, $mKey, $val);
+            }
+        }
+
+        if (!empty($nj['custom_fields']) && is_array($nj['custom_fields'])) {
+            $processCustomEntries($nj['custom_fields']);
+        }
+    }
+
+    // Order-level built-in select fields
+    $priorityVal = trim((string)($body['priority'] ?? ''));
+    if ($isFieldSelectActive('priority') && isValidMasterSelectOptionValuePhp($priorityVal)) {
+        $addForMasterKey('priority', 'priorities', $priorityVal);
+    }
+
+    $prodPlaceVal = trim((string)($body['production_place'] ?? ''));
+    if (
+        isset($fieldIdxByKey['production_place']) &&
+        !empty($orderFormFields[$fieldIdxByKey['production_place']]['is_active']) &&
+        strtolower((string)($orderFormFields[$fieldIdxByKey['production_place']]['field_type'] ?? '')) === 'select' &&
+        isValidMasterSelectOptionValuePhp($prodPlaceVal)
+    ) {
+        $addForMasterKey('production_place', 'production_places', $prodPlaceVal);
+    }
+
+    // Order-level custom select fields
+    if (!empty($orderCustomFields)) {
+        $processCustomEntries($orderCustomFields);
+    }
+
+    if ($masterChanged) {
+        $pdo->prepare(
+            'UPDATE master_settings SET order_form_fields_json = ?, select_masters_json = ?, updated_by = ? WHERE id = 1'
+        )->execute([
+            json_encode($orderFormFields, JSON_UNESCAPED_UNICODE),
+            json_encode($selectMasters, JSON_UNESCAPED_UNICODE),
+            $userId ?: null,
+        ]);
+    }
+
+    return $added;
+}
+
 function handleBranchesRoutes(string $method, array $segments): void {
     $pdo = getDb();
     ensureMasterSettingsAndBranchesPhp($pdo);
@@ -770,6 +1135,28 @@ function handleMasterSettingsRoutes(string $method, array $segments): void {
         jsonResponse([
             'success' => true,
             'settings' => getMasterSettingsPhp($pdo, $includeInactive, $isAdminOrOwner),
+        ]);
+    }
+
+    // POST /api/master-settings/add-option — Allow Sales / Owner / Admin to add a new "Other" select value under its Master Settings label
+    if ($method === 'POST' && ($segments[0] ?? '') === 'add-option') {
+        $authUser = requireRoles(['admin', 'owner', 'sales']);
+        $body = getJsonBody();
+        $fieldKey = trim((string)($body['field_key'] ?? ''));
+        $value = trim((string)($body['value'] ?? ''));
+        $branchPrefix = trim((string)($body['branch_order_prefix'] ?? ''));
+        if ($fieldKey === '' || !isValidMasterSelectOptionValuePhp($value)) {
+            jsonResponse(['success' => false, 'message' => 'Valid field_key and option value are required'], 400);
+        }
+        $result = addSingleMasterSelectOptionPhp($pdo, $fieldKey, $value, (int)($authUser['id'] ?? 0), $branchPrefix);
+        $role = (string)($authUser['role'] ?? '');
+        $isAdminOrOwner = in_array($role, ['admin', 'owner'], true);
+        jsonResponse([
+            'success' => true,
+            'added' => (bool)$result['added'],
+            'value' => $result['value'],
+            'branch' => $result['branch'] ?? null,
+            'settings' => getMasterSettingsPhp($pdo, $isAdminOrOwner, $isAdminOrOwner),
         ]);
     }
 

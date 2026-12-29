@@ -52,6 +52,13 @@ class _AiCombinerTabState extends State<AiCombinerTab> with WidgetsBindingObserv
   final Map<String, String> _jobCustomValues = {};
   final Map<String, String> _orderCustomValues = {};
 
+  // "Other" option mode & textbox controllers for every Order Form Select Box
+  final Set<String> _otherModeFields = {};
+  final Map<String, TextEditingController> _otherTextCtrls = {};
+  bool _branchOtherMode = false;
+  final _otherBranchNameCtrl = TextEditingController();
+  final _otherBranchPrefixCtrl = TextEditingController();
+
   // Selected catalog designs + element per design (any 1+ designs allowed)
   final Map<int, String> _selectedElements = {};
 
@@ -166,7 +173,42 @@ class _AiCombinerTabState extends State<AiCombinerTab> with WidgetsBindingObserv
     for (final c in _customFieldCtrls.values) {
       c.dispose();
     }
+    for (final c in _otherTextCtrls.values) {
+      c.dispose();
+    }
+    _otherBranchNameCtrl.dispose();
+    _otherBranchPrefixCtrl.dispose();
     super.dispose();
+  }
+
+  TextEditingController _otherCtrlFor(String otherKey) {
+    return _otherTextCtrls.putIfAbsent(otherKey, () => TextEditingController());
+  }
+
+  void _clearOtherModeForPrefix(String prefix) {
+    _otherModeFields.removeWhere((k) => k.startsWith(prefix));
+    _otherTextCtrls.removeWhere((k, c) {
+      if (k.startsWith(prefix)) {
+        c.dispose();
+        return true;
+      }
+      return false;
+    });
+  }
+
+  String _computedAutoBranchPrefix() {
+    final typed = _otherBranchPrefixCtrl.text
+        .trim()
+        .toUpperCase()
+        .replaceAll(RegExp(r'[^A-Z0-9_-]'), '');
+    if (typed.isNotEmpty) return typed.length > 20 ? typed.substring(0, 20) : typed;
+    final cleanName = _otherBranchNameCtrl.text
+        .trim()
+        .toUpperCase()
+        .replaceAll(RegExp(r'[^A-Z0-9]'), '');
+    if (cleanName.length >= 3) return cleanName.substring(0, 3);
+    if (cleanName.length >= 2) return cleanName;
+    return 'BR';
   }
 
   TextEditingController _customCtrlFor(String section, String key) {
@@ -203,8 +245,9 @@ class _AiCombinerTabState extends State<AiCombinerTab> with WidgetsBindingObserv
   }
 
   void _syncDisabledAndMasterValues() {
-    String syncMaster(String current, String masterKey, String fieldKey) {
+    String syncMaster(String current, String masterKey, String fieldKey, {String section = 'job'}) {
       if (!OrderFormHelpers.isFieldEnabled(_orderFormFields, fieldKey)) return '';
+      if (_otherModeFields.contains('$section::$fieldKey')) return current;
       final opts = _selectMasters[masterKey] ?? const <String>[];
       return opts.contains(current) ? current : '';
     }
@@ -214,7 +257,7 @@ class _AiCombinerTabState extends State<AiCombinerTab> with WidgetsBindingObserv
     _leafType = syncMaster(_leafType, 'leaf_types', 'leaf_type');
     _woodSpecies = syncMaster(_woodSpecies, 'wood_species', 'wood_species');
     _polishShade = syncMaster(_polishShade, 'polish_shades', 'polish_shade');
-    _priority = syncMaster(_priority, 'priorities', 'priority');
+    _priority = syncMaster(_priority, 'priorities', 'priority', section: 'order');
 
     if (!OrderFormHelpers.isFieldEnabled(_orderFormFields, 'carving_pattern')) _carvingCtrl.clear();
     if (!OrderFormHelpers.isFieldEnabled(_orderFormFields, 'hardware')) _hardwareCtrl.clear();
@@ -493,6 +536,7 @@ class _AiCombinerTabState extends State<AiCombinerTab> with WidgetsBindingObserv
       }
       return false;
     });
+    _clearOtherModeForPrefix('job::');
     _applyCustomFieldDefaults();
   }
 
@@ -552,6 +596,7 @@ class _AiCombinerTabState extends State<AiCombinerTab> with WidgetsBindingObserv
     for (final e in draft.customFieldValues.entries) {
       _customCtrlFor('job', e.key).text = e.value;
     }
+    _clearOtherModeForPrefix('job::');
     _activeFormPristineAfterAdd = false;
   }
 
@@ -563,6 +608,12 @@ class _AiCombinerTabState extends State<AiCombinerTab> with WidgetsBindingObserv
     }
     final draft = _buildCurrentJobDraft();
     setState(() {
+      OrderFormHelpers.absorbDraftIntoMasters(
+        draft,
+        selectMasters: _selectMasters,
+        categories: _categories,
+        orderFormFields: _orderFormFields,
+      );
       if (_editingJobIndex != null && _editingJobIndex! >= 0 && _editingJobIndex! < _savedJobs.length) {
         _savedJobs[_editingJobIndex!] = draft;
         _editingJobIndex = null;
@@ -644,12 +695,27 @@ class _AiCombinerTabState extends State<AiCombinerTab> with WidgetsBindingObserv
   }
 
   String? _validateRequiredFieldsForSection(String section) {
+    if (section == 'order' && _branchOtherMode) {
+      final newBranch = _otherBranchNameCtrl.text.trim();
+      if (!OrderFormHelpers.isValidCustomOption(newBranch)) {
+        final bLabel = OrderFormHelpers.fieldLabel(_orderFormFields, 'branch_id', 'Branch');
+        return 'Please enter a valid new $bLabel name';
+      }
+    }
+
     for (final f in _orderFormFields) {
       if (f['enabled'] == false) continue;
       if ((f['section'] ?? 'job').toString() != section) continue;
-      if (f['required'] != true) continue;
       final key = (f['field_key'] ?? '').toString();
       final label = (f['label'] ?? key).toString();
+      final otherKey = '$section::$key';
+      if (_otherModeFields.contains(otherKey)) {
+        final typed = (_otherTextCtrls[otherKey]?.text ?? '').trim();
+        if (!OrderFormHelpers.isValidCustomOption(typed)) {
+          return 'Please enter a valid value for $label (Other)';
+        }
+      }
+      if (f['required'] != true) continue;
       String val = '';
       switch (key) {
         case 'woodwork_category':
@@ -689,9 +755,11 @@ class _AiCombinerTabState extends State<AiCombinerTab> with WidgetsBindingObserv
           val = _notesCtrl.text.trim();
           break;
         case 'branch_id':
-          val = _selectedBranchId != null
-              ? '$_selectedBranchId'
-              : (_branches.isNotEmpty ? '${_branches.first['id']}' : '');
+          val = _branchOtherMode
+              ? _otherBranchNameCtrl.text.trim()
+              : (_selectedBranchId != null
+                  ? '$_selectedBranchId'
+                  : (_branches.isNotEmpty ? '${_branches.first['id']}' : ''));
           break;
         case 'production_place':
           val = _productionPlaceCtrl.text.trim();
@@ -728,6 +796,14 @@ class _AiCombinerTabState extends State<AiCombinerTab> with WidgetsBindingObserv
 
     final totalNos = result.drafts.fold<int>(0, (sum, d) => sum + d.quantity);
     setState(() {
+      for (final d in result.drafts) {
+        OrderFormHelpers.absorbDraftIntoMasters(
+          d,
+          selectMasters: _selectMasters,
+          categories: _categories,
+          orderFormFields: _orderFormFields,
+        );
+      }
       _savedJobs
         ..clear()
         ..addAll(result.drafts);
@@ -1060,7 +1136,7 @@ class _AiCombinerTabState extends State<AiCombinerTab> with WidgetsBindingObserv
       final res = await ApiService.instance.post('/catalog/ai-combine', {
         'reference_design_ids': _selectedElements.keys.toList(),
         'reference_elements': refElements,
-        'woodwork_category': _category,
+        'woodwork_category': _formWoodworkCategory.isNotEmpty ? _formWoodworkCategory : _category,
         'width_inches': double.tryParse(_widthCtrl.text) ?? 36,
         'height_inches': double.tryParse(_heightCtrl.text) ?? 84,
         'frame_section': OrderFormHelpers.isFieldEnabled(_orderFormFields, 'frame_section')
@@ -1157,9 +1233,11 @@ class _AiCombinerTabState extends State<AiCombinerTab> with WidgetsBindingObserv
     final place = _productionPlaceCtrl.text.trim();
     final memberName = _selectedProductionMemberName();
     final branch = _selectedBranch();
-    final branchLabel = branch != null
-        ? '${branch['name']} (${branch['order_prefix']}-${DateTime.now().year}-XXXX)'
-        : 'Main Branch';
+    final branchLabel = _branchOtherMode
+        ? '${_otherBranchNameCtrl.text.trim()} (${_computedAutoBranchPrefix()}-${DateTime.now().year}-XXXX • New)'
+        : (branch != null
+            ? '${branch['name']} (${branch['order_prefix']}-${DateTime.now().year}-XXXX)'
+            : 'Main Branch');
 
     // Step A: Review & click Done to save
     final confirmedDone = await showDialog<bool>(
@@ -1241,9 +1319,15 @@ class _AiCombinerTabState extends State<AiCombinerTab> with WidgetsBindingObserv
           : 'Normal';
 
       final selectedBranch = _selectedBranch();
+      final isNewBranch = _branchOtherMode && _otherBranchNameCtrl.text.trim().isNotEmpty;
       final res = await ApiService.instance.post('/orders', {
-        if (_selectedBranchId != null) 'branch_id': _selectedBranchId,
-        if ((selectedBranch?['name'] ?? '').toString().trim().isNotEmpty)
+        if (!isNewBranch && _selectedBranchId != null) 'branch_id': _selectedBranchId,
+        if (isNewBranch) ...{
+          'branch_name': _otherBranchNameCtrl.text.trim(),
+          if (_otherBranchPrefixCtrl.text.trim().isNotEmpty)
+            'branch_order_prefix': _otherBranchPrefixCtrl.text.trim().toUpperCase(),
+          'create_branch_if_missing': true,
+        } else if ((selectedBranch?['name'] ?? '').toString().trim().isNotEmpty)
           'branch_name': selectedBranch!['name'].toString().trim(),
         if (_selectedCustomerId != null) 'customer_id': _selectedCustomerId,
         'customer_name': _custNameCtrl.text.trim(),
@@ -1355,14 +1439,85 @@ class _AiCombinerTabState extends State<AiCombinerTab> with WidgetsBindingObserv
 
       final assignedLabel = (createdOrder['assigned_production_user_name'] ?? _selectedProductionMemberName()).toString();
       final savedPlace = (createdOrder['production_place'] ?? place).toString().trim();
+      final addedMasterCount = (res['added_master_values'] is List) ? (res['added_master_values'] as List).length : 0;
+
+      // Sync any updated master_settings returned by the server immediately so the next Order Form sees new options right away
+      Map<String, dynamic>? updatedSettings;
+      if (res['master_settings'] is Map) {
+        updatedSettings = Map<String, dynamic>.from(res['master_settings'] as Map);
+        await ApiService.instance.cacheMasterSettings(updatedSettings);
+      }
+      if (!mounted) return;
 
       setState(() {
+        for (final j in allJobs) {
+          OrderFormHelpers.absorbDraftIntoMasters(
+            j,
+            selectMasters: _selectMasters,
+            categories: _categories,
+            orderFormFields: _orderFormFields,
+          );
+        }
+        OrderFormHelpers.mergeCustomValueIntoMasters(
+          fieldKey: 'priority',
+          value: priorityValue,
+          selectMasters: _selectMasters,
+          categories: _categories,
+          orderFormFields: _orderFormFields,
+        );
+        if (place.isNotEmpty) {
+          OrderFormHelpers.mergeCustomValueIntoMasters(
+            fieldKey: 'production_place',
+            value: place,
+            selectMasters: _selectMasters,
+            categories: _categories,
+            orderFormFields: _orderFormFields,
+          );
+        }
+        _orderCustomValues.forEach((k, v) {
+          OrderFormHelpers.mergeCustomValueIntoMasters(
+            fieldKey: k,
+            value: v,
+            selectMasters: _selectMasters,
+            categories: _categories,
+            orderFormFields: _orderFormFields,
+          );
+        });
+
+        if (updatedSettings != null) {
+          final srvBranches = ((updatedSettings['branches'] as List?) ?? [])
+              .whereType<Map>()
+              .map((m) => Map<String, dynamic>.from(m))
+              .where((b) => b['is_active'] == null || b['is_active'] == 1 || b['is_active'] == true || '${b['is_active']}' == '1')
+              .toList();
+          if (srvBranches.isNotEmpty) {
+            _branches = srvBranches;
+            final createdBranchId = int.tryParse('${createdOrder['branch_id']}');
+            if (createdBranchId != null && _branches.any((b) => int.tryParse('${b['id']}') == createdBranchId)) {
+              _selectedBranchId = createdBranchId;
+            }
+          }
+          final srvCats = ((updatedSettings['categories'] as List?) ?? [])
+              .map((c) => c.toString().trim())
+              .where((c) => c.isNotEmpty)
+              .toList();
+          if (srvCats.isNotEmpty) {
+            _categories = srvCats;
+          }
+          _selectMasters = OrderFormHelpers.parseSelectMasters(updatedSettings['select_masters']);
+          _orderFormFields = OrderFormHelpers.parseOrderFormFields(updatedSettings['order_form_fields']);
+        }
+
         _lastSavedOrder = createdOrder;
         _savedJobs.clear();
         _editingJobIndex = null;
         _activeFormPristineAfterAdd = false;
         _selectedCustomerId = null;
         _useExistingCustomer = false;
+        _branchOtherMode = false;
+        _otherBranchNameCtrl.clear();
+        _otherBranchPrefixCtrl.clear();
+        _clearOtherModeForPrefix('order::');
         _custNameCtrl.clear();
         _custMobileCtrl.clear();
         _custAddressCtrl.clear();
@@ -1379,13 +1534,16 @@ class _AiCombinerTabState extends State<AiCombinerTab> with WidgetsBindingObserv
         _applyCategoryDefaultsOnly(_category);
       });
 
-      // Refresh customer list in case a new customer was created
+      // Refresh customer list & master settings in case a new customer / option / branch was created
       _loadCatalog();
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           backgroundColor: AppTheme.success,
-          content: Text('Order ${createdOrder['job_id']} saved (${allJobs.length} job${allJobs.length > 1 ? 's' : ''}) & sent to $assignedLabel!'),
+          content: Text(
+            'Order ${createdOrder['job_id']} saved (${allJobs.length} job${allJobs.length > 1 ? 's' : ''}) & sent to $assignedLabel!'
+            '${addedMasterCount > 0 ? ' ($addedMasterCount new option${addedMasterCount > 1 ? 's' : ''} added to Master)' : ''}',
+          ),
         ),
       );
 
@@ -1529,6 +1687,110 @@ class _AiCombinerTabState extends State<AiCombinerTab> with WidgetsBindingObserv
     );
   }
 
+  Widget _buildSelectWithOther({
+    required String otherKey,
+    required String label,
+    required bool required,
+    required String currentValue,
+    required List<String> options,
+    required ValueChanged<String> onExistingSelected,
+    required ValueChanged<String> onOtherTextChanged,
+    IconData? prefixIcon,
+    bool markJobEdited = true,
+  }) {
+    final isOther = _otherModeFields.contains(otherKey);
+    final cleanOptions = <String>[];
+    for (final raw in options) {
+      final s = raw.trim();
+      if (s.isEmpty ||
+          s == OrderFormHelpers.otherOptionValue ||
+          s.toLowerCase() == OrderFormHelpers.otherOptionLabel.toLowerCase()) {
+        continue;
+      }
+      if (!cleanOptions.contains(s)) cleanOptions.add(s);
+    }
+    if (!isOther && currentValue.isNotEmpty && !cleanOptions.contains(currentValue)) {
+      cleanOptions.add(currentValue);
+    }
+    final dropdownVal = isOther
+        ? OrderFormHelpers.otherOptionValue
+        : (currentValue.isNotEmpty ? currentValue : null);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        DropdownButtonFormField<String>(
+          key: ValueKey('sel_${otherKey}_${dropdownVal ?? ''}_${cleanOptions.length}'),
+          initialValue: dropdownVal,
+          isExpanded: true,
+          decoration: InputDecoration(
+            label: _fieldLabel(label, required: required),
+            prefixIcon: prefixIcon != null ? Icon(prefixIcon) : null,
+          ),
+          hint: const Text('Select'),
+          items: [
+            ...cleanOptions.map(
+              (opt) => DropdownMenuItem<String>(
+                value: opt,
+                child: Text(opt, maxLines: 1, overflow: TextOverflow.ellipsis),
+              ),
+            ),
+            const DropdownMenuItem<String>(
+              value: OrderFormHelpers.otherOptionValue,
+              child: Row(
+                children: [
+                  Icon(Icons.add_circle_outline_rounded, size: 16, color: AppTheme.woodPrimary),
+                  SizedBox(width: 6),
+                  Text(
+                    OrderFormHelpers.otherOptionLabel,
+                    style: TextStyle(fontWeight: FontWeight.w700, color: AppTheme.woodPrimary),
+                  ),
+                ],
+              ),
+            ),
+          ],
+          onChanged: (v) {
+            if (v == OrderFormHelpers.otherOptionValue) {
+              setState(() {
+                if (markJobEdited) _markActiveEdited();
+                _otherModeFields.add(otherKey);
+                _otherCtrlFor(otherKey).clear();
+                onOtherTextChanged('');
+              });
+            } else {
+              setState(() {
+                if (markJobEdited) _markActiveEdited();
+                _otherModeFields.remove(otherKey);
+                _otherTextCtrls[otherKey]?.clear();
+              });
+              onExistingSelected(v ?? '');
+            }
+          },
+        ),
+        if (isOther) ...[
+          const SizedBox(height: 8),
+          TextField(
+            controller: _otherCtrlFor(otherKey),
+            textCapitalization: TextCapitalization.words,
+            onChanged: (txt) {
+              setState(() {
+                if (markJobEdited) _markActiveEdited();
+                onOtherTextChanged(txt.trim());
+              });
+            },
+            decoration: InputDecoration(
+              label: _fieldLabel('Enter $label', required: required),
+              hintText: 'Type new $label (adds to Master)',
+              prefixIcon: const Icon(Icons.edit_note_rounded, size: 20, color: AppTheme.woodPrimary),
+              isDense: true,
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
   Widget _buildDynamicFieldWidget(Map<String, dynamic> field) {
     final key = (field['field_key'] ?? '').toString();
     final section = (field['section'] ?? 'job').toString();
@@ -1538,19 +1800,19 @@ class _AiCombinerTabState extends State<AiCombinerTab> with WidgetsBindingObserv
     final placeholder = (field['placeholder'] ?? '').toString();
     final options = OrderFormHelpers.resolveSelectOptions(field, _selectMasters, _categories);
 
-    // Built-in fields bound to existing controllers/state with dynamic labels & options
+    // Built-in fields bound to existing controllers/state with dynamic labels, options & "Other" support
     switch (key) {
       case 'woodwork_category':
-        final safeVal = options.contains(_formWoodworkCategory) ? _formWoodworkCategory : null;
-        return DropdownButtonFormField<String>(
-          key: ValueKey('cat_${_formWoodworkCategory}_${options.length}'),
-          initialValue: safeVal,
-          decoration: InputDecoration(label: _fieldLabel(rawLabel, required: isRequired)),
-          hint: const Text('Select'),
-          items: options.map((c) => DropdownMenuItem(value: c, child: Text(c))).toList(),
-          onChanged: (v) {
-            if (v != null) _selectCategory(v);
+        return _buildSelectWithOther(
+          otherKey: 'job::woodwork_category',
+          label: rawLabel,
+          required: isRequired,
+          currentValue: _formWoodworkCategory,
+          options: options,
+          onExistingSelected: (v) {
+            if (v.isNotEmpty) _selectCategory(v);
           },
+          onOtherTextChanged: (v) => _formWoodworkCategory = v,
         );
       case 'width_inches':
         return TextField(
@@ -1567,69 +1829,54 @@ class _AiCombinerTabState extends State<AiCombinerTab> with WidgetsBindingObserv
           decoration: InputDecoration(label: _fieldLabel(rawLabel, required: isRequired), hintText: placeholder.isNotEmpty ? placeholder : null),
         );
       case 'frame_section':
-        final items = {...options, if (_frameSection.isNotEmpty) _frameSection}.toList();
-        return DropdownButtonFormField<String>(
-          key: ValueKey('frame_${_frameSection}_${items.length}'),
-          initialValue: _frameSection.isNotEmpty ? _frameSection : null,
-          decoration: InputDecoration(label: _fieldLabel(rawLabel, required: isRequired)),
-          hint: const Text('Select'),
-          items: items.map((f) => DropdownMenuItem(value: f, child: Text(f))).toList(),
-          onChanged: (v) => setState(() {
-            _markActiveEdited();
-            _frameSection = v ?? '';
-          }),
+        return _buildSelectWithOther(
+          otherKey: 'job::frame_section',
+          label: rawLabel,
+          required: isRequired,
+          currentValue: _frameSection,
+          options: options,
+          onExistingSelected: (v) => setState(() => _frameSection = v),
+          onOtherTextChanged: (v) => _frameSection = v,
         );
       case 'door_thickness':
-        final items = {...options, if (_doorThickness.isNotEmpty) _doorThickness}.toList();
-        return DropdownButtonFormField<String>(
-          key: ValueKey('thick_${_doorThickness}_${items.length}'),
-          initialValue: _doorThickness.isNotEmpty ? _doorThickness : null,
-          decoration: InputDecoration(label: _fieldLabel(rawLabel, required: isRequired)),
-          hint: const Text('Select'),
-          items: items.map((t) => DropdownMenuItem(value: t, child: Text(t))).toList(),
-          onChanged: (v) => setState(() {
-            _markActiveEdited();
-            _doorThickness = v ?? '';
-          }),
+        return _buildSelectWithOther(
+          otherKey: 'job::door_thickness',
+          label: rawLabel,
+          required: isRequired,
+          currentValue: _doorThickness,
+          options: options,
+          onExistingSelected: (v) => setState(() => _doorThickness = v),
+          onOtherTextChanged: (v) => _doorThickness = v,
         );
       case 'leaf_type':
-        final items = {...options, if (_leafType.isNotEmpty) _leafType}.toList();
-        return DropdownButtonFormField<String>(
-          key: ValueKey('leaf_${_leafType}_${items.length}'),
-          initialValue: _leafType.isNotEmpty ? _leafType : null,
-          decoration: InputDecoration(label: _fieldLabel(rawLabel, required: isRequired)),
-          hint: const Text('Select'),
-          items: items.map((l) => DropdownMenuItem(value: l, child: Text(l))).toList(),
-          onChanged: (v) => setState(() {
-            _markActiveEdited();
-            _leafType = v ?? '';
-          }),
+        return _buildSelectWithOther(
+          otherKey: 'job::leaf_type',
+          label: rawLabel,
+          required: isRequired,
+          currentValue: _leafType,
+          options: options,
+          onExistingSelected: (v) => setState(() => _leafType = v),
+          onOtherTextChanged: (v) => _leafType = v,
         );
       case 'wood_species':
-        final items = {...options, if (_woodSpecies.isNotEmpty) _woodSpecies}.toList();
-        return DropdownButtonFormField<String>(
-          key: ValueKey('wood_${_woodSpecies}_${items.length}'),
-          initialValue: _woodSpecies.isNotEmpty ? _woodSpecies : null,
-          decoration: InputDecoration(label: _fieldLabel(rawLabel, required: isRequired)),
-          hint: const Text('Select'),
-          items: items.map((w) => DropdownMenuItem(value: w, child: Text(w))).toList(),
-          onChanged: (v) => setState(() {
-            _markActiveEdited();
-            _woodSpecies = v ?? '';
-          }),
+        return _buildSelectWithOther(
+          otherKey: 'job::wood_species',
+          label: rawLabel,
+          required: isRequired,
+          currentValue: _woodSpecies,
+          options: options,
+          onExistingSelected: (v) => setState(() => _woodSpecies = v),
+          onOtherTextChanged: (v) => _woodSpecies = v,
         );
       case 'polish_shade':
-        final items = {...options, if (_polishShade.isNotEmpty) _polishShade}.toList();
-        return DropdownButtonFormField<String>(
-          key: ValueKey('polish_${_polishShade}_${items.length}'),
-          initialValue: _polishShade.isNotEmpty ? _polishShade : null,
-          decoration: InputDecoration(label: _fieldLabel(rawLabel, required: isRequired)),
-          hint: const Text('Select'),
-          items: items.map((p) => DropdownMenuItem(value: p, child: Text(p))).toList(),
-          onChanged: (v) => setState(() {
-            _markActiveEdited();
-            _polishShade = v ?? '';
-          }),
+        return _buildSelectWithOther(
+          otherKey: 'job::polish_shade',
+          label: rawLabel,
+          required: isRequired,
+          currentValue: _polishShade,
+          options: options,
+          onExistingSelected: (v) => setState(() => _polishShade = v),
+          onOtherTextChanged: (v) => _polishShade = v,
         );
       case 'carving_pattern':
         return TextField(
@@ -1659,19 +1906,17 @@ class _AiCombinerTabState extends State<AiCombinerTab> with WidgetsBindingObserv
         );
       case 'production_place':
         final places = options.isNotEmpty ? options : (_selectMasters['production_places'] ?? const <String>[]);
-        if (fieldType == 'select' && places.isNotEmpty) {
-          final currentPlace = _productionPlaceCtrl.text.trim();
-          final items = {...places, if (currentPlace.isNotEmpty) currentPlace}.toList();
-          return DropdownButtonFormField<String>(
-            key: ValueKey('place_${currentPlace}_${items.length}'),
-            initialValue: currentPlace.isNotEmpty ? currentPlace : null,
-            decoration: InputDecoration(
-              label: _fieldLabel(rawLabel, required: isRequired),
-              prefixIcon: const Icon(Icons.location_city_rounded),
-            ),
-            hint: const Text('Select'),
-            items: items.map((p) => DropdownMenuItem(value: p, child: Text(p))).toList(),
-            onChanged: (v) => setState(() => _productionPlaceCtrl.text = v ?? ''),
+        if (fieldType == 'select') {
+          return _buildSelectWithOther(
+            otherKey: 'order::production_place',
+            label: rawLabel,
+            required: isRequired,
+            currentValue: _productionPlaceCtrl.text.trim(),
+            options: places,
+            prefixIcon: Icons.location_city_rounded,
+            markJobEdited: false,
+            onExistingSelected: (v) => setState(() => _productionPlaceCtrl.text = v),
+            onOtherTextChanged: (v) => _productionPlaceCtrl.text = v,
           );
         }
         return Padding(
@@ -1698,14 +1943,15 @@ class _AiCombinerTabState extends State<AiCombinerTab> with WidgetsBindingObserv
           ),
         );
       case 'priority':
-        final items = {...options, if (_priority.isNotEmpty) _priority}.toList();
-        return DropdownButtonFormField<String>(
-          key: ValueKey('priority_${_priority}_${items.length}'),
-          initialValue: _priority.isNotEmpty ? _priority : null,
-          decoration: InputDecoration(label: _fieldLabel(rawLabel, required: isRequired)),
-          hint: const Text('Select'),
-          items: items.map((p) => DropdownMenuItem(value: p, child: Text(p))).toList(),
-          onChanged: (v) => setState(() => _priority = v ?? ''),
+        return _buildSelectWithOther(
+          otherKey: 'order::priority',
+          label: rawLabel,
+          required: isRequired,
+          currentValue: _priority,
+          options: options,
+          markJobEdited: false,
+          onExistingSelected: (v) => setState(() => _priority = v),
+          onOtherTextChanged: (v) => _priority = v,
         );
     }
 
@@ -1713,20 +1959,15 @@ class _AiCombinerTabState extends State<AiCombinerTab> with WidgetsBindingObserv
     final valMap = section == 'order' ? _orderCustomValues : _jobCustomValues;
     final currentVal = valMap[key] ?? '';
     if (fieldType == 'select') {
-      final safeItems = <String>[...options];
-      if (currentVal.isNotEmpty && !safeItems.contains(currentVal)) safeItems.add(currentVal);
-      return DropdownButtonFormField<String>(
-        key: ValueKey('cf_${section}_${key}_${currentVal}_${safeItems.length}'),
-        initialValue: currentVal.isNotEmpty ? currentVal : null,
-        decoration: InputDecoration(label: _fieldLabel(rawLabel, required: isRequired)),
-        hint: const Text('Select'),
-        items: safeItems.map((o) => DropdownMenuItem(value: o, child: Text(o))).toList(),
-        onChanged: (v) {
-          setState(() {
-            if (section == 'job') _markActiveEdited();
-            valMap[key] = v ?? '';
-          });
-        },
+      return _buildSelectWithOther(
+        otherKey: '$section::$key',
+        label: rawLabel,
+        required: isRequired,
+        currentValue: currentVal,
+        options: options,
+        markJobEdited: section == 'job',
+        onExistingSelected: (v) => setState(() => valMap[key] = v),
+        onOtherTextChanged: (v) => valMap[key] = v,
       );
     }
     if (fieldType == 'date') {
@@ -2616,23 +2857,86 @@ class _AiCombinerTabState extends State<AiCombinerTab> with WidgetsBindingObserv
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         DropdownButtonFormField<int>(
-                          key: ValueKey('branch_${currentBranchId}_${branchList.length}'),
-                          initialValue: currentBranchId,
+                          key: ValueKey('branch_${_branchOtherMode ? 'other' : currentBranchId}_${branchList.length}'),
+                          initialValue: _branchOtherMode ? OrderFormHelpers.otherBranchId : currentBranchId,
+                          isExpanded: true,
                           decoration: InputDecoration(
                             label: _fieldLabel(branchFieldLabel, required: branchRequired),
                             prefixIcon: const Icon(Icons.store_mall_directory_rounded),
                           ),
-                          items: branchList.map((b) {
-                            final id = int.tryParse('${b['id']}') ?? 0;
-                            final city = (b['city'] ?? '').toString().trim();
-                            final citySuffix = city.isNotEmpty ? ' • $city' : '';
-                            return DropdownMenuItem<int>(
-                              value: id,
-                              child: Text('${b['name']}$citySuffix (${b['order_prefix']}-${DateTime.now().year}-XXXX)'),
-                            );
-                          }).toList(),
-                          onChanged: (v) => setState(() => _selectedBranchId = v),
+                          items: [
+                            ...branchList.map((b) {
+                              final id = int.tryParse('${b['id']}') ?? 0;
+                              final city = (b['city'] ?? '').toString().trim();
+                              final citySuffix = city.isNotEmpty ? ' • $city' : '';
+                              return DropdownMenuItem<int>(
+                                value: id,
+                                child: Text(
+                                  '${b['name']}$citySuffix (${b['order_prefix']}-${DateTime.now().year}-XXXX)',
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              );
+                            }),
+                            const DropdownMenuItem<int>(
+                              value: OrderFormHelpers.otherBranchId,
+                              child: Row(
+                                children: [
+                                  Icon(Icons.add_circle_outline_rounded, size: 16, color: AppTheme.woodPrimary),
+                                  SizedBox(width: 6),
+                                  Text(
+                                    OrderFormHelpers.otherOptionLabel,
+                                    style: TextStyle(fontWeight: FontWeight.w700, color: AppTheme.woodPrimary),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                          onChanged: (v) => setState(() {
+                            if (v == OrderFormHelpers.otherBranchId) {
+                              _branchOtherMode = true;
+                            } else {
+                              _branchOtherMode = false;
+                              _selectedBranchId = v;
+                              _otherBranchNameCtrl.clear();
+                              _otherBranchPrefixCtrl.clear();
+                            }
+                          }),
                         ),
+                        if (_branchOtherMode) ...[
+                          const SizedBox(height: 8),
+                          Row(
+                            children: [
+                              Expanded(
+                                flex: 3,
+                                child: TextField(
+                                  controller: _otherBranchNameCtrl,
+                                  textCapitalization: TextCapitalization.words,
+                                  onChanged: (_) => setState(() {}),
+                                  decoration: InputDecoration(
+                                    label: _fieldLabel('New Branch Name', required: true),
+                                    hintText: 'e.g. Madurai Branch',
+                                    prefixIcon: const Icon(Icons.edit_note_rounded, size: 20, color: AppTheme.woodPrimary),
+                                    isDense: true,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                flex: 2,
+                                child: TextField(
+                                  controller: _otherBranchPrefixCtrl,
+                                  textCapitalization: TextCapitalization.characters,
+                                  onChanged: (_) => setState(() {}),
+                                  decoration: const InputDecoration(
+                                    labelText: 'Order Prefix',
+                                    hintText: 'Auto (e.g. MDU)',
+                                    isDense: true,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
                         const SizedBox(height: 8),
                         Container(
                           width: double.infinity,
@@ -2645,27 +2949,38 @@ class _AiCombinerTabState extends State<AiCombinerTab> with WidgetsBindingObserv
                           child: Wrap(
                             spacing: 12,
                             runSpacing: 4,
-                            children: [
-                              Text(
-                                'Order ID Format: $bPrefix-${DateTime.now().year}-XXXX',
-                                style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: AppTheme.woodDark),
-                              ),
-                              if (bCode.isNotEmpty)
-                                Text('Code: $bCode', style: const TextStyle(fontSize: 11.5, color: Colors.black87)),
-                              if (bCity.isNotEmpty)
-                                Text('City: $bCity', style: const TextStyle(fontSize: 11.5, color: Colors.black87)),
-                              if (bManager.isNotEmpty)
-                                Text('In-Charge: $bManager', style: const TextStyle(fontSize: 11.5, color: Colors.black87)),
-                              if (bPhone.isNotEmpty)
-                                Text('Phone: $bPhone', style: const TextStyle(fontSize: 11.5, color: Colors.black87)),
-                              if (bAddr.isNotEmpty)
-                                Text('Address: $bAddr', style: const TextStyle(fontSize: 11.5, color: Colors.black54)),
-                              if (!hasMasterDetails)
-                                const Text(
-                                  'Manage branch details & add more branches in Admin Panel → Branch Master',
-                                  style: TextStyle(fontSize: 11, color: Colors.black54),
-                                ),
-                            ],
+                            children: _branchOtherMode
+                                ? [
+                                    Text(
+                                      'New Branch ID Format: ${_computedAutoBranchPrefix()}-${DateTime.now().year}-XXXX',
+                                      style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: AppTheme.woodDark),
+                                    ),
+                                    const Text(
+                                      'Auto-saves to Branch Master on Submit',
+                                      style: TextStyle(fontSize: 11, color: Colors.black54),
+                                    ),
+                                  ]
+                                : [
+                                    Text(
+                                      'Order ID Format: $bPrefix-${DateTime.now().year}-XXXX',
+                                      style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: AppTheme.woodDark),
+                                    ),
+                                    if (bCode.isNotEmpty)
+                                      Text('Code: $bCode', style: const TextStyle(fontSize: 11.5, color: Colors.black87)),
+                                    if (bCity.isNotEmpty)
+                                      Text('City: $bCity', style: const TextStyle(fontSize: 11.5, color: Colors.black87)),
+                                    if (bManager.isNotEmpty)
+                                      Text('In-Charge: $bManager', style: const TextStyle(fontSize: 11.5, color: Colors.black87)),
+                                    if (bPhone.isNotEmpty)
+                                      Text('Phone: $bPhone', style: const TextStyle(fontSize: 11.5, color: Colors.black87)),
+                                    if (bAddr.isNotEmpty)
+                                      Text('Address: $bAddr', style: const TextStyle(fontSize: 11.5, color: Colors.black54)),
+                                    if (!hasMasterDetails)
+                                      const Text(
+                                        'Manage branch details & add more branches in Admin Panel → Branch Master',
+                                        style: TextStyle(fontSize: 11, color: Colors.black54),
+                                      ),
+                                  ],
                           ),
                         ),
                         const SizedBox(height: 12),
@@ -2862,6 +3177,7 @@ class _AiCombinerTabState extends State<AiCombinerTab> with WidgetsBindingObserv
                 }),
 
                 Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Expanded(
                       child: OutlinedButton.icon(
@@ -2891,14 +3207,15 @@ class _AiCombinerTabState extends State<AiCombinerTab> with WidgetsBindingObserv
                         final priLabel = (priField?['label'] ?? 'Priority').toString();
                         final priRequired = priField?['required'] == true;
                         final priOpts = _selectMasters['priorities'] ?? const ['Normal', 'High', 'Urgent'];
-                        final safeItems = {...priOpts, if (_priority.isNotEmpty) _priority}.toList();
-                        return DropdownButtonFormField<String>(
-                          key: ValueKey('pri_$_priority'),
-                          initialValue: _priority.isNotEmpty ? _priority : null,
-                          decoration: InputDecoration(label: _fieldLabel(priLabel, required: priRequired)),
-                          hint: const Text('Select'),
-                          items: safeItems.map((p) => DropdownMenuItem(value: p, child: Text(p))).toList(),
-                          onChanged: (v) => setState(() => _priority = v ?? ''),
+                        return _buildSelectWithOther(
+                          otherKey: 'order::priority',
+                          label: priLabel,
+                          required: priRequired,
+                          currentValue: _priority,
+                          options: priOpts,
+                          markJobEdited: false,
+                          onExistingSelected: (v) => setState(() => _priority = v),
+                          onOtherTextChanged: (v) => _priority = v,
                         );
                       }),
                     ),
